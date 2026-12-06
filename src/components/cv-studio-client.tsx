@@ -24,6 +24,10 @@ const STANDARD_KEYS: CvCountryStandard[] = [
   "france",
   "cameroun",
   "allemagne",
+  "australie",
+  "royaume-uni",
+  "portugal",
+  "emirats",
   "chine",
   "russie",
   "usa",
@@ -35,6 +39,10 @@ const STANDARD_SHORT_LABELS: Record<CvCountryStandard, string> = {
   france: "France",
   cameroun: "Cameroun",
   allemagne: "Allemagne",
+  australie: "Australie",
+  "royaume-uni": "UK",
+  portugal: "Portugal",
+  emirats: "Dubaï",
   chine: "Chine",
   russie: "Russie",
   usa: "USA",
@@ -218,7 +226,7 @@ export function CvStudioClient({
           <p className="text-sm font-bold text-[#0F2A4A]">
             1. Choisis le format du pays souhaité :
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {STANDARD_KEYS.map((key) => {
               const s = CV_STANDARD_SPECS[key];
               const active = standardCountry === key;

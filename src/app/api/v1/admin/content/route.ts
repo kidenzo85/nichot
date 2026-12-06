@@ -1,9 +1,17 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createOrUpdateJob, upsertBlogPost } from "@/db/repository";
+import {
+  createOrUpdateJob,
+  upsertBlogPost,
+  upsertMultinationalAlert,
+} from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
-import type { BlogPostRecord, JobRecord } from "@/types/domain";
+import type {
+  BlogPostRecord,
+  JobRecord,
+  MultinationalAlertRecord,
+} from "@/types/domain";
 
 const jobPayloadSchema = z.object({
   type: z.literal("job"),
@@ -32,9 +40,23 @@ const blogPayloadSchema = z.object({
   aioSummary: z.array(z.string()).default([]),
 });
 
+const multinationalPayloadSchema = z.object({
+  type: z.literal("multinational"),
+  companyName: z.string().min(2),
+  originCountry: z.string().min(2).default("International"),
+  targetCountrySlug: z.string().min(2),
+  city: z.string().min(2),
+  sector: z.string().min(2),
+  investmentSummary: z.string().min(10),
+  estimatedJobsCount: z.number().int().min(1).default(100),
+  hiringTimeline: z.string().min(3).default("Recrutements ouverts"),
+  targetProfiles: z.array(z.string()).min(1),
+});
+
 const payloadSchema = z.discriminatedUnion("type", [
   jobPayloadSchema,
   blogPayloadSchema,
+  multinationalPayloadSchema,
 ]);
 
 function slugify(value: string): string {
@@ -106,6 +128,37 @@ export async function POST(request: Request) {
         // Ignoré hors contexte Next
       }
       return apiSuccess(job, "Offre publiée avec succès.", 201);
+    }
+
+    if (parsed.data.type === "multinational") {
+      const slug = `${slugify(parsed.data.companyName)}-${Date.now().toString().slice(-4)}`;
+      const alert: MultinationalAlertRecord = {
+        id: `mn-${Date.now()}`,
+        slug,
+        companyName: parsed.data.companyName,
+        originCountry: parsed.data.originCountry,
+        targetCountrySlug: parsed.data.targetCountrySlug,
+        city: parsed.data.city,
+        sector: parsed.data.sector,
+        investmentSummary: parsed.data.investmentSummary,
+        estimatedJobsCount: parsed.data.estimatedJobsCount,
+        hiringTimeline: parsed.data.hiringTimeline,
+        targetProfiles: parsed.data.targetProfiles,
+        status: "recrutement_ouvert",
+        sourceLabel: "Veille Admin Nichot",
+        sourceUrl: `https://nichot.vercel.app/emplois?country=${parsed.data.targetCountrySlug}`,
+        publishedAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await upsertMultinationalAlert(alert);
+      try {
+        revalidatePath("/implantations");
+        revalidatePath("/");
+        revalidatePath("/llms.txt");
+      } catch {
+        // Ignoré hors contexte Next
+      }
+      return apiSuccess(alert, "Implantation multinationale publiée avec succès.", 201);
     }
 
     const slug = `${slugify(parsed.data.title)}-${Date.now().toString().slice(-4)}`;

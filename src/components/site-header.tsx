@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, ShieldCheck, User } from "lucide-react";
+import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, Route, ShieldCheck, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
+import { useVisitorCountry } from "./visitor-country-provider";
+import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import type { CurrencyCode } from "@/types/domain";
 
 interface SiteHeaderProps {
@@ -15,8 +17,9 @@ interface SiteHeaderProps {
 
 const NAV_ITEMS = [
   { href: "/", label: "Accueil", icon: Home },
-  { href: "/pays", label: "Pays & Programmes", icon: Globe2 },
-  { href: "/emplois", label: "Offres d'emploi", icon: Briefcase },
+  { href: "/pays", label: "Pays", icon: Globe2 },
+  { href: "/emplois", label: "Emplois", icon: Briefcase },
+  { href: "/procedures", label: "Je suis ma procédure", icon: Route },
   { href: "/cv-studio", label: "Faire mon CV", icon: FileText },
   { href: "/blog", label: "Guides", icon: Newspaper },
 ];
@@ -29,16 +32,17 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   const pathname = usePathname();
   const { currency, setCurrency } = useCurrency();
+  const { visitorCountry, setVisitorCountry } = useVisitorCountry();
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-      {/* Bandeau de confiance & synchronisation temps réel */}
+      {/* Bandeau de confiance, géolocalisation visiteur & devise */}
       <div className="bg-[#0F2A4A] px-3 py-1.5 text-xs text-slate-100 sm:px-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 font-medium">
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="sm:hidden">
-              À jour {lastSyncLabel} · cycle {syncIntervalMinutes}m
+              À jour {lastSyncLabel} · {syncIntervalMinutes}m
             </span>
             <span className="hidden sm:inline">
               Données vérifiées · Mis à jour {lastSyncLabel} (cycle auto toutes les{" "}
@@ -46,8 +50,25 @@ export function SiteHeader({
             </span>
           </p>
           <div className="flex items-center gap-2">
-            <label htmlFor="currency-select" className="hidden text-slate-300 sm:inline">
-              Afficher les prix en :
+            <label htmlFor="visitor-country-select" className="hidden text-slate-300 md:inline">
+              Votre pays :
+            </label>
+            <select
+              id="visitor-country-select"
+              aria-label="Pays du visiteur"
+              value={visitorCountry}
+              onChange={(e) => setVisitorCountry(e.target.value)}
+              className="min-h-[30px] max-w-[130px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white"
+            >
+              {VISITOR_COUNTRY_OPTIONS.map((opt) => (
+                <option key={opt.slug} value={opt.slug}>
+                  {opt.flagEmoji} {opt.name}
+                </option>
+              ))}
+            </select>
+
+            <label htmlFor="currency-select" className="hidden text-slate-300 lg:inline">
+              Devise :
             </label>
             <select
               id="currency-select"

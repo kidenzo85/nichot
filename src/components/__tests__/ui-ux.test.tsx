@@ -40,6 +40,7 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(getByText("Lituanie")).toBeInTheDocument();
     expect(getByText("Chine")).toBeInTheDocument();
     expect(getByText("Russie")).toBeInTheDocument();
+    expect(getByText(/Je suis ma procédure/i)).toBeInTheDocument();
     expect(
       getByRole("button", { name: /Voir les résultats maintenant/i })
     ).toBeInTheDocument();

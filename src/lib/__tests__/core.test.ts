@@ -7,6 +7,10 @@ import { formatPriceFromEur } from "@/lib/currency";
 import { INITIAL_BLOG_POSTS } from "@/db/seed-blog";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_PROGRAMS } from "@/db/seed-countries";
+import { INITIAL_MULTINATIONAL_ALERTS } from "@/db/seed-multinationals";
+import { PASSPORT_MOBILITY_PROFILES } from "@/db/seed-passports";
+import { simulateImmigrationCost } from "@/lib/cost-simulator";
+import { mapIsoToVisitorCountry, prioritizeByVisitorCountry } from "@/lib/geo-shared";
 
 describe("Moteur Markdown SEO / AIO / GEO", () => {
   it("compile les titres, tableaux et listes sans laisser de balises brutes ** ou ###", () => {
@@ -109,5 +113,79 @@ describe("Éligibilité Express & Devises", () => {
   it("formate les tarifs en FCFA et EUR proprement", () => {
     expect(formatPriceFromEur(25, "EUR")).toBe("25 €");
     expect(formatPriceFromEur(25, "XAF")).toContain("FCFA");
+  });
+});
+
+describe("Simulateur de coûts, Géolocalisation & Nouveaux Modules", () => {
+  it("calcule un budget réaliste avec économies face à une agence", () => {
+    const program = INITIAL_PROGRAMS[0];
+    const soloResult = simulateImmigrationCost(program, {
+      familyType: "solo",
+      childrenCount: 0,
+      departureZone: "afrique_centrale",
+      hasLanguageTest: false,
+      hasDiplomaEval: false,
+      hasJobOffer: false,
+      includeFlightAndHousing: true,
+    });
+    const familyNoOfferResult = simulateImmigrationCost(program, {
+      familyType: "famille",
+      childrenCount: 2,
+      departureZone: "afrique_centrale",
+      hasLanguageTest: true,
+      hasDiplomaEval: true,
+      hasJobOffer: false,
+      includeFlightAndHousing: true,
+    });
+    const familyWithOfferResult = simulateImmigrationCost(program, {
+      familyType: "famille",
+      childrenCount: 2,
+      departureZone: "afrique_centrale",
+      hasLanguageTest: true,
+      hasDiplomaEval: true,
+      hasJobOffer: true,
+      includeFlightAndHousing: true,
+    });
+
+    expect(soloResult.totalCashRequiredEur).toBeGreaterThan(0);
+    expect(soloResult.savingsWithNichotEur).toBeGreaterThan(0);
+    expect(soloResult.lineItems.length).toBeGreaterThanOrEqual(3);
+    expect(familyNoOfferResult.proofOfFundsEur).toBeGreaterThan(
+      soloResult.proofOfFundsEur
+    );
+    expect(familyWithOfferResult.proofOfFundsEur).toBe(0);
+  });
+
+  it("détecte le pays du visiteur et priorise les éléments locaux", () => {
+    expect(mapIsoToVisitorCountry("GA")).toBe("gabon");
+    expect(mapIsoToVisitorCountry("cm")).toBe("cameroun");
+    expect(mapIsoToVisitorCountry("CI")).toBe("cote-divoire");
+    expect(mapIsoToVisitorCountry("SN")).toBe("senegal");
+
+    const ordered = prioritizeByVisitorCountry(
+      [
+        { id: "1", country: "cameroun" },
+        { id: "2", country: "gabon" },
+        { id: "3", country: "canada" },
+      ],
+      "gabon",
+      (item) => item.country
+    );
+
+    expect(ordered[0].country).toBe("gabon");
+    expect(ordered).toHaveLength(3);
+  });
+
+  it("fournit les passeports sans visa et les alertes multinationales complets", () => {
+    expect(PASSPORT_MOBILITY_PROFILES.length).toBeGreaterThanOrEqual(6);
+    for (const profile of PASSPORT_MOBILITY_PROFILES) {
+      expect(profile.destinations.length).toBeGreaterThanOrEqual(3);
+    }
+
+    expect(INITIAL_MULTINATIONAL_ALERTS.length).toBeGreaterThanOrEqual(5);
+    for (const alert of INITIAL_MULTINATIONAL_ALERTS) {
+      expect(alert.estimatedJobsCount).toBeGreaterThan(0);
+      expect(alert.targetProfiles.length).toBeGreaterThanOrEqual(2);
+    }
   });
 });

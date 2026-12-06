@@ -2,12 +2,14 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { CurrencyProvider } from "@/components/currency-provider";
+import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { getSyncSettings } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
+import { detectVisitorCountryFromServer } from "@/lib/geo";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -66,12 +68,16 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [syncSettings, session] = await Promise.all([
+  const [syncSettings, session, detectedVisitor] = await Promise.all([
     getSyncSettings().catch(() => ({
       intervalMinutes: 15,
       lastSyncAt: new Date().toISOString(),
     })),
     getCurrentSession().catch(() => null),
+    detectVisitorCountryFromServer().catch(() => ({
+      slug: "gabon",
+      source: "default" as const,
+    })),
   ]);
 
   const lastSyncLabel = formatRelativeMinutes(syncSettings.lastSyncAt);
@@ -80,20 +86,22 @@ export default async function RootLayout({
     <html lang="fr" className={`${inter.variable} ${jakarta.variable}`}>
       <body className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-slate-900 antialiased">
         <CurrencyProvider>
-          <SiteHeader
-            syncIntervalMinutes={syncSettings.intervalMinutes}
-            lastSyncLabel={lastSyncLabel}
-            userRole={session?.role ?? null}
-            userName={session?.fullName ?? null}
-          />
-          <main className="mx-auto min-h-[70vh] max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
-            {children}
-          </main>
-          <SiteFooter
-            syncIntervalMinutes={syncSettings.intervalMinutes}
-            lastSyncLabel={lastSyncLabel}
-          />
-          <MobileBottomNav />
+          <VisitorCountryProvider initialCountrySlug={detectedVisitor.slug}>
+            <SiteHeader
+              syncIntervalMinutes={syncSettings.intervalMinutes}
+              lastSyncLabel={lastSyncLabel}
+              userRole={session?.role ?? null}
+              userName={session?.fullName ?? null}
+            />
+            <main className="mx-auto min-h-[70vh] max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
+              {children}
+            </main>
+            <SiteFooter
+              syncIntervalMinutes={syncSettings.intervalMinutes}
+              lastSyncLabel={lastSyncLabel}
+            />
+            <MobileBottomNav />
+          </VisitorCountryProvider>
         </CurrencyProvider>
       </body>
     </html>

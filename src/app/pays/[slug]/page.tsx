@@ -190,7 +190,7 @@ export default async function CountryDetailPage({
                   className="mt-5 flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F]"
                 >
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>Tester mon éligibilité &amp; suivre la procédure →</span>
+                  <span>Je suis ma procédure →</span>
                 </Link>
               </article>
             ))}

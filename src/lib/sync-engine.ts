@@ -128,7 +128,19 @@ async function fetchExternalArbeitnowJobs(): Promise<JobRecord[]> {
 }
 
 function safeRevalidatePaths(): void {
-  const paths = ["/", "/pays", "/emplois", "/blog", "/procedures", "/sitemap.xml", "/llms.txt"];
+  const paths = [
+    "/",
+    "/pays",
+    "/emplois",
+    "/blog",
+    "/procedures",
+    "/simulateur",
+    "/sans-visa",
+    "/implantations",
+    "/a-propos",
+    "/sitemap.xml",
+    "/llms.txt",
+  ];
   for (const p of paths) {
     try {
       revalidatePath(p);

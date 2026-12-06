@@ -21,6 +21,10 @@ const VALID_STANDARDS: CvCountryStandard[] = [
   "russie",
   "allemagne",
   "usa",
+  "australie",
+  "royaume-uni",
+  "portugal",
+  "emirats",
 ];
 
 export default async function CvStudioPage({

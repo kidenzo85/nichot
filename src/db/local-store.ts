@@ -7,6 +7,7 @@ import type {
   CvProfileRecord,
   ImmigrationProgramRecord,
   JobRecord,
+  MultinationalAlertRecord,
   OrderRecord,
   ProcedureProgressRecord,
   SyncLogRecord,
@@ -16,11 +17,13 @@ import type {
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
+import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 
 export interface LocalDbSnapshot {
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
   jobs: JobRecord[];
+  multinationalAlerts: MultinationalAlertRecord[];
   blogPosts: BlogPostRecord[];
   users: UserRecord[];
   cvProfiles: CvProfileRecord[];
@@ -86,6 +89,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
     countries: structuredClone(INITIAL_COUNTRIES),
     programs: structuredClone(INITIAL_PROGRAMS),
     jobs: structuredClone(INITIAL_JOBS),
+    multinationalAlerts: structuredClone(INITIAL_MULTINATIONAL_ALERTS),
     blogPosts: structuredClone(INITIAL_BLOG_POSTS),
     users: buildInitialUsers(),
     cvProfiles: [],
@@ -140,12 +144,31 @@ export function createInitialSnapshot(): LocalDbSnapshot {
           countries: INITIAL_COUNTRIES.length,
           programs: INITIAL_PROGRAMS.length,
           jobs: INITIAL_JOBS.length,
+          multinationals: INITIAL_MULTINATIONAL_ALERTS.length,
           blogPosts: INITIAL_BLOG_POSTS.length,
         },
         createdAt: nowIso,
       },
     ],
   };
+}
+
+function mergeMissingBySlug<T extends { slug: string }>(
+  existing: T[] | undefined,
+  seeds: T[]
+): { merged: T[]; changed: boolean } {
+  const list = Array.isArray(existing) ? [...existing] : [];
+  const existingSlugs = new Set(list.map((item) => item.slug));
+  let changed = !Array.isArray(existing);
+
+  for (const seed of seeds) {
+    if (!existingSlugs.has(seed.slug)) {
+      list.push(structuredClone(seed));
+      existingSlugs.add(seed.slug);
+      changed = true;
+    }
+  }
+  return { merged: list, changed };
 }
 
 let inMemoryFallback: LocalDbSnapshot | null = null;
@@ -168,6 +191,28 @@ export function readLocalSnapshot(): LocalDbSnapshot {
   try {
     const raw = fs.readFileSync(filePath, "utf-8");
     const parsed = JSON.parse(raw) as LocalDbSnapshot;
+
+    const cMerge = mergeMissingBySlug(parsed.countries, INITIAL_COUNTRIES);
+    const pMerge = mergeMissingBySlug(parsed.programs, INITIAL_PROGRAMS);
+    const jMerge = mergeMissingBySlug(parsed.jobs, INITIAL_JOBS);
+    const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
+    const bMerge = mergeMissingBySlug(parsed.blogPosts, INITIAL_BLOG_POSTS);
+
+    if (
+      cMerge.changed ||
+      pMerge.changed ||
+      jMerge.changed ||
+      mMerge.changed ||
+      bMerge.changed
+    ) {
+      parsed.countries = cMerge.merged;
+      parsed.programs = pMerge.merged;
+      parsed.jobs = jMerge.merged;
+      parsed.multinationalAlerts = mMerge.merged;
+      parsed.blogPosts = bMerge.merged;
+      fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
+    }
+
     return parsed;
   } catch {
     const initial = createInitialSnapshot();

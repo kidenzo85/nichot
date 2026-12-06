@@ -3,12 +3,13 @@ import bcrypt from "bcryptjs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
+import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 
 let bootstrappedUrl: string | null = null;
 
 /**
- * Initialise les tables Neon PostgreSQL et insère les données de démarrage si la base est vide.
- * Idempotent et sûr sur les démarrages à froid Vercel.
+ * Initialise les tables Neon PostgreSQL et synchronise de manière idempotente
+ * les données de référence (pays, programmes, offres, alertes multinationales).
  */
 export async function ensureNeonBootstrap(): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
@@ -96,6 +97,27 @@ export async function ensureNeonBootstrap(): Promise<void> {
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
       published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS multinational_alerts (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      company_name TEXT NOT NULL,
+      origin_country TEXT NOT NULL,
+      target_country_slug TEXT NOT NULL,
+      city TEXT NOT NULL,
+      sector TEXT NOT NULL,
+      investment_summary TEXT NOT NULL,
+      estimated_jobs_count INTEGER NOT NULL DEFAULT 50,
+      hiring_timeline TEXT NOT NULL,
+      target_profiles JSONB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'recrutement_ouvert',
+      source_label TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
@@ -229,60 +251,76 @@ export async function ensureNeonBootstrap(): Promise<void> {
   const existingCount = await sql`SELECT COUNT(*)::int AS cnt FROM countries`;
   const count = Number(existingCount[0]?.cnt ?? 0);
 
+  // Toujours insérer les pays/programmes/offres/multinationales manquants (idempotent ON CONFLICT DO NOTHING)
+  for (const c of INITIAL_COUNTRIES) {
+    await sql`
+      INSERT INTO countries (
+        id, slug, name, flag_emoji, country_code, region, open_status, summary,
+        hero_highlight, average_salary_monthly, processing_speed_label, official_portal_url,
+        language_requirements, cv_standard_code, cv_standard_notes, seo_title,
+        seo_description, is_featured, sort_order
+      ) VALUES (
+        ${c.id}, ${c.slug}, ${c.name}, ${c.flagEmoji}, ${c.countryCode}, ${c.region},
+        ${c.openStatus}, ${c.summary}, ${c.heroHighlight}, ${c.averageSalaryMonthly},
+        ${c.processingSpeedLabel}, ${c.officialPortalUrl}, ${c.languageRequirements},
+        ${c.cvStandardCode}, ${c.cvStandardNotes}, ${c.seoTitle}, ${c.seoDescription},
+        ${c.isFeatured}, ${c.sortOrder}
+      ) ON CONFLICT (slug) DO NOTHING
+    `;
+  }
+
+  for (const p of INITIAL_PROGRAMS) {
+    await sql`
+      INSERT INTO immigration_programs (
+        id, country_id, country_slug, slug, name, category, status, short_summary,
+        eligibility_criteria, required_documents, estimated_cost_label, estimated_cost_eur,
+        processing_time_label, official_url, is_paid_guide, guide_price_eur, guide_price_xaf,
+        steps, faq, seo_title, seo_description
+      ) VALUES (
+        ${p.id}, ${p.countryId}, ${p.countrySlug}, ${p.slug}, ${p.name}, ${p.category},
+        ${p.status}, ${p.shortSummary}, ${JSON.stringify(p.eligibilityCriteria)}::jsonb,
+        ${JSON.stringify(p.requiredDocuments)}::jsonb, ${p.estimatedCostLabel},
+        ${p.estimatedCostEur}, ${p.processingTimeLabel}, ${p.officialUrl}, ${p.isPaidGuide},
+        ${p.guidePriceEur}, ${p.guidePriceXaf}, ${JSON.stringify(p.steps)}::jsonb,
+        ${JSON.stringify(p.faq)}::jsonb, ${p.seoTitle}, ${p.seoDescription}
+      ) ON CONFLICT (slug) DO NOTHING
+    `;
+  }
+
+  for (const j of INITIAL_JOBS) {
+    await sql`
+      INSERT INTO jobs (
+        id, slug, external_id, title, company, country_slug, city, job_scope,
+        visa_sponsorship, remote_allowed, sector, contract_type, salary_label,
+        experience_level, languages, description, requirements, keywords,
+        apply_url, source_name, is_featured, is_active
+      ) VALUES (
+        ${j.id}, ${j.slug}, ${j.externalId}, ${j.title}, ${j.company}, ${j.countrySlug},
+        ${j.city}, ${j.jobScope}, ${j.visaSponsorship}, ${j.remoteAllowed}, ${j.sector},
+        ${j.contractType}, ${j.salaryLabel}, ${j.experienceLevel},
+        ${JSON.stringify(j.languages)}::jsonb, ${j.description},
+        ${JSON.stringify(j.requirements)}::jsonb, ${JSON.stringify(j.keywords)}::jsonb,
+        ${j.applyUrl}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive}
+      ) ON CONFLICT (slug) DO NOTHING
+    `;
+  }
+
+  for (const m of INITIAL_MULTINATIONAL_ALERTS) {
+    await sql`
+      INSERT INTO multinational_alerts (
+        id, slug, company_name, origin_country, target_country_slug, city, sector,
+        investment_summary, estimated_jobs_count, hiring_timeline, target_profiles,
+        status, source_label, source_url
+      ) VALUES (
+        ${m.id}, ${m.slug}, ${m.companyName}, ${m.originCountry}, ${m.targetCountrySlug},
+        ${m.city}, ${m.sector}, ${m.investmentSummary}, ${m.estimatedJobsCount},
+        ${m.hiringTimeline}, ${JSON.stringify(m.targetProfiles)}::jsonb,
+        ${m.status}, ${m.sourceLabel}, ${m.sourceUrl}
+      ) ON CONFLICT (slug) DO NOTHING
+    `;
+  }
+
   if (count === 0) {
-    for (const c of INITIAL_COUNTRIES) {
-      await sql`
-        INSERT INTO countries (
-          id, slug, name, flag_emoji, country_code, region, open_status, summary,
-          hero_highlight, average_salary_monthly, processing_speed_label, official_portal_url,
-          language_requirements, cv_standard_code, cv_standard_notes, seo_title,
-          seo_description, is_featured, sort_order
-        ) VALUES (
-          ${c.id}, ${c.slug}, ${c.name}, ${c.flagEmoji}, ${c.countryCode}, ${c.region},
-          ${c.openStatus}, ${c.summary}, ${c.heroHighlight}, ${c.averageSalaryMonthly},
-          ${c.processingSpeedLabel}, ${c.officialPortalUrl}, ${c.languageRequirements},
-          ${c.cvStandardCode}, ${c.cvStandardNotes}, ${c.seoTitle}, ${c.seoDescription},
-          ${c.isFeatured}, ${c.sortOrder}
-        ) ON CONFLICT (slug) DO NOTHING
-      `;
-    }
-
-    for (const p of INITIAL_PROGRAMS) {
-      await sql`
-        INSERT INTO immigration_programs (
-          id, country_id, country_slug, slug, name, category, status, short_summary,
-          eligibility_criteria, required_documents, estimated_cost_label, estimated_cost_eur,
-          processing_time_label, official_url, is_paid_guide, guide_price_eur, guide_price_xaf,
-          steps, faq, seo_title, seo_description
-        ) VALUES (
-          ${p.id}, ${p.countryId}, ${p.countrySlug}, ${p.slug}, ${p.name}, ${p.category},
-          ${p.status}, ${p.shortSummary}, ${JSON.stringify(p.eligibilityCriteria)}::jsonb,
-          ${JSON.stringify(p.requiredDocuments)}::jsonb, ${p.estimatedCostLabel},
-          ${p.estimatedCostEur}, ${p.processingTimeLabel}, ${p.officialUrl}, ${p.isPaidGuide},
-          ${p.guidePriceEur}, ${p.guidePriceXaf}, ${JSON.stringify(p.steps)}::jsonb,
-          ${JSON.stringify(p.faq)}::jsonb, ${p.seoTitle}, ${p.seoDescription}
-        ) ON CONFLICT (slug) DO NOTHING
-      `;
-    }
-
-    for (const j of INITIAL_JOBS) {
-      await sql`
-        INSERT INTO jobs (
-          id, slug, external_id, title, company, country_slug, city, job_scope,
-          visa_sponsorship, remote_allowed, sector, contract_type, salary_label,
-          experience_level, languages, description, requirements, keywords,
-          apply_url, source_name, is_featured, is_active
-        ) VALUES (
-          ${j.id}, ${j.slug}, ${j.externalId}, ${j.title}, ${j.company}, ${j.countrySlug},
-          ${j.city}, ${j.jobScope}, ${j.visaSponsorship}, ${j.remoteAllowed}, ${j.sector},
-          ${j.contractType}, ${j.salaryLabel}, ${j.experienceLevel},
-          ${JSON.stringify(j.languages)}::jsonb, ${j.description},
-          ${JSON.stringify(j.requirements)}::jsonb, ${JSON.stringify(j.keywords)}::jsonb,
-          ${j.applyUrl}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive}
-        ) ON CONFLICT (slug) DO NOTHING
-      `;
-    }
-
     for (const b of INITIAL_BLOG_POSTS) {
       await sql`
         INSERT INTO blog_posts (

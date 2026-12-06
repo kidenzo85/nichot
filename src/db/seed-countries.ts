@@ -211,6 +211,214 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     syncedAt: NOW_ISO,
     updatedAt: NOW_ISO,
   },
+  {
+    id: "country-australie",
+    slug: "australie",
+    name: "Australie",
+    flagEmoji: "🇦🇺",
+    countryCode: "AU",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Forte pénurie de main-d'œuvre qualifiée et technique (BTP, santé, mines, électricité, IT) avec parrainage Skills in Demand (482) et résidence permanente.",
+    heroHighlight: "Salaires élevés et listes prioritaires pour métiers techniques et santé",
+    averageSalaryMonthly: "4 200 € à 7 800 € brut / mois",
+    processingSpeedLabel: "2 à 6 mois selon visa",
+    officialPortalUrl: "https://immi.homeaffairs.gov.au/",
+    languageRequirements: "Anglais professionnel (IELTS 5.0 à 6.5 ou PTE Academic)",
+    cvStandardCode: "australie",
+    cvStandardNotes:
+      "Format A4 clair sans photo ni âge, axé sur réalisations chiffrées et licences/certifications.",
+    seoTitle: "Travailler et immigrer en Australie 2026 : Visa 482, 189 et Emplois",
+    seoDescription:
+      "Découvrez les visas de travail australiens (Skills in Demand 482, Skilled 189), salaires constatés, coûts et offres avec parrainage.",
+    isFeatured: true,
+    sortOrder: 9,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-royaume-uni",
+    slug: "royaume-uni",
+    name: "Royaume-Uni",
+    flagEmoji: "🇬🇧",
+    countryCode: "GB",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Recrutement international actif via le Skilled Worker Visa et Health and Care Visa auprès des milliers d'entreprises agréées Sponsor Licence.",
+    heroHighlight: "Plus de 80 000 employeurs autorisés à parrainer des candidats étrangers",
+    averageSalaryMonthly: "3 000 € à 6 400 € brut / mois",
+    processingSpeedLabel: "3 à 8 semaines après CoS employeur",
+    officialPortalUrl: "https://www.gov.uk/skilled-worker-visa",
+    languageRequirements: "Anglais B1/B2 certifié (IELTS UKVI ou diplôme reconnu)",
+    cvStandardCode: "royaume-uni",
+    cvStandardNotes:
+      "CV britannique sans photo ni date de naissance, max 2 pages, centré sur l'impact mesurable.",
+    seoTitle: "Travailler au Royaume-Uni 2026 : Skilled Worker Visa et Offres Sponsorisées",
+    seoDescription:
+      "Procédure officielle UK Skilled Worker Visa : certificat de parrainage (CoS), frais IHS, seuils salariaux et offres ouvertes.",
+    isFeatured: true,
+    sortOrder: 10,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-portugal",
+    slug: "portugal",
+    name: "Portugal",
+    flagEmoji: "🇵🇹",
+    countryCode: "PT",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Accès européen facilité grâce au visa de recherche d'emploi (120 jours renouvelables), au visa travail qualifié D3 et aux besoins massifs en hôtellerie, BTP et tech.",
+    heroHighlight: "Visa spécifique pour venir chercher un contrat sur place dans l'espace Schengen",
+    averageSalaryMonthly: "1 400 € à 3 600 € brut / mois",
+    processingSpeedLabel: "1 à 3 mois",
+    officialPortalUrl: "https://vistos.mne.gov.pt/",
+    languageRequirements: "Portugais ou Anglais/Français dans le tourisme et la tech",
+    cvStandardCode: "portugal",
+    cvStandardNotes:
+      "Format Europass / A4 structuré avec langues CECRL, expériences datées et disponibilité.",
+    seoTitle: "Travailler au Portugal 2026 : Visa Recherche d'Emploi, D3 et Offres",
+    seoDescription:
+      "Guide complet pour travailler au Portugal : visa de recherche d'emploi 120 jours, visa qualifié D3, coûts et métiers qui recrutent.",
+    isFeatured: true,
+    sortOrder: 11,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-nouvelle-zelande",
+    slug: "nouvelle-zelande",
+    name: "Nouvelle-Zélande",
+    flagEmoji: "🇳🇿",
+    countryCode: "NZ",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Forte demande de main-d'œuvre (construction, agriculture, mécanique, santé, IT) via le visa employeur accrédité AEWV et la Green List.",
+    heroHighlight: "Voie directe vers la résidence pour les métiers de la Green List",
+    averageSalaryMonthly: "3 300 € à 6 000 € brut / mois",
+    processingSpeedLabel: "4 à 10 semaines",
+    officialPortalUrl: "https://www.immigration.govt.nz/",
+    languageRequirements: "Anglais opérationnel (IELTS 5.0 à 6.5 selon métier)",
+    cvStandardCode: "australie",
+    cvStandardNotes:
+      "CV sobre sans photo, format A4, mettant l'accent sur l'expérience pratique et les habilitations.",
+    seoTitle: "Travailler en Nouvelle-Zélande 2026 : Visa AEWV, Green List et Emplois",
+    seoDescription:
+      "Comment décrocher un visa AEWV en Nouvelle-Zélande : employeurs accrédités, métiers Green List et coût complet du départ.",
+    isFeatured: false,
+    sortOrder: 12,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-emirats",
+    slug: "emirats",
+    name: "Émirats / Dubaï",
+    flagEmoji: "🇦🇪",
+    countryCode: "AE",
+    region: "asie",
+    openStatus: "ouvert",
+    summary:
+      "Marché dynamique à fiscalité nulle sur les salaires, recrutant massivement en hôtellerie, logistique, finance, tech et BTP avec visa pris en charge par l'employeur.",
+    heroHighlight: "Zéro impôt sur le revenu, logement ou transport souvent inclus au contrat",
+    averageSalaryMonthly: "2 000 € à 6 500 € net / mois",
+    processingSpeedLabel: "2 à 5 semaines après offre signée",
+    officialPortalUrl: "https://u.ae/en/information-and-services/visa-and-emirates-id",
+    languageRequirements: "Anglais professionnel indispensable ; français et arabe très valorisés",
+    cvStandardCode: "emirats",
+    cvStandardNotes:
+      "CV international 1 à 2 pages avec photo sobre, disponibilité immédiate et langues maîtrisées.",
+    seoTitle: "Travailler à Dubaï & Émirats 2026 : Visa Travail, Green Visa et Emplois",
+    seoDescription:
+      "Offres d'emploi à Dubaï et Abou Dabi, fonctionnement du visa résidence 2 ans ou Green Visa 5 ans et salaires nets.",
+    isFeatured: true,
+    sortOrder: 13,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-gabon",
+    slug: "gabon",
+    name: "Gabon",
+    flagEmoji: "🇬🇦",
+    countryCode: "GA",
+    region: "afrique",
+    openStatus: "ouvert",
+    summary:
+      "Marché porteur en Afrique centrale (Libreville, Owendo, Port-Gentil) dans le bois, les mines, le ferroviaire, le pétrole, le BTP et les services.",
+    heroHighlight: "Grands projets d'infrastructures, ferroviaire et ports avec recrutements locaux",
+    averageSalaryMonthly: "350 000 à 2 200 000 FCFA / mois selon poste",
+    processingSpeedLabel: "Recrutement local sous 2 à 6 semaines",
+    officialPortalUrl: "https://www.travail.gouv.ga/",
+    languageRequirements: "Français courant ; anglais apprécié dans les multinationales",
+    cvStandardCode: "cameroun",
+    cvStandardNotes:
+      "Format A4 complet CEMAC avec formations, habilitations techniques, expérience et références.",
+    seoTitle: "Offres d'emploi au Gabon et Projets Multinationales 2026",
+    seoDescription:
+      "Trouvez des offres locales à Libreville, Owendo et Port-Gentil, suivez les implantations de multinationales et préparez votre CV.",
+    isFeatured: true,
+    sortOrder: 14,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-cote-divoire",
+    slug: "cote-divoire",
+    name: "Côte d'Ivoire",
+    flagEmoji: "🇨🇮",
+    countryCode: "CI",
+    region: "afrique",
+    openStatus: "ouvert",
+    summary:
+      "Locomotive économique ouest-africaine concentrant sièges régionaux, datacenters, agro-industrie, BTP et services financiers à Abidjan.",
+    heroHighlight: "Hub régional attirant de nombreuses implantations de multinationales",
+    averageSalaryMonthly: "300 000 à 1 900 000 FCFA / mois",
+    processingSpeedLabel: "Recrutement local sous 2 à 5 semaines",
+    officialPortalUrl: "https://www.agenceemploijeunes.ci/",
+    languageRequirements: "Français ; anglais apprécié dans les groupes internationaux",
+    cvStandardCode: "cameroun",
+    cvStandardNotes:
+      "Format A4 structuré avec résultats chiffrés, diplômes et disponibilité immédiate.",
+    seoTitle: "Emplois en Côte d'Ivoire (Abidjan) et Implantations 2026",
+    seoDescription:
+      "Offres d'emploi locales à Abidjan, grands projets tech/industrie et passerelles internationales.",
+    isFeatured: false,
+    sortOrder: 15,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-senegal",
+    slug: "senegal",
+    name: "Sénégal",
+    flagEmoji: "🇸🇳",
+    countryCode: "SN",
+    region: "afrique",
+    openStatus: "ouvert",
+    summary:
+      "Pôle tertiaire, pharmaceutique, énergie et numérique autour de Dakar et Diamniadio avec opportunités locales et mobilité vers l'international.",
+    heroHighlight: "Nouveaux parcs industriels à Diamniadio et projets énergie/services",
+    averageSalaryMonthly: "280 000 à 1 700 000 FCFA / mois",
+    processingSpeedLabel: "Recrutement local sous 2 à 6 semaines",
+    officialPortalUrl: "https://www.anpej.sn/",
+    languageRequirements: "Français ; anglais utile dans la tech et l'industrie",
+    cvStandardCode: "cameroun",
+    cvStandardNotes:
+      "CV A4 clair mettant en avant diplômes, certifications métiers et expériences récentes.",
+    seoTitle: "Offres d'emploi au Sénégal (Dakar, Diamniadio) 2026",
+    seoDescription:
+      "Découvrez les postes locaux au Sénégal, les usines et multinationales qui recrutent et le passeport sénégalais sans visa.",
+    isFeatured: false,
+    sortOrder: 16,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
 ];
 
 export const INITIAL_PROGRAMS: ImmigrationProgramRecord[] = [
@@ -763,6 +971,307 @@ export const INITIAL_PROGRAMS: ImmigrationProgramRecord[] = [
     seoTitle: "Travailler en Russie 2026 : Visa HQS (ВКС) et Permis sans Quota",
     seoDescription:
       "Guide complet sur les procédures de travail en Russie : statut Spécialiste Hautement Qualifié (HQS), invitation MVD et secteurs qui recrutent.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-au-482",
+    countryId: "country-australie",
+    countrySlug: "australie",
+    slug: "australie-skills-in-demand-482",
+    name: "Visa Skills in Demand (Sous-classe 482) & Résidence 186",
+    category: "Contrat de travail",
+    status: "ouvert",
+    shortSummary:
+      "Visa de travail australien jusqu'à 4 ans parrainé par un employeur dans les métiers techniques, ingénierie, santé et numérique, ouvrant voie à la résidence permanente.",
+    eligibilityCriteria: [
+      "Offre d'emploi d'un employeur australien agréé (Standard Business Sponsor).",
+      "Au moins 1 à 2 ans d'expérience dans la profession visée.",
+      "Niveau d'anglais certifié (IELTS 5.0 minimum dans chaque bande ou PTE équivalent).",
+    ],
+    requiredDocuments: [
+      "Nomination approuvée par l'employeur australien",
+      "Passeport valide et casier judiciaire",
+      "Résultats IELTS ou PTE Academic",
+      "Diplômes, attestations d'emploi et évaluation des compétences si requise",
+    ],
+    estimatedCostLabel: "3 115 $ AU (~1 920 €) de frais visa gouvernementaux",
+    estimatedCostEur: 1920,
+    processingTimeLabel: "4 à 10 semaines",
+    officialUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/skills-in-demand",
+    isPaidGuide: true,
+    guidePriceEur: 25,
+    guidePriceXaf: 14900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Passer le test d'anglais IELTS ou PTE Academic",
+        description:
+          "Préparez et obtenez au minimum l'équivalent IELTS 5.0 (voire 6.0 pour optimiser vos chances auprès des employeurs australiens).",
+        tip: "Le test PTE Academic donne souvent des résultats en 48h et reste accepté par Home Affairs.",
+        estimatedDays: 25,
+      },
+      {
+        stepNumber: 2,
+        title: "Cibler les employeurs australiens agréés Sponsor",
+        description:
+          "Candidatez avec un CV format Australie (sans photo) en précisant vos habilitations techniques ou votre code ANZSCO.",
+        tip: "L'Australie occidentale (Perth) et le Queensland (Brisbane) manquent fortement de techniciens, soudeurs, électriciens et infirmiers.",
+        estimatedDays: 30,
+      },
+      {
+        stepNumber: 3,
+        title: "Validation de la Nomination et dépôt sur ImmiAccount",
+        description:
+          "Une fois la nomination validée par l'employeur, déposez le dossier médical et policier sur le portail officiel ImmiAccount.",
+        tip: "Souscrivez une assurance santé OVHC conforme avant le dépôt final.",
+        estimatedDays: 35,
+      },
+    ],
+    faq: [
+      {
+        question: "Le visa 482 permet-il de devenir résident permanent en Australie ?",
+        answer:
+          "Oui. Après 2 ans de travail sous visa 482, vous pouvez transitionner vers la résidence permanente (sous-classe 186 Temporary Residence Transition).",
+      },
+    ],
+    seoTitle: "Visa Travail Australie 482 (Skills in Demand) 2026 : Coûts et Étapes",
+    seoDescription:
+      "Guide complet visa 482 Australie : salaires minimums, test anglais PTE/IELTS, secteurs en pénurie et simulateur de budget.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-uk-skilled-worker",
+    countryId: "country-royaume-uni",
+    countrySlug: "royaume-uni",
+    slug: "royaume-uni-skilled-worker",
+    name: "Skilled Worker Visa (Royaume-Uni) & Health and Care",
+    category: "Contrat de travail",
+    status: "ouvert",
+    shortSummary:
+      "Visa de travail britannique de 3 à 5 ans adossé à un Certificate of Sponsorship (CoS) délivré par une entreprise britannique agréée.",
+    eligibilityCriteria: [
+      "Offre d'emploi d'un employeur britannique figurant sur le registre officiel des sponsors.",
+      "Certificate of Sponsorship (CoS) électronique émis par l'employeur.",
+      "Anglais B1 (IELTS UKVI 4.0+ dans chaque épreuve) et salaire conforme au seuil du métier.",
+    ],
+    requiredDocuments: [
+      "Numéro de référence du Certificate of Sponsorship (CoS)",
+      "Test IELTS for UKVI (ou Ecctis si diplôme enseigné en anglais)",
+      "Preuve de fonds (1 270 £ sauf prise en charge certifiée par l'employeur)",
+      "Casier judiciaire et test tuberculose selon pays de résidence",
+    ],
+    estimatedCostLabel: "719 £ à 1 500 £ visa + surcharge santé IHS (sauf Health & Care exempté)",
+    estimatedCostEur: 1150,
+    processingTimeLabel: "3 semaines après dépôt biométrique",
+    officialUrl: "https://www.gov.uk/skilled-worker-visa",
+    isPaidGuide: true,
+    guidePriceEur: 25,
+    guidePriceXaf: 14900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Passer l'IELTS for UKVI (B1) et vérifier le registre des sponsors",
+        description:
+          "Utilisez exclusivement le test IELTS agréé UKVI et ciblez les entreprises listées sur GOV.UK Register of Licensed Sponsors.",
+        tip: "Le Health and Care Visa pour les soignants bénéficie de frais réduits et d'une exemption totale de la surcharge santé IHS.",
+        estimatedDays: 21,
+      },
+      {
+        stepNumber: 2,
+        title: "Recevoir le CoS et déposer sur GOV.UK",
+        description:
+          "Saisissez le numéro CoS dans votre demande en ligne puis prenez rendez-vous au centre TLScontact / VFS.",
+        tip: "Vérifiez si votre employeur coche l'option Maintenance Certified sur le CoS : cela vous dispense de bloquer 1 270 £ sur votre compte.",
+        estimatedDays: 21,
+      },
+    ],
+    faq: [
+      {
+        question: "Puis-je venir avec ma famille sous Skilled Worker Visa ?",
+        answer:
+          "Oui pour la majorité des métiers qualifiés (hors certains postes d'aide-soignant soumis aux restrictions récentes). Le conjoint peut travailler à temps plein.",
+      },
+    ],
+    seoTitle: "Skilled Worker Visa Royaume-Uni 2026 : CoS, Coûts et Étapes GOV.UK",
+    seoDescription:
+      "Comment obtenir le visa travailleur qualifié britannique : registre des sponsors, test IELTS UKVI, surcharge santé IHS et procédure pas à pas.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-pt-recherche-emploi",
+    countryId: "country-portugal",
+    countrySlug: "portugal",
+    slug: "portugal-visa-recherche-emploi",
+    name: "Visa Recherche d'Emploi & Visa Travail Qualifié D3 (Portugal)",
+    category: "Carte Bleue / Talent",
+    status: "ouvert",
+    shortSummary:
+      "Permet d'entrer légalement au Portugal pendant 120 jours (prolongeables 60 jours) pour signer un contrat de travail sur place et obtenir un titre de séjour.",
+    eligibilityCriteria: [
+      "Déclaration d'intérêt inscrite auprès de l'IEFP (service public de l'emploi portugais).",
+      "Preuve de ressources équivalente à 3 salaires minimums portugais (~2 610 €) ou prise en charge.",
+      "Billet d'avion retour réservé (pour le visa de recherche d'emploi).",
+    ],
+    requiredDocuments: [
+      "Passeport valide + assurance voyage Schengen",
+      "Accusé de réception IEFP en ligne",
+      "Extrait de casier judiciaire apostillé / certifié",
+      "Relevés bancaires ou attestation de prise en charge",
+    ],
+    estimatedCostLabel: "90 € frais de visa consulaire + traductions (~250 €)",
+    estimatedCostEur: 250,
+    processingTimeLabel: "30 à 60 jours",
+    officialUrl: "https://vistos.mne.gov.pt/en/national-visas/general-information/type-of-visa",
+    isPaidGuide: true,
+    guidePriceEur: 22,
+    guidePriceXaf: 13900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Soumettre la déclaration d'expression d'intérêt sur le portail IEFP",
+        description:
+          "Enregistrez votre profil métier sur le site officiel de l'IEFP avant le rendez-vous VFS/Consulat.",
+        tip: "Imprimez le justificatif PDF généré par l'IEFP : il est obligatoire dans le dossier consulaire.",
+        estimatedDays: 3,
+      },
+      {
+        stepNumber: 2,
+        title: "Déposer le dossier de visa et préparer le NIF à l'arrivée",
+        description:
+          "Après obtention du visa, obtenez votre numéro fiscal portugais (NIF) dès la première semaine pour pouvoir signer un contrat de travail rapidement.",
+        tip: "Les secteurs hôtellerie, restauration, logistique et BTP recrutent toute l'année à Lisbonne, Porto et en Algarve.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Que se passe-t-il si je signe un contrat avant les 120 jours au Portugal ?",
+        answer:
+          "Vous présentez votre contrat de travail lors du rendez-vous déjà pré-programmé auprès de l'AIMA afin de recevoir votre titre de séjour.",
+      },
+    ],
+    seoTitle: "Visa Recherche d'Emploi Portugal 2026 : Conditions IEFP, Coût et Étapes",
+    seoDescription:
+      "Tout savoir sur le visa de recherche d'emploi au Portugal (120 jours) et le visa D3 : inscription IEFP, preuves financières et titres AIMA.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-nz-aewv",
+    countryId: "country-nouvelle-zelande",
+    countrySlug: "nouvelle-zelande",
+    slug: "nouvelle-zelande-aewv",
+    name: "Accredited Employer Work Visa (AEWV Nouvelle-Zélande)",
+    category: "Contrat de travail",
+    status: "ouvert",
+    shortSummary:
+      "Permis de travail jusqu'à 5 ans soutenu par un employeur néo-zélandais accrédité, avec voie accélérée vers la résidence pour la Green List.",
+    eligibilityCriteria: [
+      "Offre d'emploi d'un employeur accrédité par Immigration New Zealand.",
+      "Preuve d'expérience ou qualification correspondant à l'annonce (Job Check validé).",
+      "Anglais de base (IELTS 4.0 à 5.0 selon catégorie ANZSCO).",
+    ],
+    requiredDocuments: [
+      "Lien d'invitation Job Token envoyé par l'employeur",
+      "Passeport, casier judiciaire et visite médicale",
+      "Preuves d'expérience (attestations, fiches de paie)",
+    ],
+    estimatedCostLabel: "1 540 $ NZ (~870 €) de frais officiels",
+    estimatedCostEur: 870,
+    processingTimeLabel: "4 à 8 semaines",
+    officialUrl: "https://www.immigration.govt.nz/new-zealand-visas/visas/visa/accredited-employer-work-visa",
+    isPaidGuide: true,
+    guidePriceEur: 22,
+    guidePriceXaf: 13900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Vérifier votre métier sur la Green List néo-zélandaise",
+        description:
+          "Identifiez si votre spécialité (ingénierie, électricité, mécanique lourde, santé, IT) ouvre droit à la résidence directe (Tier 1).",
+        tip: "Prenez soin de fournir des fiches de paie ou relevés bancaires pour prouver vos années d'expérience passées.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Accepter le Job Token employeur et soumettre sur Immigration Online",
+        description:
+          "L'employeur réalise le Job Check puis vous envoie le lien unique pour déposer votre visa en ligne.",
+        tip: "Effectuez la visite médicale auprès d'un médecin agréé (Panel Physician) pour éviter tout blocage.",
+        estimatedDays: 35,
+      },
+    ],
+    faq: [
+      {
+        question: "La Nouvelle-Zélande exige-t-elle un entretien physique en ambassade ?",
+        answer:
+          "Dans la grande majorité des cas, toute la demande AEWV est traitée 100 % en ligne sur le portail officiel Immigration New Zealand.",
+      },
+    ],
+    seoTitle: "Visa Travail Nouvelle-Zélande AEWV 2026 : Green List et Procédure",
+    seoDescription:
+      "Guide pratique AEWV Nouvelle-Zélande : employeurs accrédités, Job Token, coûts officiels et métiers prioritaires Green List.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-ae-work-green",
+    countryId: "country-emirats",
+    countrySlug: "emirats",
+    slug: "emirats-visa-travail-green-visa",
+    name: "Visa de Travail Émirats & Green Visa 5 ans (Dubaï / Abou Dabi)",
+    category: "Visa Spécialiste",
+    status: "ouvert",
+    shortSummary:
+      "Permis d'entrée rapide et carte Emirates ID de 2 ans (financé par l'employeur) ou Green Visa de 5 ans sans sponsor pour travailleurs qualifiés.",
+    eligibilityCriteria: [
+      "Pour le visa salarié standard : offre d'emploi signée avec entreprise basée aux Émirats (l'employeur paie le visa).",
+      "Pour le Green Visa 5 ans : diplôme Bachelor/Licence minimum + contrat ou activité freelance dépassant 15 000 AED/mois.",
+      "Diplôme légalisé/attesté par le ministère des Affaires étrangères et l'ambassade des Émirats.",
+    ],
+    requiredDocuments: [
+      "Passeport valide 6 mois + photo fond blanc",
+      "Diplôme attesté MOFAIC (obligatoire pour postes qualifiés / managers)",
+      "Visite médicale sur place (Emirates ID)",
+    ],
+    estimatedCostLabel: "Pris en charge par l'employeur (Green Visa autonome : ~650 €)",
+    estimatedCostEur: 650,
+    processingTimeLabel: "10 à 25 jours",
+    officialUrl: "https://icp.gov.ae/en/",
+    isPaidGuide: true,
+    guidePriceEur: 20,
+    guidePriceXaf: 12900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Faire attester votre diplôme avant le départ",
+        description:
+          "Pour décrocher un titre de poste qualifié (Engineer, Manager, Specialist) sur le visa Dubaï, votre diplôme doit être légalisé auprès des affaires étrangères et du consulat ÉAU.",
+        tip: "Sans attestation de diplôme, l'employeur risque de vous classer en catégorie manuelle ce qui limite certains avantages bancaires et familiaux.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Entrer avec l'Entry Permit et finaliser l'Emirates ID",
+        description:
+          "L'employeur émet le visa d'entrée électronique (Entry Permit). Sur place, passez la visite médicale et les empreintes biométriques sous 15 jours.",
+        tip: "La loi émiratie interdit à l'employeur de facturer au salarié les frais de visa et de recrutement.",
+        estimatedDays: 12,
+      },
+    ],
+    faq: [
+      {
+        question: "Doit-on payer des frais d'agence pour obtenir un visa travail à Dubaï ?",
+        answer:
+          "Non. Aux Émirats Arabes Unis, la loi impose à l'employeur de supporter 100 % des frais d'autorisation de travail et de visa de résidence.",
+      },
+    ],
+    seoTitle: "Travailler à Dubaï & Émirats 2026 : Visa Travail, Attestation et Green Visa",
+    seoDescription:
+      "Comment obtenir légalement un visa de travail aux Émirats : attestation diplôme MOFAIC, Entry Permit, Emirates ID et droits du salarié.",
     syncedAt: NOW_ISO,
     updatedAt: NOW_ISO,
   },

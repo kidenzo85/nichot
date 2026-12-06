@@ -7,6 +7,7 @@ import {
   cvProfiles,
   immigrationPrograms,
   jobs,
+  multinationalAlerts,
   orders,
   procedureProgress,
   syncLogs,
@@ -21,6 +22,7 @@ import type {
   ImmigrationProgramRecord,
   JobRecord,
   JobScope,
+  MultinationalAlertRecord,
   OrderRecord,
   ProcedureProgressRecord,
   SyncLogRecord,
@@ -675,4 +677,78 @@ export async function touchProgramsAndCountriesSyncTimestamp(): Promise<number> 
   const cCount = (await db.select().from(countries)).length;
   const pCount = (await db.select().from(immigrationPrograms)).length;
   return cCount + pCount;
+}
+
+export async function listMultinationalAlerts(
+  countrySlug?: string
+): Promise<MultinationalAlertRecord[]> {
+  let rows: MultinationalAlertRecord[];
+  if (!isNeonConfigured()) {
+    rows = readLocalSnapshot().multinationalAlerts;
+  } else {
+    await ensureNeonBootstrap();
+    const db = getNeonDb();
+    const dbRows = await db
+      .select()
+      .from(multinationalAlerts)
+      .orderBy(desc(multinationalAlerts.publishedAt));
+    rows = dbRows.map((r) => ({
+      ...r,
+      status: r.status as MultinationalAlertRecord["status"],
+      publishedAt: toIso(r.publishedAt),
+      updatedAt: toIso(r.updatedAt),
+    }));
+  }
+
+  if (countrySlug && countrySlug !== "all") {
+    return rows.filter((item) => item.targetCountrySlug === countrySlug);
+  }
+  return rows;
+}
+
+export async function upsertMultinationalAlert(
+  alert: MultinationalAlertRecord
+): Promise<MultinationalAlertRecord> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.multinationalAlerts.findIndex(
+      (a) => a.slug === alert.slug || a.id === alert.id
+    );
+    if (idx >= 0) {
+      snap.multinationalAlerts[idx] = alert;
+    } else {
+      snap.multinationalAlerts.unshift(alert);
+    }
+    writeLocalSnapshot(snap);
+    return alert;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .insert(multinationalAlerts)
+    .values({
+      ...alert,
+      publishedAt: new Date(alert.publishedAt),
+      updatedAt: new Date(alert.updatedAt),
+    })
+    .onConflictDoUpdate({
+      target: multinationalAlerts.slug,
+      set: {
+        companyName: alert.companyName,
+        originCountry: alert.originCountry,
+        targetCountrySlug: alert.targetCountrySlug,
+        city: alert.city,
+        sector: alert.sector,
+        investmentSummary: alert.investmentSummary,
+        estimatedJobsCount: alert.estimatedJobsCount,
+        hiringTimeline: alert.hiringTimeline,
+        targetProfiles: alert.targetProfiles,
+        status: alert.status,
+        sourceLabel: alert.sourceLabel,
+        sourceUrl: alert.sourceUrl,
+        updatedAt: new Date(alert.updatedAt),
+      },
+    });
+  return alert;
 }

@@ -15,10 +15,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${siteUrl}/`, lastModified: new Date(), changeFrequency: "hourly", priority: 1.0 },
     { url: `${siteUrl}/pays`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
+    { url: `${siteUrl}/procedures`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
     { url: `${siteUrl}/emplois`, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
+    { url: `${siteUrl}/simulateur`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
+    { url: `${siteUrl}/sans-visa`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
+    { url: `${siteUrl}/implantations`, lastModified: new Date(), changeFrequency: "daily", priority: 0.85 },
     { url: `${siteUrl}/cv-studio`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
     { url: `${siteUrl}/blog`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
     { url: `${siteUrl}/tarifs`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
+    { url: `${siteUrl}/a-propos`, lastModified: new Date("2026-12-06"), changeFrequency: "monthly", priority: 0.7 },
   ];
 
   const countryRoutes: MetadataRoute.Sitemap = countries.map((c) => ({

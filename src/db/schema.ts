@@ -208,3 +208,22 @@ export const syncLogs = pgTable("sync_logs", {
   details: jsonb("details").$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const multinationalAlerts = pgTable("multinational_alerts", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  companyName: text("company_name").notNull(),
+  originCountry: text("origin_country").notNull(),
+  targetCountrySlug: text("target_country_slug").notNull(),
+  city: text("city").notNull(),
+  sector: text("sector").notNull(),
+  investmentSummary: text("investment_summary").notNull(),
+  estimatedJobsCount: integer("estimated_jobs_count").notNull().default(50),
+  hiringTimeline: text("hiring_timeline").notNull(),
+  targetProfiles: jsonb("target_profiles").$type<string[]>().notNull(),
+  status: text("status").notNull().default("recrutement_ouvert"),
+  sourceLabel: text("source_label").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

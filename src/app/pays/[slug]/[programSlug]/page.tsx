@@ -132,6 +132,12 @@ export default async function ProgramDetailPage({
 
           <div className="flex flex-wrap gap-2">
             <Link
+              href={`/simulateur?program=${encodeURIComponent(program.slug)}`}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
+            >
+              <span>🧮 Simuler mon budget</span>
+            </Link>
+            <Link
               href={`/cv-studio?standard=${country.cvStandardCode}`}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white"
             >

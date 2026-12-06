@@ -119,7 +119,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
             }`}
           >
             <Globe2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Procédures &amp; Visa</span>
+            <span>Je suis ma procédure</span>
           </button>
           <button
             type="button"

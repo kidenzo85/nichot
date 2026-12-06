@@ -64,13 +64,14 @@ export function AdminPanelClient({
   const [syncBusy, setSyncBusy] = useState(false);
   const [countdownLabel, setCountdownLabel] = useState("");
 
-  // Publication rapide offre / article
+  // Publication rapide offre / article / multinationale
   const [activeTab, setActiveTab] = useState<"sync" | "publish" | "orders">("sync");
-  const [pubType, setPubType] = useState<"job" | "blog">("job");
+  const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
   const [pubTitle, setPubTitle] = useState("");
   const [pubSubtitle, setPubSubtitle] = useState("");
-  const [pubCountry, setPubCountry] = useState("canada");
+  const [pubCountry, setPubCountry] = useState("gabon");
   const [pubBody, setPubBody] = useState("");
+  const [pubJobsCount, setPubJobsCount] = useState(250);
   const [pubNotice, setPubNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -166,6 +167,7 @@ export function AdminPanelClient({
     e.preventDefault();
     setPubNotice(null);
 
+    const localMarkets = new Set(["cameroun", "gabon", "cote-divoire", "senegal"]);
     const payload =
       pubType === "job"
         ? {
@@ -174,8 +176,8 @@ export function AdminPanelClient({
             company: pubSubtitle || "Employeur Partenaire Vérifié",
             countrySlug: pubCountry,
             city: pubCountry.toUpperCase(),
-            jobScope: pubCountry === "cameroun" ? "local" : "international",
-            visaSponsorship: pubCountry !== "cameroun",
+            jobScope: localMarkets.has(pubCountry) ? "local" : "international",
+            visaSponsorship: !localMarkets.has(pubCountry),
             sector: "Mobilité Internationale",
             contractType: "CDI",
             salaryLabel: "Selon profil",
@@ -183,15 +185,32 @@ export function AdminPanelClient({
             keywords: [pubCountry, "Recrutement"],
             applyUrl: "https://nichot.vercel.app/emplois",
           }
-        : {
-            type: "blog",
-            title: pubTitle,
-            excerpt: pubSubtitle,
-            contentMarkdown: pubBody,
-            category: "Guides Pays",
-            countrySlug: pubCountry,
-            primaryKeyword: pubTitle,
-          };
+        : pubType === "multinational"
+          ? {
+              type: "multinational",
+              companyName: pubTitle,
+              originCountry: "International",
+              targetCountrySlug: pubCountry,
+              city: pubSubtitle || pubCountry.toUpperCase(),
+              sector: "Industrie, Tech & Infrastructures",
+              investmentSummary: pubBody,
+              estimatedJobsCount: Number(pubJobsCount) || 100,
+              hiringTimeline: "Recrutement ouvert",
+              targetProfiles: [
+                "Ingénieurs & Techniciens qualifiés",
+                "Logistique & Supply Chain",
+                "Gestion & Finance",
+              ],
+            }
+          : {
+              type: "blog",
+              title: pubTitle,
+              excerpt: pubSubtitle,
+              contentMarkdown: pubBody,
+              category: "Guides Pays",
+              countrySlug: pubCountry,
+              primaryKeyword: pubTitle,
+            };
 
     const res = await fetch("/api/v1/admin/content", {
       method: "POST",
@@ -508,10 +527,13 @@ export function AdminPanelClient({
                 </label>
                 <select
                   value={pubType}
-                  onChange={(e) => setPubType(e.target.value as "job" | "blog")}
+                  onChange={(e) =>
+                    setPubType(e.target.value as "job" | "blog" | "multinational")
+                  }
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
                   <option value="job">💼 Nouvelle Offre d&apos;Emploi</option>
+                  <option value="multinational">🏢 Alerte Multinationale / Grand Projet</option>
                   <option value="blog">📰 Nouvel Article SEO / AIO / GEO</option>
                 </select>
               </div>
@@ -522,20 +544,29 @@ export function AdminPanelClient({
                   onChange={(e) => setPubCountry(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
+                  <option value="gabon">🇬🇦 Gabon</option>
+                  <option value="cameroun">🇨🇲 Cameroun</option>
+                  <option value="cote-divoire">🇨🇮 Côte d&apos;Ivoire</option>
+                  <option value="senegal">🇸🇳 Sénégal</option>
                   <option value="canada">🇨🇦 Canada</option>
+                  <option value="australie">🇦🇺 Australie</option>
+                  <option value="royaume-uni">🇬🇧 Royaume-Uni</option>
+                  <option value="portugal">🇵🇹 Portugal</option>
+                  <option value="emirats">🇦🇪 Émirats / Dubaï</option>
                   <option value="lituanie">🇱🇹 Lituanie</option>
                   <option value="france">🇫🇷 France</option>
                   <option value="allemagne">🇩🇪 Allemagne</option>
                   <option value="chine">🇨🇳 Chine</option>
                   <option value="russie">🇷🇺 Russie</option>
                   <option value="usa">🇺🇸 États-Unis</option>
-                  <option value="cameroun">🇨🇲 Cameroun</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Titre</label>
+              <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                {pubType === "multinational" ? "Nom de la multinationale / projet" : "Titre"}
+              </label>
               <input
                 type="text"
                 required
@@ -544,15 +575,36 @@ export function AdminPanelClient({
                 placeholder={
                   pubType === "job"
                     ? "Ex : Soudeur Industriel Qualifié (Visa MIGRIS)"
-                    : "Ex : Mobilité Francophone Canada 2026 : comment partir sans EIMT"
+                    : pubType === "multinational"
+                      ? "Ex : Extension Terminaux Portuaires d'Owendo"
+                      : "Ex : Mobilité Francophone Canada 2026 : comment partir sans EIMT"
                 }
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
               />
             </div>
 
+            {pubType === "multinational" && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  Nombre estimé de recrutements prévus
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={pubJobsCount}
+                  onChange={(e) => setPubJobsCount(Number(e.target.value) || 50)}
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                {pubType === "job" ? "Nom de l'entreprise" : "Résumé court (Meta Description)"}
+                {pubType === "job"
+                  ? "Nom de l'entreprise"
+                  : pubType === "multinational"
+                    ? "Ville(s) d'implantation"
+                    : "Résumé court (Meta Description)"}
               </label>
               <input
                 type="text"
@@ -567,7 +619,9 @@ export function AdminPanelClient({
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
                 {pubType === "job"
                   ? "Description détaillée du poste"
-                  : "Contenu Markdown structuré (titres ##, tableaux |, listes)"}
+                  : pubType === "multinational"
+                    ? "Résumé du projet d'implantation & spécialités recherchées"
+                    : "Contenu Markdown structuré (titres ##, tableaux |, listes)"}
               </label>
               <textarea
                 rows={6}

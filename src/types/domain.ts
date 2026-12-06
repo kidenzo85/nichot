@@ -11,7 +11,11 @@ export type CvCountryStandard =
   | "chine"
   | "russie"
   | "allemagne"
-  | "usa";
+  | "usa"
+  | "australie"
+  | "royaume-uni"
+  | "portugal"
+  | "emirats";
 
 export interface ProgramStep {
   stepNumber: number;
@@ -110,6 +114,46 @@ export interface JobRecord {
   isActive: boolean;
   publishedAt: string;
   syncedAt: string;
+}
+
+export interface MultinationalAlertRecord {
+  id: string;
+  slug: string;
+  companyName: string;
+  originCountry: string;
+  targetCountrySlug: string;
+  city: string;
+  sector: string;
+  investmentSummary: string;
+  estimatedJobsCount: number;
+  hiringTimeline: string;
+  targetProfiles: string[];
+  status: "recrutement_ouvert" | "implantation_annoncee" | "lancement_imminent";
+  sourceLabel: string;
+  sourceUrl: string;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+export type VisaAccessType = "sans_visa" | "visa_arrivee" | "e_visa";
+
+export interface VisaFreeDestination {
+  destinationName: string;
+  destinationFlag: string;
+  regionLabel: string;
+  accessType: VisaAccessType;
+  maxStayLabel: string;
+  feeLabel: string;
+  travelTip: string;
+}
+
+export interface PassportMobilityProfile {
+  passportSlug: string;
+  countryCode: string;
+  countryName: string;
+  flagEmoji: string;
+  summary: string;
+  destinations: VisaFreeDestination[];
 }
 
 export interface BlogPostRecord {

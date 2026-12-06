@@ -1,6 +1,27 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, FileText, Globe2, ShieldCheck, Sparkles } from "lucide-react";
-import { listBlogPosts, listCountries, listJobs, listPrograms } from "@/db/repository";
+import {
+  ArrowRight,
+  Building2,
+  Calculator,
+  CheckCircle2,
+  FileText,
+  Globe2,
+  Plane,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import {
+  listBlogPosts,
+  listCountries,
+  listJobs,
+  listMultinationalAlerts,
+  listPrograms,
+} from "@/db/repository";
+import {
+  detectVisitorCountryFromServer,
+  getVisitorCountryOption,
+  prioritizeByVisitorCountry,
+} from "@/lib/geo";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { JobCard } from "@/components/job-card";
@@ -8,16 +29,49 @@ import { JsonLd } from "@/components/json-ld";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const [countries, programs, jobs, posts] = await Promise.all([
-    listCountries(),
-    listPrograms(),
-    listJobs(),
-    listBlogPosts(),
-  ]);
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ geo?: string }>;
+}) {
+  const sp = await searchParams;
+  const [countries, programs, jobs, posts, multinationals, detectedVisitor] =
+    await Promise.all([
+      listCountries(),
+      listPrograms(),
+      listJobs(),
+      listBlogPosts(),
+      listMultinationalAlerts(),
+      detectVisitorCountryFromServer(sp.geo),
+    ]);
 
+  const visitorOption = getVisitorCountryOption(detectedVisitor.slug);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nichot.vercel.app";
-  const featuredJobs = jobs.filter((j) => j.isFeatured).slice(0, 6);
+
+  // Mettre en priorité les pays ouverts internationaux + pays du visiteur pour les offres/implantations
+  const sortedMultinationals = prioritizeByVisitorCountry(
+    multinationals,
+    detectedVisitor.slug,
+    (m) => m.targetCountrySlug
+  ).slice(0, 3);
+
+  const localVisitorJobs = jobs.filter(
+    (j) => j.countrySlug === detectedVisitor.slug && j.jobScope === "local"
+  );
+  const internationalFeatured = jobs.filter(
+    (j) => j.jobScope === "international" && j.isFeatured
+  );
+  const featuredJobs = [...localVisitorJobs.slice(0, 2), ...internationalFeatured].slice(
+    0,
+    6
+  );
+
+  // Dans la grille pays d'accueil, garder Occident/Asie/Nouveaux Horizons en vedette + pays du visiteur en premier des marchés locaux
+  const prioritizedCountries = prioritizeByVisitorCountry(
+    countries,
+    detectedVisitor.slug,
+    (c) => c.slug
+  );
   const featuredPosts = posts.slice(0, 3);
 
   const jsonLd = {
@@ -28,7 +82,7 @@ export default async function HomePage() {
         name: "Nichot",
         url: siteUrl,
         description:
-          "Plateforme d'opportunités de travail locales et internationales, procédures d'immigration guidées par pays et générateur de CV ATS multi-standards.",
+          "Groupe de développeurs accompagné d'experts en immigration et ressources humaines pour travailler à l'étranger ou localement, simuler ses coûts et créer son CV ATS.",
       },
       {
         "@type": "WebSite",
@@ -44,7 +98,7 @@ export default async function HomePage() {
   };
 
   return (
-    <div className="space-y-16">
+    <div className="space-y-14">
       <JsonLd data={jsonLd} />
 
       {/* Hero Section */}
@@ -53,7 +107,8 @@ export default async function HomePage() {
           <div className="space-y-6 lg:col-span-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-200">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Occident · Chine · Russie · Emplois Locaux
+              Occident · Océanie · Dubaï · Chine · Russie · {visitorOption.flagEmoji}{" "}
+              {visitorOption.name}
             </span>
 
             <h1 className="font-display text-3xl font-extrabold leading-tight text-white sm:text-4xl lg:text-5xl">
@@ -61,9 +116,9 @@ export default async function HomePage() {
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">
-              Découvre les vrais programmes d&apos;immigration (Entrée Express, Contrat de travail,
-              MIGRIS, Passeport Talent, Visa Z, HQS), les offres qui recrutent et fabrique en
-              2 minutes un CV adapté au pays ou à l&apos;offre visée.
+              Découvre les vrais programmes (Canada, Australie, Royaume-Uni, Portugal, Lituanie,
+              Dubaï, Chine, Russie), simule ton budget réel avant de partir et fabrique un CV
+              calqué sur le pays ou l&apos;offre visée.
             </p>
 
             <div className="grid grid-cols-3 gap-3 pt-1">
@@ -71,13 +126,13 @@ export default async function HomePage() {
                 <p className="font-display text-2xl font-extrabold text-white">
                   {countries.length}
                 </p>
-                <p className="text-xs text-slate-200">Pays analysés</p>
+                <p className="text-xs text-slate-200">Pays couverts</p>
               </div>
               <div className="rounded-2xl bg-white/10 p-3 backdrop-blur-xs">
                 <p className="font-display text-2xl font-extrabold text-emerald-300">
                   {programs.length}
                 </p>
-                <p className="text-xs text-slate-200">Programmes officiels</p>
+                <p className="text-xs text-slate-200">Procédures officielles</p>
               </div>
               <div className="rounded-2xl bg-white/10 p-3 backdrop-blur-xs">
                 <p className="font-display text-2xl font-extrabold text-amber-300">
@@ -89,18 +144,18 @@ export default async function HomePage() {
 
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
-                href="/cv-studio"
+                href="/procedures"
                 className="inline-flex min-h-[54px] items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#0F2A4A] shadow-sm transition hover:bg-slate-100"
               >
-                <FileText className="h-4 w-4" aria-hidden="true" />
-                <span>Créer mon CV par pays</span>
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>Je suis ma procédure</span>
               </Link>
               <Link
-                href="/pays"
+                href="/cv-studio"
                 className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
               >
-                <Globe2 className="h-4 w-4" aria-hidden="true" />
-                <span>Explorer tous les pays</span>
+                <FileText className="h-4 w-4" aria-hidden="true" />
+                <span>Faire mon CV par pays</span>
               </Link>
               <Link
                 href="/tarifs"
@@ -111,9 +166,143 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6">
-            <GuidedStartAssistant countries={countries} />
+          <div id="demarrer" className="scroll-mt-32 lg:col-span-6">
+            <GuidedStartAssistant countries={prioritizedCountries} />
           </div>
+        </div>
+      </section>
+
+      {/* Ruban des 4 outils phares */}
+      <section aria-label="Accès directs outils" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/simulateur"
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0F766E]">
+            <Calculator className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+              Simulateur de coûts
+            </p>
+            <p className="text-xs text-slate-600">Estime ton budget réel en FCFA / €</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/sans-visa"
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <Plane className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+              Pays sans visa
+            </p>
+            <p className="text-xs text-slate-600">
+              Billet direct &amp; visa arrivée ({visitorOption.name})
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          href="/implantations"
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+            <Building2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+              Multinationales
+            </p>
+            <p className="text-xs text-slate-600">Grands projets qui s&apos;installent</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/procedures"
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D4ED8]">
+            <Globe2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+              Je suis ma procédure
+            </p>
+            <p className="text-xs text-slate-600">Visas guidés étape par étape</p>
+          </div>
+        </Link>
+      </section>
+
+      {/* Veille Multinationales adaptée au pays du visiteur */}
+      <section aria-labelledby="section-multinationals">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+              📍 Adapté à votre zone : {visitorOption.flagEmoji} {visitorOption.name}
+            </span>
+            <h2
+              id="section-multinationals"
+              className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl"
+            >
+              Multinationales qui s&apos;installent &amp; grands recrutements
+            </h2>
+            <p className="mt-1 text-base text-slate-600">
+              Découvrez les groupes qui recrutent massivement près de chez vous ou à
+              l&apos;international, avec les spécialités exactes demandées.
+            </p>
+          </div>
+          <Link
+            href="/implantations"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#0F2A4A] hover:bg-slate-50"
+          >
+            <span>Voir les {multinationals.length} projets</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-3">
+          {sortedMultinationals.map((alert) => {
+            const isLocal = alert.targetCountrySlug === detectedVisitor.slug;
+            return (
+              <article
+                key={alert.id}
+                className={`flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-xs ${
+                  isLocal ? "border-[#0D9488] ring-1 ring-[#0D9488]/30" : "border-slate-200"
+                }`}
+              >
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[#0F2A4A]">
+                      {alert.city}
+                    </span>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">
+                      ~{alert.estimatedJobsCount} postes
+                    </span>
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-[#0F2A4A]">
+                    {alert.companyName}
+                  </h3>
+                  <p className="mt-1.5 line-clamp-2 text-sm text-slate-600">
+                    {alert.investmentSummary}
+                  </p>
+                  <p className="mt-3 text-xs font-bold text-[#0F766E]">
+                    Profils : {alert.targetProfiles.slice(0, 2).join(" · ")}
+                  </p>
+                </div>
+                <Link
+                  href="/implantations"
+                  className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#1D4ED8] hover:underline"
+                >
+                  <span>Voir les profils recherchés</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -125,7 +314,7 @@ export default async function HomePage() {
               id="section-countries"
               className="font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl"
             >
-              Pays ouverts et nouveaux horizons
+              Pays ouverts à la main-d&apos;œuvre et nouveaux horizons
             </h2>
             <p className="mt-1 text-base text-slate-600">
               Compare les salaires, les délais et les programmes disponibles dans chaque destination.
@@ -141,7 +330,7 @@ export default async function HomePage() {
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {countries.map((country) => {
+          {prioritizedCountries.slice(0, 8).map((country) => {
             const countryProgramCount = programs.filter(
               (p) => p.countrySlug === country.slug
             ).length;
@@ -174,7 +363,9 @@ export default async function HomePage() {
                     ⏱️ {country.processingSpeedLabel}
                   </p>
                   <p className="font-bold text-[#1D4ED8]">
-                    {countryProgramCount} programme(s) &amp; offres →
+                    {countryProgramCount > 0
+                      ? `${countryProgramCount} programme(s) & offres →`
+                      : "Offres locales & mobilité →"}
                   </p>
                 </div>
               </Link>
@@ -191,10 +382,11 @@ export default async function HomePage() {
               id="section-jobs"
               className="font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl"
             >
-              Offres d&apos;emploi internationales et locales
+              Offres locales ({visitorOption.name}) et internationales
             </h2>
             <p className="mt-1 text-base text-slate-600">
-              Clique sur « CV pour cette offre » pour fabriquer un CV calqué sur l&apos;annonce en un clic.
+              Clique sur « CV pour cette offre » pour fabriquer un CV calqué sur l&apos;annonce en
+              un clic.
             </p>
           </div>
           <Link
@@ -220,7 +412,8 @@ export default async function HomePage() {
             Une méthode claire, sans intermédiaire coûteux
           </h2>
           <p className="mt-2 text-base text-slate-600">
-            Tout ce dont tu as besoin pour candidater sérieusement et gérer tes démarches toi-même.
+            Un collectif de développeurs entouré d&apos;experts immigration et RH pour te guider du
+            début à la fin.
           </p>
         </div>
 
@@ -233,8 +426,8 @@ export default async function HomePage() {
               1. Studio CV Multi-Pays &amp; Offre
             </h3>
             <p className="mt-2 text-sm text-slate-600">
-              Génère ton CV au format exact du Canada, de la Lituanie, de la France, du Cameroun,
-              de la Chine ou de la Russie, ou adapté mot pour mot à une offre d&apos;emploi précise.
+              Génère ton CV au format exact du Canada, de l&apos;Australie, du Royaume-Uni, de la
+              Lituanie, de la France, de Dubaï, de la Chine ou de la Russie, ou adapté à une offre.
             </p>
           </div>
 
@@ -243,11 +436,11 @@ export default async function HomePage() {
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
             <h3 className="font-display text-lg font-bold text-[#0F2A4A]">
-              2. Procédures Guidées Pas-à-Pas
+              2. Je suis ma procédure &amp; Coûts
             </h3>
             <p className="mt-2 text-sm text-slate-600">
-              Teste ton éligibilité gratuitement en 60 secondes, puis débloque la checklist exacte,
-              les modèles de lettres officielles et le budget converti dans ta devise.
+              Simule le budget réel de ton départ, teste ton éligibilité gratuitement et coche
+              chaque étape avec nos modèles de lettres officielles.
             </p>
           </div>
 
@@ -259,11 +452,19 @@ export default async function HomePage() {
               3. Données Actualisées en Continu
             </h3>
             <p className="mt-2 text-sm text-slate-600">
-              Notre moteur vérifie et synchronise automatiquement les offres et les statuts
-              d&apos;ouverture des programmes à intervalle régulier configurable.
+              Notre moteur vérifie et synchronise automatiquement les offres, les implantations et
+              les programmes à intervalle régulier configurable.
             </p>
           </div>
         </div>
+
+        <Link
+          href="/a-propos"
+          className="mt-6 inline-flex min-h-[48px] items-center gap-2 text-base font-bold text-[#1D4ED8] hover:underline"
+        >
+          <span>Découvrir l&apos;équipe et la mission Nichot</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
       </section>
 
       {/* Derniers articles SEO / AIO / GEO */}
@@ -277,7 +478,8 @@ export default async function HomePage() {
               Guides pratiques et actualités vérifiées
             </h2>
             <p className="mt-1 text-base text-slate-600">
-              Des chiffres précis, des comparatifs clairs et des réponses directes pour éviter les erreurs.
+              Des chiffres précis, des comparatifs clairs et des réponses directes pour éviter les
+              erreurs.
             </p>
           </div>
           <Link

@@ -8,19 +8,21 @@ import { CountryStatusBadge } from "./country-status-badge";
 interface CountryCatalogClientProps {
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
+  visitorCountrySlug?: string;
 }
 
 const REGIONS: { value: "all" | RegionCode; label: string }[] = [
   { value: "all", label: "🌍 Tous les pays" },
-  { value: "occident", label: "🏛️ Occident (Amérique & Europe)" },
-  { value: "asie", label: "🌏 Asie (Chine)" },
+  { value: "occident", label: "🏛️ Occident & Océanie" },
+  { value: "asie", label: "🌏 Asie & Golfe (Dubaï, Chine)" },
   { value: "nouveaux-horizons", label: "🧭 Nouveaux Horizons (Russie)" },
-  { value: "afrique", label: "🌍 Afrique (Marché local)" },
+  { value: "afrique", label: "🌍 Afrique (Marchés locaux)" },
 ];
 
 export function CountryCatalogClient({
   countries,
   programs,
+  visitorCountrySlug,
 }: CountryCatalogClientProps) {
   const [region, setRegion] = useState<"all" | RegionCode>("all");
   const [search, setSearch] = useState("");
@@ -91,6 +93,9 @@ export function CountryCatalogClient({
                         {country.name}
                       </h2>
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {country.slug === visitorCountrySlug
+                          ? "📍 Votre pays · "
+                          : ""}
                         {countryPrograms.length} programme(s) structuré(s)
                       </p>
                     </div>

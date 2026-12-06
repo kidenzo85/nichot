@@ -60,6 +60,26 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
           </h3>
           <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
             <li>
+              <Link href="/procedures" className="hover:text-white hover:underline">
+                🧭 Je suis ma procédure
+              </Link>
+            </li>
+            <li>
+              <Link href="/simulateur" className="hover:text-white hover:underline">
+                🧮 Simulateur de coûts
+              </Link>
+            </li>
+            <li>
+              <Link href="/sans-visa" className="hover:text-white hover:underline">
+                ✈️ Pays sans visa (par passeport)
+              </Link>
+            </li>
+            <li>
+              <Link href="/implantations" className="hover:text-white hover:underline">
+                🏢 Multinationales qui recrutent
+              </Link>
+            </li>
+            <li>
               <Link href="/emplois" className="hover:text-white hover:underline">
                 💼 Offres locales &amp; internationales
               </Link>
@@ -67,11 +87,6 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
             <li>
               <Link href="/cv-studio" className="hover:text-white hover:underline">
                 📄 Générateur de CV multi-pays
-              </Link>
-            </li>
-            <li>
-              <Link href="/pays" className="hover:text-white hover:underline">
-                🧭 Test d&apos;éligibilité express
               </Link>
             </li>
             <li>
@@ -98,6 +113,11 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
                 className="hover:text-white hover:underline"
               >
                 🛡️ Vérifier une offre d&apos;emploi
+              </Link>
+            </li>
+            <li>
+              <Link href="/a-propos" className="hover:text-white hover:underline">
+                ℹ️ À propos de Nichot
               </Link>
             </li>
             <li>
