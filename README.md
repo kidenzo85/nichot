@@ -33,7 +33,14 @@ Plateforme Next.js (App Router + TypeScript strict + Tailwind CSS v4), hébergea
    npm run build
    ```
 
-3. Démarrer en local :
+3. **Synchronisation externe (`cron-job.org`) :**
+   Sur le plan Vercel Hobby, créez une tâche gratuite sur [cron-job.org](https://cron-job.org) pointant vers :
+   - URL : `https://votre-domaine.vercel.app/api/v1/cron/sync`
+   - Fréquence : toutes les 1 ou 5 minutes
+   - Header HTTP : `Authorization: Bearer <VOTRE_CRON_SECRET>` (ou paramètre `?secret=<VOTRE_CRON_SECRET>`)
+   L'API respectera automatiquement l'intervalle en **« X minutes »** configuré dans `/admin`.
+
+4. Démarrer en local :
    ```bash
    npm run dev
    ```

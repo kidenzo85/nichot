@@ -407,7 +407,7 @@ export function AdminPanelClient({
                     onChange={(e) => setAutoSyncEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Activer la mise à jour automatique via Vercel Cron (/api/v1/cron/sync)</span>
+                  <span>Activer la mise à jour automatique (via cron-job.org → /api/v1/cron/sync)</span>
                 </label>
                 <label className="flex items-center gap-3">
                   <input

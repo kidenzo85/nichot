@@ -8,9 +8,15 @@ async function isAuthorizedCronOrAdmin(request: Request): Promise<boolean> {
   const cronSecret = process.env.CRON_SECRET?.trim();
   const authHeader = request.headers.get("authorization");
   const headerSecret = request.headers.get("x-cron-secret");
+  const { searchParams } = new URL(request.url);
+  const querySecret = searchParams.get("secret");
 
   if (cronSecret) {
-    if (authHeader === `Bearer ${cronSecret}` || headerSecret === cronSecret) {
+    if (
+      authHeader === `Bearer ${cronSecret}` ||
+      headerSecret === cronSecret ||
+      querySecret === cronSecret
+    ) {
       return true;
     }
   } else if (process.env.NODE_ENV !== "production") {
