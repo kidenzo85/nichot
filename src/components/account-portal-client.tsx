@@ -1,0 +1,505 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Briefcase, FileText, LogOut, ShieldCheck, Unlock } from "lucide-react";
+import type {
+  CountryRecord,
+  CvProfileRecord,
+  ImmigrationProgramRecord,
+  JobRecord,
+  OrderRecord,
+  UserRecord,
+} from "@/types/domain";
+import { JobCard } from "./job-card";
+
+interface AccountPortalClientProps {
+  initialUser: Omit<UserRecord, "passwordHash"> | null;
+  initialCvs: CvProfileRecord[];
+  initialOrders: OrderRecord[];
+  countries: CountryRecord[];
+  programs: ImmigrationProgramRecord[];
+  jobs: JobRecord[];
+}
+
+export function AccountPortalClient({
+  initialUser,
+  initialCvs,
+  initialOrders,
+  countries,
+  programs,
+  jobs,
+}: AccountPortalClientProps) {
+  const router = useRouter();
+  const [user, setUser] = useState(initialUser);
+  const [mode, setMode] = useState<"login" | "register">("login");
+
+  // Auth form state
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [professionInput, setProfessionInput] = useState("");
+  const [originInput, setOriginInput] = useState("cameroun");
+  const [targetInput, setTargetInput] = useState("canada");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Profile edit state
+  const [editProfession, setEditProfession] = useState(initialUser?.profession || "");
+  const [editTarget, setEditTarget] = useState(initialUser?.targetCountry || "canada");
+  const [editOrigin, setEditOrigin] = useState(initialUser?.originCountry || "cameroun");
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthLoading(true);
+
+    try {
+      const endpoint = mode === "login" ? "/api/v1/auth/login" : "/api/v1/auth/register";
+      const payload =
+        mode === "login"
+          ? { email, password }
+          : {
+              fullName,
+              email,
+              password,
+              profession: professionInput,
+              originCountry: originInput,
+              targetCountry: targetInput,
+            };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+
+      if (!json.success) {
+        setAuthError(json.error?.message || "Erreur d'authentification.");
+        return;
+      }
+
+      router.refresh();
+      window.location.reload();
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/v1/auth/logout", { method: "POST" });
+    setUser(null);
+    router.refresh();
+    window.location.reload();
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileNotice(null);
+    const res = await fetch("/api/v1/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profession: editProfession,
+        targetCountry: editTarget,
+        originCountry: editOrigin,
+      }),
+    });
+    const json = await res.json();
+    if (json.success && user) {
+      setUser({
+        ...user,
+        profession: editProfession,
+        targetCountry: editTarget,
+        originCountry: editOrigin,
+      });
+      setProfileNotice("Profil enregistré ! Les offres recommandées sont mises à jour.");
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("login");
+              setAuthError(null);
+            }}
+            className={`min-h-[48px] rounded-xl text-sm font-bold transition ${
+              mode === "login" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
+            }`}
+          >
+            Me connecter
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("register");
+              setAuthError(null);
+            }}
+            className={`min-h-[48px] rounded-xl text-sm font-bold transition ${
+              mode === "register" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
+            }`}
+          >
+            Créer mon compte
+          </button>
+        </div>
+
+        <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+          {mode === "login" ? "Accéder à mon espace candidat" : "Créer un compte gratuit"}
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          {mode === "login"
+            ? "Retrouve tes CV, tes offres recommandées et l'avancement de tes procédures."
+            : "1 crédit CV gratuit offert dès l'inscription."}
+        </p>
+
+        {authError && (
+          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+            {authError}
+          </p>
+        )}
+
+        <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
+          {mode === "register" && (
+            <>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  Ton nom complet
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Ex : Samuel Ndongo"
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    Pays actuel
+                  </label>
+                  <select
+                    value={originInput}
+                    onChange={(e) => setOriginInput(e.target.value)}
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    {countries.map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.flagEmoji} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    Pays souhaité
+                  </label>
+                  <select
+                    value={targetInput}
+                    onChange={(e) => setTargetInput(e.target.value)}
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    {countries.map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.flagEmoji} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  Ton métier principal
+                </label>
+                <input
+                  type="text"
+                  value={professionInput}
+                  onChange={(e) => setProfessionInput(e.target.value)}
+                  placeholder="Ex : Développeur, Infirmier, Logistique, Comptable"
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+            </>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Adresse e-mail</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="nom@exemple.com"
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Mot de passe</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 8 caractères à l'inscription"
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={authLoading}
+            className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
+          >
+            {authLoading
+              ? "Patiente un instant..."
+              : mode === "login"
+                ? "Me connecter"
+                : "Créer mon compte gratuit"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // Offres recommandées selon le profil (pays cible + pays d'origine local + mots-clés métier)
+  const profTokens = editProfession
+    .toLowerCase()
+    .split(/[\s,;]+/)
+    .filter((t) => t.length >= 3);
+
+  const recommendedJobs = jobs
+    .filter(
+      (j) =>
+        j.countrySlug === editTarget ||
+        (j.countrySlug === editOrigin && j.jobScope === "local") ||
+        profTokens.some((tok) =>
+          [j.title, j.sector, ...j.keywords].join(" ").toLowerCase().includes(tok)
+        )
+    )
+    .slice(0, 6);
+
+  const unlockedPrograms = programs.filter(
+    (p) =>
+      user.role === "admin" ||
+      user.hasAllAccessPass ||
+      user.unlockedProgramSlugs.includes(p.slug)
+  );
+
+  return (
+    <div className="space-y-10">
+      {/* En-tête utilisateur */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div>
+          <p className="text-xs font-bold uppercase text-[#0F766E]">Mon espace personnel</p>
+          <h1 className="font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl">
+            Bonjour {user.fullName}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {user.email} · Crédits CV disponibles :{" "}
+            <strong className="text-[#0F2A4A]">{user.cvCredits}</strong>
+            {user.hasAllAccessPass && " · ⭐ Pass Horizon Tout-Accès actif"}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {user.role === "admin" && (
+            <Link
+              href="/admin"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Ouvrir Panneau Admin</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>Me déconnecter</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Mon Profil & Ciblage */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+        <h2 className="font-display text-xl font-bold text-[#0F2A4A]">
+          Mon profil pour filtrer les offres locales et internationales
+        </h2>
+        <form onSubmit={handleSaveProfile} className="mt-4 grid gap-4 md:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">Mon métier</label>
+            <input
+              type="text"
+              value={editProfession}
+              onChange={(e) => setEditProfession(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              Pays actuel (offres locales)
+            </label>
+            <select
+              value={editOrigin}
+              onChange={(e) => setEditOrigin(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+            >
+              {countries.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.flagEmoji} {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              Pays visé (international)
+            </label>
+            <select
+              value={editTarget}
+              onChange={(e) => setEditTarget(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+            >
+              {countries.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.flagEmoji} {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              className="min-h-[48px] w-full rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white hover:bg-[#1E3A5F]"
+            >
+              Mettre à jour mon profil
+            </button>
+          </div>
+        </form>
+        {profileNotice && (
+          <p className="mt-3 text-xs font-bold text-emerald-700">{profileNotice}</p>
+        )}
+      </section>
+
+      {/* Offres recommandées */}
+      <section>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
+            <Briefcase className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
+            <span>Offres qui correspondent à ton profil ({recommendedJobs.length})</span>
+          </h2>
+          <Link href="/emplois" className="text-sm font-bold text-[#1D4ED8] hover:underline">
+            Toutes les offres →
+          </Link>
+        </div>
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {recommendedJobs.map((job) => (
+            <JobCard key={job.id} job={job} />
+          ))}
+        </div>
+      </section>
+
+      {/* Procédures débloquées & CV */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+          <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[#0F2A4A]">
+            <Unlock className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
+            <span>Mes procédures guidées ({unlockedPrograms.length})</span>
+          </h2>
+          <div className="mt-4 space-y-2.5">
+            {unlockedPrograms.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                Aucune procédure débloquée pour le moment.{" "}
+                <Link href="/pays" className="font-bold text-[#1D4ED8] underline">
+                  Choisir un pays
+                </Link>
+              </p>
+            ) : (
+              unlockedPrograms.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/pays/${p.countrySlug}/${p.slug}`}
+                  className="block rounded-xl border border-slate-200 bg-[#FAF9F6] p-3.5 text-sm font-bold text-[#0F2A4A] hover:border-[#0D9488]"
+                >
+                  🧭 {p.name} ({p.countrySlug.toUpperCase()}) →
+                </Link>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[#0F2A4A]">
+              <FileText className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
+              <span>Mes CV générés ({initialCvs.length})</span>
+            </h2>
+            <Link
+              href="/cv-studio"
+              className="rounded-xl bg-[#0D9488] px-3 py-1.5 text-xs font-bold text-white"
+            >
+              + Nouveau CV
+            </Link>
+          </div>
+          <div className="mt-4 space-y-2.5">
+            {initialCvs.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                Tu n&apos;as pas encore enregistré de CV dans ton espace.
+              </p>
+            ) : (
+              initialCvs.map((cv) => (
+                <div
+                  key={cv.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-[#FAF9F6] p-3 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-[#0F2A4A]">{cv.title}</p>
+                    <p className="text-slate-500">
+                      Format {cv.standardCountry} · Score ATS {cv.atsScore} %
+                    </p>
+                  </div>
+                  <Link
+                    href={`/cv-studio?standard=${cv.standardCountry}${
+                      cv.targetJobId ? `&jobId=${cv.targetJobId}` : ""
+                    }`}
+                    className="font-bold text-[#1D4ED8] hover:underline"
+                  >
+                    Ouvrir
+                  </Link>
+                </div>
+              ))
+            )}
+
+            {initialOrders.length > 0 && (
+              <div className="border-t border-slate-100 pt-3">
+                <p className="text-xs font-bold uppercase text-slate-500">Mes achats</p>
+                <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
+                  {initialOrders.map((o) => (
+                    <li key={o.id}>
+                      ✓ {o.referenceCode} — {o.productType} ({o.amountXaf.toLocaleString("fr-FR")}{" "}
+                      FCFA)
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

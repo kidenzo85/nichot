@@ -1,0 +1,245 @@
+export type RegionCode = "occident" | "asie" | "nouveaux-horizons" | "afrique";
+export type OpenStatus = "ouvert" | "selectif" | "sur-quota";
+export type JobScope = "international" | "local";
+export type CurrencyCode = "EUR" | "XAF" | "CAD" | "USD";
+
+export type CvCountryStandard =
+  | "canada"
+  | "lituanie"
+  | "france"
+  | "cameroun"
+  | "chine"
+  | "russie"
+  | "allemagne"
+  | "usa";
+
+export interface ProgramStep {
+  stepNumber: number;
+  title: string;
+  description: string;
+  tip: string;
+  estimatedDays: number;
+  templateTitle?: string;
+  templateContent?: string;
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface AffiliateLinkItem {
+  label: string;
+  partnerName: string;
+  url: string;
+  note: string;
+}
+
+export interface CountryRecord {
+  id: string;
+  slug: string;
+  name: string;
+  flagEmoji: string;
+  countryCode: string;
+  region: RegionCode;
+  openStatus: OpenStatus;
+  summary: string;
+  heroHighlight: string;
+  averageSalaryMonthly: string;
+  processingSpeedLabel: string;
+  officialPortalUrl: string;
+  languageRequirements: string;
+  cvStandardCode: CvCountryStandard;
+  cvStandardNotes: string;
+  seoTitle: string;
+  seoDescription: string;
+  isFeatured: boolean;
+  sortOrder: number;
+  syncedAt: string;
+  updatedAt: string;
+}
+
+export interface ImmigrationProgramRecord {
+  id: string;
+  countryId: string;
+  countrySlug: string;
+  slug: string;
+  name: string;
+  category: string;
+  status: OpenStatus;
+  shortSummary: string;
+  eligibilityCriteria: string[];
+  requiredDocuments: string[];
+  estimatedCostLabel: string;
+  estimatedCostEur: number;
+  processingTimeLabel: string;
+  officialUrl: string;
+  isPaidGuide: boolean;
+  guidePriceEur: number;
+  guidePriceXaf: number;
+  steps: ProgramStep[];
+  faq: FaqItem[];
+  seoTitle: string;
+  seoDescription: string;
+  syncedAt: string;
+  updatedAt: string;
+}
+
+export interface JobRecord {
+  id: string;
+  slug: string;
+  externalId: string | null;
+  title: string;
+  company: string;
+  countrySlug: string;
+  city: string;
+  jobScope: JobScope;
+  visaSponsorship: boolean;
+  remoteAllowed: boolean;
+  sector: string;
+  contractType: string;
+  salaryLabel: string;
+  experienceLevel: string;
+  languages: string[];
+  description: string;
+  requirements: string[];
+  keywords: string[];
+  applyUrl: string;
+  sourceName: string;
+  isFeatured: boolean;
+  isActive: boolean;
+  publishedAt: string;
+  syncedAt: string;
+}
+
+export interface BlogPostRecord {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  aioSummary: string[];
+  contentMarkdown: string;
+  category: string;
+  countrySlug: string | null;
+  authorName: string;
+  authorRole: string;
+  readingTimeMinutes: number;
+  primaryKeyword: string;
+  faq: FaqItem[];
+  affiliateLinks: AffiliateLinkItem[];
+  seoTitle: string;
+  seoDescription: string;
+  isPublished: boolean;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+export interface CvExperienceItem {
+  role: string;
+  company: string;
+  location: string;
+  period: string;
+  achievements: string[];
+}
+
+export interface CvEducationItem {
+  degree: string;
+  school: string;
+  year: string;
+}
+
+export interface CvLanguageItem {
+  name: string;
+  level: string;
+}
+
+export interface CvProfileRecord {
+  id: string;
+  userId: string | null;
+  title: string;
+  standardCountry: CvCountryStandard;
+  targetJobId: string | null;
+  targetJobTitle: string | null;
+  atsScore: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  headline: string;
+  summary: string;
+  experiences: CvExperienceItem[];
+  education: CvEducationItem[];
+  skills: string[];
+  languages: CvLanguageItem[];
+  coverLetter: string;
+  isPaidExport: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  fullName: string;
+  role: "user" | "admin";
+  originCountry: string;
+  targetCountry: string;
+  profession: string;
+  experienceYears: number;
+  languages: string[];
+  cvCredits: number;
+  hasAllAccessPass: boolean;
+  unlockedProgramSlugs: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderRecord {
+  id: string;
+  userId: string | null;
+  email: string;
+  productType: "cv_pro" | "program_pack" | "horizon_pass" | "expert_review";
+  productRef: string;
+  amountEur: number;
+  amountXaf: number;
+  currency: CurrencyCode;
+  paymentMethod: "mobile_money" | "card" | "simulation";
+  status: "paid" | "pending" | "failed";
+  referenceCode: string;
+  createdAt: string;
+}
+
+export interface SyncSettingsRecord {
+  id: string;
+  intervalMinutes: number;
+  autoSyncEnabled: boolean;
+  syncJobsEnabled: boolean;
+  syncProgramsEnabled: boolean;
+  syncBlogCacheEnabled: boolean;
+  lastSyncAt: string;
+  nextSyncAt: string;
+  lastStatus: "success" | "partial" | "skipped" | "error";
+  updatedAt: string;
+}
+
+export interface SyncLogRecord {
+  id: string;
+  triggerType: "cron" | "manual" | "startup";
+  status: "success" | "partial" | "skipped" | "error";
+  itemsAdded: number;
+  itemsUpdated: number;
+  durationMs: number;
+  summary: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ProcedureProgressRecord {
+  id: string;
+  userId: string;
+  programSlug: string;
+  completedSteps: number[];
+  notes: string;
+  updatedAt: string;
+}

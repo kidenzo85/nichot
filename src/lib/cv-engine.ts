@@ -1,0 +1,276 @@
+import type {
+  CvCountryStandard,
+  CvEducationItem,
+  CvExperienceItem,
+  CvLanguageItem,
+  JobRecord,
+} from "@/types/domain";
+
+export interface CvStandardSpec {
+  code: CvCountryStandard;
+  label: string;
+  flag: string;
+  pageSize: "Lettre US" | "A4";
+  photoAllowed: boolean;
+  photoGuidance: string;
+  maxPages: string;
+  atsTips: string[];
+  headerOrder: string;
+  dateNotice: string;
+}
+
+export const CV_STANDARD_SPECS: Record<CvCountryStandard, CvStandardSpec> = {
+  canada: {
+    code: "canada",
+    label: "Format Canada (ATS Nord-Américain)",
+    flag: "🇨🇦",
+    pageSize: "Lettre US",
+    photoAllowed: false,
+    photoGuidance: "Photo et date de naissance strictement déconseillées (règle anti-discrimination).",
+    maxPages: "1 à 2 pages",
+    atsTips: [
+      "Utiliser des verbes d'action et des résultats chiffrés (%, $, délais).",
+      "Aligner l'intitulé du poste avec la classification CNP / NOC canadienne.",
+      "Placer les compétences clés et langues officielles (Français / Anglais) en haut.",
+    ],
+    headerOrder: "Nom complet · Ville/Pays · Téléphone · Courriel · Résumé · Compétences · Expériences · Études",
+    dateNotice: "Format Mois Année (ex: Jan. 2023 - Présent)",
+  },
+  lituanie: {
+    code: "lituanie",
+    label: "Format Lituanie / Union Européenne (Europass Moderne)",
+    flag: "🇱🇹",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo professionnelle neutre acceptée, surtout dans l'industrie et la logistique.",
+    maxPages: "2 pages",
+    atsTips: [
+      "Mentionner explicitement les niveaux de langue CECRL (A1 à C2) en anglais et français/lituanien.",
+      "Indiquer la disponibilité immédiate et la capacité à obtenir un permis de travail UE.",
+      "Décrire les outils, logiciels, permis ou habilitations techniques reconnus en Europe.",
+    ],
+    headerOrder: "Identité · Langues CECRL · Profil · Expérience professionnelle · Formation · Certifications",
+    dateNotice: "Format MM/AAAA",
+  },
+  france: {
+    code: "france",
+    label: "Format France (Sobre & Synthétique)",
+    flag: "🇫🇷",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo sobre facultative sur fond neutre, aucune mention familiale obligatoire.",
+    maxPages: "1 page (ou 2 si +7 ans d'expérience)",
+    atsTips: [
+      "Mettre un titre de poste clair correspondant exactement à la fiche visée.",
+      "Préciser le niveau de diplôme (Bac+2, Bac+3, Bac+5 / Master) pour les seuils Passeport Talent.",
+      "Valoriser l'autonomie, les résultats mesurables et la maîtrise des outils métiers.",
+    ],
+    headerOrder: "Titre du poste · Coordonnées · Accroche · Compétences · Expériences · Formation",
+    dateNotice: "Format Mois Année",
+  },
+  cameroun: {
+    code: "cameroun",
+    label: "Format Cameroun & Afrique Francophone",
+    flag: "🇨🇲",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo d'identité professionnelle appréciée ; ville et disponibilité précisées.",
+    maxPages: "1 à 2 pages",
+    atsTips: [
+      "Mettre en avant les diplômes officiels, attestations et stages ou missions réalisées.",
+      "Inclure une rubrique Langues (Français / Anglais) très demandée à Douala et Yaoundé.",
+      "Ajouter la mention « Références disponibles sur demande » en pied de page.",
+    ],
+    headerOrder: "Identité & Contact · Objectif · Formations · Expériences · Compétences · Langues · Références",
+    dateNotice: "Format Mois Année",
+  },
+  allemagne: {
+    code: "allemagne",
+    label: "Format Allemagne (Lebenslauf Structuré)",
+    flag: "🇩🇪",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo professionnelle sobre fortement appréciée dans le Lebenslauf allemand.",
+    maxPages: "2 pages",
+    atsTips: [
+      "Aucune période vide sans explication ; chronologie inversée rigoureuse.",
+      "Préciser l'équivalence Anabin / ZAB du diplôme si déjà vérifiée.",
+      "Indiquer clairement le niveau d'allemand (A2/B1/B2) et d'anglais.",
+    ],
+    headerOrder: "Données personnelles · Profil · Expériences · Formation · Langues & Certifications",
+    dateNotice: "Format MM/AAAA",
+  },
+  chine: {
+    code: "chine",
+    label: "Format Chine (International & Visa Z)",
+    flag: "🇨🇳",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo portrait professionnelle recommandée ; préciser la nationalité et les années d'expérience post-diplôme.",
+    maxPages: "1 à 2 pages",
+    atsTips: [
+      "Le Visa Z exige souvent un Bac+3/Licence + 2 ans d'expérience vérifiable : mettez les dates exactes.",
+      "Mettre en avant les certifications internationales (TEFL, PMP, AWS, ingénierie) et le niveau HSK/Anglais.",
+      "Rédiger avec des résultats clairs, projets internationaux et mobilité géographique.",
+    ],
+    headerOrder: "Photo & Identité · Éligibilité Visa Z · Résumé · Expérience · Diplômes · Langues",
+    dateNotice: "Format AAAA.MM",
+  },
+  russie: {
+    code: "russie",
+    label: "Format Russie (Spécialiste & HQS)",
+    flag: "🇷🇺",
+    pageSize: "A4",
+    photoAllowed: true,
+    photoGuidance: "Photo professionnelle standard recommandée avec mention de mobilité et de spécialisation.",
+    maxPages: "1 à 2 pages",
+    atsTips: [
+      "Décrire précisément la spécialité technique (ingénierie, IT, médecine, logistique, commerce).",
+      "Indiquer les langues parlées (Russe, Anglais, Français) et l'expérience sur projets d'envergure.",
+      "Souligner la disponibilité pour relocalisation à Moscou, Saint-Pétersbourg ou Kazan.",
+    ],
+    headerOrder: "Identité & Mobilité · Poste ciblé · Expériences clés · Diplômes · Langues",
+    dateNotice: "Format MM.AAAA",
+  },
+  usa: {
+    code: "usa",
+    label: "Format États-Unis (Resume ATS 1 Page)",
+    flag: "🇺🇸",
+    pageSize: "Lettre US",
+    photoAllowed: false,
+    photoGuidance: "Aucune photo, aucun âge, aucun état civil (conformité EEOC stricte).",
+    maxPages: "1 page (2 pages si cadre senior)",
+    atsTips: [
+      "Chaque point d'expérience suit la formule : Action + Outil + Impact mesurable.",
+      "Inclure les mots-clés exacts de l'annonce pour passer les filtres Greenhouse / Lever.",
+      "Format une colonne sobre sans graphiques ni barres de progression.",
+    ],
+    headerOrder: "Name · Contact · Summary · Skills · Experience · Education",
+    dateNotice: "Format MMM YYYY",
+  },
+};
+
+export interface CvGenerationInput {
+  standardCountry: CvCountryStandard;
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  headline: string;
+  summary: string;
+  experiences: CvExperienceItem[];
+  education: CvEducationItem[];
+  skills: string[];
+  languages: CvLanguageItem[];
+  targetJob?: JobRecord | null;
+}
+
+export interface GeneratedCvOutput {
+  atsScore: number;
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  optimizedHeadline: string;
+  optimizedSummary: string;
+  prioritizedSkills: string[];
+  coverLetter: string;
+  standardTips: string[];
+}
+
+function normalizeToken(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+/**
+ * Calcule l'adéquation ATS et fabrique un CV aligné sur le format du pays et l'offre ciblée.
+ */
+export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
+  const spec = CV_STANDARD_SPECS[input.standardCountry];
+  const job = input.targetJob ?? null;
+
+  const userCorpus = normalizeToken(
+    [
+      input.headline,
+      input.summary,
+      ...input.skills,
+      ...input.experiences.flatMap((e) => [e.role, ...e.achievements]),
+      ...input.languages.map((l) => l.name),
+    ].join(" ")
+  );
+
+  let atsScore = 68;
+  const matchedKeywords: string[] = [];
+  const missingKeywords: string[] = [];
+
+  if (job) {
+    const jobKeywords = Array.from(
+      new Set([...job.keywords, ...job.languages, job.sector])
+    ).filter(Boolean);
+
+    for (const kw of jobKeywords) {
+      if (userCorpus.includes(normalizeToken(kw))) {
+        matchedKeywords.push(kw);
+      } else {
+        missingKeywords.push(kw);
+      }
+    }
+
+    const ratio =
+      jobKeywords.length > 0 ? matchedKeywords.length / jobKeywords.length : 0.6;
+    const baseDetailBonus =
+      (input.experiences.length >= 2 ? 8 : 4) +
+      (input.skills.length >= 5 ? 7 : 3) +
+      (input.summary.trim().length >= 80 ? 5 : 2);
+    atsScore = Math.min(98, Math.max(54, Math.round(48 + ratio * 34 + baseDetailBonus)));
+  } else {
+    const completenessBonus =
+      (input.experiences.length >= 1 ? 10 : 0) +
+      (input.skills.length >= 4 ? 10 : 5) +
+      (input.education.length >= 1 ? 6 : 0) +
+      (input.languages.length >= 1 ? 4 : 0);
+    atsScore = Math.min(94, 64 + completenessBonus);
+  }
+
+  // Réordonner les compétences pour placer les mots-clés de l'offre en premier
+  const prioritizedSkills = [...input.skills].sort((a, b) => {
+    const aMatched = matchedKeywords.some(
+      (k) => normalizeToken(k) === normalizeToken(a)
+    );
+    const bMatched = matchedKeywords.some(
+      (k) => normalizeToken(k) === normalizeToken(b)
+    );
+    if (aMatched && !bMatched) return -1;
+    if (!aMatched && bMatched) return 1;
+    return 0;
+  });
+
+  const optimizedHeadline = job
+    ? `${input.headline || job.title} — Candidature ciblée ${job.title}`
+    : input.headline || "Professionnel qualifié disponible à l'international";
+
+  const optimizedSummary = job
+    ? `${input.summary.trim()} Profil aligné sur le poste de ${job.title} chez ${job.company} (${job.city}), avec maîtrise opérationnelle de ${
+        matchedKeywords.length > 0
+          ? matchedKeywords.slice(0, 4).join(", ")
+          : prioritizedSkills.slice(0, 4).join(", ")
+      } et conformité au standard ${spec.label}.`.trim()
+    : input.summary.trim();
+
+  const coverLetter = job
+    ? `Objet : Candidature au poste de ${job.title} — ${input.fullName}\n\nMadame, Monsieur,\n\nVotre offre pour le poste de ${job.title} chez ${job.company} (${job.city}) correspond directement à mon parcours de ${input.headline || "spécialiste"}. Au cours de mes expériences (${input.experiences[0]?.role ?? "en entreprise"}), j'ai développé des compétences directement mobilisables : ${prioritizedSkills.slice(0, 5).join(", ")}.\n\nDisponible pour entamer les démarches liées au contrat (${job.contractType})${job.visaSponsorship ? " et au parrainage visa" : ""}, je serais ravi d'échanger avec votre équipe lors d'un entretien.\n\nCordialement,\n${input.fullName}\n${input.phone} | ${input.email}`
+    : `Objet : Candidature spontanée — ${input.headline}\n\nMadame, Monsieur,\n\nFort d'une expérience confirmée en ${input.headline} et doté des compétences suivantes : ${prioritizedSkills.slice(0, 5).join(", ")}, je souhaite mettre mon expertise au service de vos équipes.\n\nMon dossier respecte le standard professionnel attendu (${spec.label}) et je reste disponible pour un entretien.\n\nCordialement,\n${input.fullName}\n${input.phone} | ${input.email}`;
+
+  return {
+    atsScore,
+    matchedKeywords,
+    missingKeywords,
+    optimizedHeadline,
+    optimizedSummary,
+    prioritizedSkills,
+    coverLetter,
+    standardTips: spec.atsTips,
+  };
+}

@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  /* Palette Editorial Trust / Civic Luxury */
+  --color-brand-navy: #0f2a4a;
+  --color-brand-navy-light: #1e3a5f;
+  --color-brand-royal: #1d4ed8;
+  --color-brand-royal-dark: #1e40af;
+  --color-brand-emerald: #0d9488;
+  --color-brand-emerald-dark: #0f766e;
+  --color-brand-amber: #d97706;
+  --color-brand-amber-soft: #fef3c7;
+
+  --color-surface-canvas: #faf9f6;
+  --color-surface-card: #ffffff;
+  --color-surface-muted: #f1f5f9;
+
+  --color-ink-primary: #0f172a;
+  --color-ink-secondary: #475569;
+  --color-border-soft: #e2e8f0;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-surface-canvas);
+    color: var(--color-ink-primary);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-surface-canvas);
+    color: var(--color-ink-primary);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-brand-navy);
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand-royal);
+    outline-offset: 2px;
+  }
+}
+
+/* Rendu sémantique HTML pour les articles SEO / AIO / GEO */
+.editorial-prose {
+  color: #1e293b;
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+
+.editorial-prose h2 {
+  font-family: var(--font-display);
+  color: #0f2a4a;
+  font-size: 1.625rem;
+  font-weight: 700;
+  margin-top: 2.25rem;
+  margin-bottom: 0.9rem;
+  line-height: 1.25;
+}
+
+.editorial-prose h3 {
+  font-family: var(--font-display);
+  color: #0f2a4a;
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.6rem;
+  margin-bottom: 0.65rem;
+}
+
+.editorial-prose p {
+  margin-bottom: 1.15rem;
+}
+
+.editorial-prose ul,
+.editorial-prose ol {
+  margin: 1rem 0 1.4rem 1.5rem;
+}
+
+.editorial-prose ul {
+  list-style-type: disc;
+}
+
+.editorial-prose ol {
+  list-style-type: decimal;
+}
+
+.editorial-prose li {
+  margin-bottom: 0.5rem;
+}
+
+.editorial-prose strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.editorial-prose a {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editorial-prose a:hover {
+  color: #0f2a4a;
+}
+
+.editorial-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.95rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  display: block;
+  overflow-x: auto;
+}
+
+.editorial-prose thead {
+  background-color: #0f2a4a;
+  color: #ffffff;
+}
+
+.editorial-prose th,
+.editorial-prose td {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  min-width: 130px;
+}
+
+.editorial-prose tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+
+.editorial-prose blockquote {
+  border-left: 4px solid #0d9488;
+  background-color: #f0fdfa;
+  padding: 1rem 1.25rem;
+  border-radius: 0 12px 12px 0;
+  margin: 1.5rem 0;
+  color: #134e4a;
+}
+
+/* Optimisation impression PDF haute qualité pour le Studio CV */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .cv-print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}

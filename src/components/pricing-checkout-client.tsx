@@ -1,0 +1,259 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { useCurrency } from "./currency-provider";
+
+const PLANS = [
+  {
+    id: "cv_pro" as const,
+    name: "Pass CV Pro",
+    badge: "Idéal pour postuler vite",
+    priceEur: 8,
+    summary: "10 générations de CV adaptés à chaque pays et à chaque offre d'emploi + lettres.",
+    features: [
+      "10 crédits CV multi-pays (Canada, Lituanie, France, Chine, Russie, Cameroun)",
+      "Alignement automatique sur les mots-clés ATS des offres",
+      "Lettres d'accompagnement personnalisées",
+      "Export PDF haute qualité sans filigrane",
+    ],
+  },
+  {
+    id: "horizon_pass" as const,
+    name: "Pass Horizon Tout-Accès (3 mois)",
+    badge: "Le plus rentable",
+    priceEur: 39,
+    highlighted: true,
+    summary:
+      "Débloque TOUS les pays et TOUTES les procédures guidées + 20 crédits CV ciblés.",
+    features: [
+      "Accès illimité à tous les programmes (Entrée Express, MIGRIS, Passeport Talent, Visa Z, HQS...)",
+      "Checklists interactives sauvegardées dans Mon Espace",
+      "Modèles de lettres officielles et calculateurs de budget",
+      "20 crédits CV Pro inclus",
+    ],
+  },
+  {
+    id: "expert_review" as const,
+    name: "Vérification Express Conseiller",
+    badge: "Accompagnement humain",
+    priceEur: 79,
+    summary:
+      "Relecture complète de votre CV + vérification de cohérence de votre dossier avant dépôt.",
+    features: [
+      "Relecture humaine sous 48h ouvrées",
+      "Correction de vos attestations et choix de code métier",
+      "5 crédits CV Pro offerts",
+      "Plan d'action personnalisé sur WhatsApp / E-mail",
+    ],
+  },
+];
+
+export function PricingCheckoutClient({
+  defaultEmail = "",
+}: {
+  defaultEmail?: string;
+}) {
+  const { currency, formatEur } = useCurrency();
+  const [selectedPlan, setSelectedPlan] = useState<(typeof PLANS)[number]["id"]>("horizon_pass");
+  const [email, setEmail] = useState(defaultEmail);
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [loading, setLoading] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    referenceCode: string;
+    message: string;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg(null);
+    setConfirmation(null);
+
+    try {
+      const res = await fetch("/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: selectedPlan,
+          productRef: selectedPlan,
+          email,
+          currency,
+          paymentMethod,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setConfirmation({
+          referenceCode: json.data.order.referenceCode,
+          message: json.message,
+        });
+      } else {
+        setErrorMsg(json.error?.message || "Impossible de valider la commande.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const activePlan = PLANS.find((p) => p.id === selectedPlan) || PLANS[1];
+
+  return (
+    <div className="space-y-10">
+      <div className="grid gap-6 lg:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isSelected = selectedPlan === plan.id;
+          return (
+            <div
+              key={plan.id}
+              className={`flex flex-col justify-between rounded-3xl border p-6 transition ${
+                plan.highlighted
+                  ? "border-[#0F2A4A] bg-white shadow-lg"
+                  : "border-slate-200 bg-white shadow-xs"
+              } ${isSelected ? "ring-3 ring-[#0D9488]" : ""}`}
+            >
+              <div>
+                <span
+                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                    plan.highlighted
+                      ? "bg-amber-100 text-amber-900"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {plan.badge}
+                </span>
+                <h2 className="mt-3 font-display text-2xl font-extrabold text-[#0F2A4A]">
+                  {plan.name}
+                </h2>
+                <p className="mt-2 font-display text-3xl font-extrabold text-[#0F766E]">
+                  {formatEur(plan.priceEur)}
+                </p>
+                <p className="mt-2 text-sm text-slate-600">{plan.summary}</p>
+
+                <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9488]" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedPlan(plan.id)}
+                className={`mt-6 min-h-[54px] w-full rounded-xl px-4 py-3 text-sm font-extrabold transition ${
+                  isSelected
+                    ? "bg-[#0D9488] text-white"
+                    : "bg-[#0F2A4A] text-white hover:bg-[#1E3A5F]"
+                }`}
+              >
+                {isSelected ? "Formule sélectionnée ✓" : "Choisir cette formule"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Formulaire de règlement rapide */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="mx-auto max-w-2xl">
+          <div className="mb-5 flex items-center gap-2 text-sm font-bold text-[#0F766E]">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            <span>Activation immédiate après validation</span>
+          </div>
+
+          <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+            Finaliser : {activePlan.name} ({formatEur(activePlan.priceEur)})
+          </h2>
+
+          {confirmation && (
+            <div className="mt-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-sm text-emerald-950">
+              <p className="font-extrabold">
+                ✓ {confirmation.message} (Réf : {confirmation.referenceCode})
+              </p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <Link
+                  href="/pays"
+                  className="rounded-xl bg-[#0F2A4A] px-4 py-2 text-xs font-bold text-white"
+                >
+                  Ouvrir mes procédures →
+                </Link>
+                <Link
+                  href="/cv-studio"
+                  className="rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-bold text-white"
+                >
+                  Aller au Studio CV →
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+              {errorMsg}
+            </p>
+          )}
+
+          <form onSubmit={handleCheckout} className="mt-5 space-y-4">
+            <div>
+              <label htmlFor="checkout-email" className="mb-1.5 block text-sm font-bold text-[#0F2A4A]">
+                Adresse e-mail de votre compte
+              </label>
+              <input
+                id="checkout-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="ex : nom@exemple.com"
+                className="min-h-[52px] w-full rounded-xl border border-slate-300 px-4 text-base"
+              />
+            </div>
+
+            <div>
+              <p className="mb-2 text-sm font-bold text-[#0F2A4A]">Moyen de paiement</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("mobile_money")}
+                  className={`min-h-[54px] rounded-xl border px-4 text-sm font-bold ${
+                    paymentMethod === "mobile_money"
+                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  📱 Orange Money / MTN MoMo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("card")}
+                  className={`min-h-[54px] rounded-xl border px-4 text-sm font-bold ${
+                    paymentMethod === "card"
+                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  💳 Carte Bancaire (Visa / Mastercard)
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+            >
+              {loading
+                ? "Traitement sécurisé..."
+                : `Confirmer et activer (${formatEur(activePlan.priceEur)})`}
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+  );
+}

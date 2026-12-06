@@ -1,0 +1,43 @@
+import { apiError, apiSuccess } from "@/lib/api-response";
+import { getCurrentSession } from "@/lib/auth";
+import { runScheduledSync } from "@/lib/sync-engine";
+
+export const dynamic = "force-dynamic";
+
+async function isAuthorizedCronOrAdmin(request: Request): Promise<boolean> {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = request.headers.get("authorization");
+  const headerSecret = request.headers.get("x-cron-secret");
+
+  if (cronSecret) {
+    if (authHeader === `Bearer ${cronSecret}` || headerSecret === cronSecret) {
+      return true;
+    }
+  } else if (process.env.NODE_ENV !== "production") {
+    // En local sans CRON_SECRET, autoriser les tests cron + vérifier session admin sinon
+    return true;
+  }
+
+  const session = await getCurrentSession();
+  return session?.role === "admin";
+}
+
+export async function GET(request: Request) {
+  if (!(await isAuthorizedCronOrAdmin(request))) {
+    return apiError("UNAUTHORIZED", "Jeton Cron ou session Admin requis.", 401);
+  }
+
+  const { searchParams } = new URL(request.url);
+  const force = searchParams.get("force") === "true";
+
+  const result = await runScheduledSync({
+    triggerType: "cron",
+    force,
+  });
+
+  return apiSuccess(result);
+}
+
+export async function POST(request: Request) {
+  return GET(request);
+}

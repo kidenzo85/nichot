@@ -1,0 +1,151 @@
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { createOrUpdateJob, upsertBlogPost } from "@/db/repository";
+import { apiError, apiSuccess } from "@/lib/api-response";
+import { getCurrentSession } from "@/lib/auth";
+import type { BlogPostRecord, JobRecord } from "@/types/domain";
+
+const jobPayloadSchema = z.object({
+  type: z.literal("job"),
+  title: z.string().min(3),
+  company: z.string().min(2),
+  countrySlug: z.string().min(2),
+  city: z.string().min(2),
+  jobScope: z.enum(["international", "local"]),
+  visaSponsorship: z.boolean(),
+  sector: z.string().min(2),
+  contractType: z.string().min(2),
+  salaryLabel: z.string().min(2),
+  description: z.string().min(10),
+  keywords: z.array(z.string()).default([]),
+  applyUrl: z.string().url(),
+});
+
+const blogPayloadSchema = z.object({
+  type: z.literal("blog"),
+  title: z.string().min(5),
+  excerpt: z.string().min(10),
+  contentMarkdown: z.string().min(20),
+  category: z.string().min(2),
+  countrySlug: z.string().nullable().default(null),
+  primaryKeyword: z.string().min(2),
+  aioSummary: z.array(z.string()).default([]),
+});
+
+const payloadSchema = z.discriminatedUnion("type", [
+  jobPayloadSchema,
+  blogPayloadSchema,
+]);
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 72);
+}
+
+export async function POST(request: Request) {
+  const session = await getCurrentSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Connexion requise.", 401);
+  }
+  if (session.role !== "admin") {
+    return apiError("FORBIDDEN", "Accès administrateur requis.", 403);
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = payloadSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError(
+        "VALIDATION_ERROR",
+        "Vérifiez les champs du contenu à publier.",
+        400,
+        parsed.error.flatten().fieldErrors
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (parsed.data.type === "job") {
+      const slug = `${slugify(parsed.data.title)}-${Date.now().toString().slice(-4)}`;
+      const job: JobRecord = {
+        id: `job-${Date.now()}`,
+        slug,
+        externalId: null,
+        title: parsed.data.title,
+        company: parsed.data.company,
+        countrySlug: parsed.data.countrySlug,
+        city: parsed.data.city,
+        jobScope: parsed.data.jobScope,
+        visaSponsorship: parsed.data.visaSponsorship,
+        remoteAllowed: false,
+        sector: parsed.data.sector,
+        contractType: parsed.data.contractType,
+        salaryLabel: parsed.data.salaryLabel,
+        experienceLevel: "2+ ans",
+        languages: ["Français", "Anglais"],
+        description: parsed.data.description,
+        requirements: parsed.data.keywords,
+        keywords: parsed.data.keywords,
+        applyUrl: parsed.data.applyUrl,
+        sourceName: "Admin Nichot",
+        isFeatured: true,
+        isActive: true,
+        publishedAt: nowIso,
+        syncedAt: nowIso,
+      };
+      await createOrUpdateJob(job);
+      try {
+        revalidatePath("/emplois");
+        revalidatePath("/");
+      } catch {
+        // Ignoré hors contexte Next
+      }
+      return apiSuccess(job, "Offre publiée avec succès.", 201);
+    }
+
+    const slug = `${slugify(parsed.data.title)}-${Date.now().toString().slice(-4)}`;
+    const post: BlogPostRecord = {
+      id: `blog-${Date.now()}`,
+      slug,
+      title: parsed.data.title,
+      excerpt: parsed.data.excerpt,
+      aioSummary:
+        parsed.data.aioSummary.length > 0
+          ? parsed.data.aioSummary
+          : [parsed.data.excerpt],
+      contentMarkdown: parsed.data.contentMarkdown,
+      category: parsed.data.category,
+      countrySlug: parsed.data.countrySlug,
+      authorName: session.fullName,
+      authorRole: "Équipe Éditoriale Nichot",
+      readingTimeMinutes: Math.max(
+        3,
+        Math.ceil(parsed.data.contentMarkdown.split(/\s+/).length / 180)
+      ),
+      primaryKeyword: parsed.data.primaryKeyword,
+      faq: [],
+      affiliateLinks: [],
+      seoTitle: parsed.data.title,
+      seoDescription: parsed.data.excerpt,
+      isPublished: true,
+      publishedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    await upsertBlogPost(post);
+    try {
+      revalidatePath("/blog");
+      revalidatePath(`/blog/${post.slug}`);
+      revalidatePath("/sitemap.xml");
+    } catch {
+      // Ignoré hors contexte Next
+    }
+    return apiSuccess(post, "Article publié et indexé dans le sitemap.", 201);
+  } catch {
+    return apiError("INTERNAL_ERROR", "Erreur lors de la publication.", 500);
+  }
+}

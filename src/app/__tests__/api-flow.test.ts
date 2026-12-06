@@ -1,0 +1,124 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: vi.fn(() => undefined),
+    set: vi.fn(),
+    delete: vi.fn(),
+  })),
+}));
+import { resetMemorySnapshotForTests } from "@/db/local-store";
+import { getSyncSettings, listSyncLogs, updateSyncSettings } from "@/db/repository";
+import { runScheduledSync } from "@/lib/sync-engine";
+import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth";
+import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
+
+describe("Moteur de synchronisation configurable (toutes les X minutes)", () => {
+  beforeEach(() => {
+    resetMemorySnapshotForTests();
+    vi.restoreAllMocks();
+  });
+
+  it("ignore la synchro non forcée avant l'échéance puis l'exécute quand l'intervalle X minutes est écoulé", async () => {
+    const updatedSettings = await updateSyncSettings({
+      intervalMinutes: 10,
+      autoSyncEnabled: true,
+      lastSyncAt: new Date().toISOString(),
+      nextSyncAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    });
+    expect(updatedSettings.intervalMinutes).toBe(10);
+
+    // Trop tôt -> ignoré
+    const earlyRun = await runScheduledSync({ triggerType: "cron", force: false });
+    expect(earlyRun.executed).toBe(false);
+    expect(earlyRun.reason).toBe("interval_not_elapsed");
+
+    // Simule l'échéance dépassée (nextSyncAt dans le passé)
+    await updateSyncSettings({
+      nextSyncAt: new Date(Date.now() - 5_000).toISOString(),
+    });
+
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              slug: "test-job-berlin",
+              title: "Cloud Engineer (Visa Sponsorship)",
+              company_name: "Berlin Cloud GmbH",
+              location: "Berlin, Germany",
+              remote: true,
+              tags: ["TypeScript", "Visa"],
+              url: "https://example.com/job",
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const dueRun = await runScheduledSync({ triggerType: "cron", force: false });
+    expect(dueRun.executed).toBe(true);
+    expect(dueRun.log?.itemsAdded).toBe(1);
+
+    const latestSettings = await getSyncSettings();
+    const diffMinutes = Math.round(
+      (new Date(latestSettings.nextSyncAt).getTime() -
+        new Date(latestSettings.lastSyncAt).getTime()) /
+        60_000
+    );
+    expect(diffMinutes).toBe(10);
+
+    const logs = await listSyncLogs(5);
+    expect(logs[0]?.triggerType).toBe("cron");
+  });
+});
+
+describe("Sécurité Auth JWT & Checkout Monétisation", () => {
+  beforeEach(() => {
+    resetMemorySnapshotForTests();
+  });
+
+  it("hache et vérifie les mots de passe et les jetons JWT", async () => {
+    const hash = await hashPassword("SuperSecret2026!");
+    expect(await verifyPassword("SuperSecret2026!", hash)).toBe(true);
+    expect(await verifyPassword("WrongPassword", hash)).toBe(false);
+
+    const token = await signSessionToken({
+      userId: "user-1",
+      email: "test@nichot.com",
+      fullName: "Test User",
+      role: "admin",
+    });
+    const decoded = await verifySessionToken(token);
+    expect(decoded?.role).toBe("admin");
+    expect(decoded?.email).toBe("test@nichot.com");
+  });
+
+  it("valide et enregistre une commande Pack Procédure via /api/v1/checkout", async () => {
+    const req = new Request("http://localhost/api/v1/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productType: "program_pack",
+        productRef: "canada-entree-express",
+        email: "acheteur@nichot.com",
+        currency: "XAF",
+        paymentMethod: "mobile_money",
+      }),
+    });
+
+    const res = await checkoutPost(req);
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data.order.amountXaf).toBe(14900);
+    expect(json.data.unlocked).toBe(true);
+  });
+});
