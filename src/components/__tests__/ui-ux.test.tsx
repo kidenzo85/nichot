@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { JobCard } from "@/components/job-card";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
+import { SiteHeader } from "@/components/site-header";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES } from "@/db/seed-countries";
 
@@ -44,5 +45,19 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(
       getByRole("button", { name: /Voir les résultats maintenant/i })
     ).toBeInTheDocument();
+  });
+
+  it("affiche Procédures au lieu de Visa sous le logo Nichot dans l'en-tête", () => {
+    const { getByText, queryByText } = render(
+      <SiteHeader
+        syncIntervalMinutes={15}
+        lastSyncLabel="à l'instant"
+        userRole={null}
+        userName={null}
+      />
+    );
+    expect(getByText("Emploi · Procédures · CV")).toBeInTheDocument();
+    expect(getByText("Travail, Procédures & CV sur-mesure")).toBeInTheDocument();
+    expect(queryByText(/Emploi · Visa|Travail, Visa/i)).not.toBeInTheDocument();
   });
 });

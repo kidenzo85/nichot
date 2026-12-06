@@ -100,10 +100,10 @@ export function SiteHeader({
               Nichot
             </span>
             <span className="block whitespace-nowrap text-[11px] font-medium text-slate-600 sm:hidden">
-              Emploi · Visa · CV
+              Emploi · Procédures · CV
             </span>
             <span className="hidden whitespace-nowrap text-[11px] font-medium text-slate-600 sm:block">
-              Travail, Visa &amp; CV sur-mesure
+              Travail, Procédures &amp; CV sur-mesure
             </span>
           </div>
         </Link>
