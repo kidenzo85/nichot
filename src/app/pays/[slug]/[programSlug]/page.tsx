@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, FileText } from "lucide-react";
+import { Calculator, ExternalLink, FileText } from "lucide-react";
 import {
   getCountryBySlug,
   getProcedureProgress,
@@ -135,7 +135,8 @@ export default async function ProgramDetailPage({
               href={`/simulateur?program=${encodeURIComponent(program.slug)}`}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
             >
-              <span>🧮 Simuler mon budget</span>
+              <Calculator className="h-4 w-4" aria-hidden="true" />
+              <span>Simuler mon budget</span>
             </Link>
             <Link
               href={`/cv-studio?standard=${country.cvStandardCode}`}
@@ -182,7 +183,7 @@ export default async function ProgramDetailPage({
               ))}
             </ul>
             <p className="mt-4 rounded-xl bg-white px-3.5 py-2.5 text-xs font-bold text-[#0F766E]">
-              💰 Coût officiel : {program.estimatedCostLabel} · ⏱️ {program.processingTimeLabel}
+              Coût officiel : {program.estimatedCostLabel} · Délai : {program.processingTimeLabel}
             </p>
           </div>
         </div>

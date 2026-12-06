@@ -100,7 +100,7 @@ export function CostSimulatorClient({
               const c = countryBySlug.get(p.countrySlug);
               return (
                 <option key={p.slug} value={p.slug}>
-                  {c?.flagEmoji || "🌍"} {c?.name || p.countrySlug} — {p.name}
+                  {c?.flagEmoji ? `${c.flagEmoji} ` : ""}{c?.name || p.countrySlug} - {p.name}
                 </option>
               );
             })}
@@ -112,9 +112,9 @@ export function CostSimulatorClient({
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                { value: "solo", label: "👤 Seul(e)" },
-                { value: "couple", label: "👥 En couple" },
-                { value: "famille", label: "👨‍👩‍👧 En famille" },
+                { value: "solo", label: "Seul(e)" },
+                { value: "couple", label: "En couple" },
+                { value: "famille", label: "En famille" },
               ] as const
             ).map((opt) => (
               <button
@@ -165,10 +165,10 @@ export function CostSimulatorClient({
             onChange={(e) => setDepartureZone(e.target.value as DepartureZoneType)}
             className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
           >
-            <option value="afrique_centrale">🌍 Afrique Centrale (Gabon, Cameroun, Congo...)</option>
-            <option value="afrique_ouest">🌍 Afrique de l&apos;Ouest (Côte d&apos;Ivoire, Sénégal, Bénin...)</option>
+            <option value="afrique_centrale">Afrique Centrale (Gabon, Cameroun, Congo...)</option>
+            <option value="afrique_ouest">Afrique de l&apos;Ouest (Côte d&apos;Ivoire, Sénégal, Bénin...)</option>
             <option value="europe">🇪🇺 Europe</option>
-            <option value="international">✈️ Autre zone internationale</option>
+            <option value="international">Autre zone internationale</option>
           </select>
         </div>
 
@@ -250,7 +250,7 @@ export function CostSimulatorClient({
 
           <div className="mt-5 rounded-2xl border border-emerald-400/30 bg-white/10 p-4 text-sm">
             <p className="font-bold text-white">
-              💡 Économie estimée en faisant la démarche seul avec Nichot :
+              Économie estimée en faisant la démarche seul avec Nichot :
             </p>
             <p className="mt-1 text-emerald-200">
               Jusqu&apos;à <strong>{formatEur(result.savingsWithNichotEur)}</strong> économisés par

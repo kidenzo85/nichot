@@ -135,7 +135,7 @@ export default async function BlogDetailPage({
         {post.aioSummary.length > 0 && (
           <aside className="my-7 rounded-2xl border-l-4 border-[#0D9488] bg-teal-50/70 p-5 sm:p-6">
             <p className="font-display text-base font-extrabold text-[#0F766E]">
-              💡 En bref : les points clés vérifiés
+              En bref : les points clés vérifiés
             </p>
             <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-800">
               {post.aioSummary.map((point) => (

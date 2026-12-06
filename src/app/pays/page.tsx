@@ -45,7 +45,7 @@ export default async function CountriesPage({
 
       <header className="mb-8">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
-          📍 Pays détecté : {visitorOption.flagEmoji} {visitorOption.name} (modifiez en haut si besoin)
+          Pays détecté : {visitorOption.flagEmoji} {visitorOption.name} (modifiez en haut si besoin)
         </span>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           Pays ouverts au travail et à l&apos;immigration

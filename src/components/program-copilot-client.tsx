@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Lock, Sparkles, Unlock } from "lucide-react";
+import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import type { ImmigrationProgramRecord } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
 import { useCurrency } from "./currency-provider";
@@ -118,7 +118,7 @@ export function ProgramCopilotClient({
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Test gratuit en 60 secondes
             </span>
             <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
@@ -378,14 +378,14 @@ export function ProgramCopilotClient({
                   <div className="mt-4 space-y-3 pl-0 sm:pl-12">
                     <p className="text-sm leading-relaxed text-slate-700">{step.description}</p>
                     <p className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-semibold text-teal-900">
-                      💡 Conseil pratique : {step.tip}
+                      Conseil pratique : {step.tip}
                     </p>
 
                     {step.templateContent && (
                       <div className="rounded-xl border border-slate-200 bg-white p-4">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-bold uppercase text-[#0F2A4A]">
-                            📄 {step.templateTitle || "Modèle de document officiel"}
+                            {step.templateTitle || "Modèle de document officiel"}
                           </p>
                           <button
                             type="button"
@@ -408,7 +408,7 @@ export function ProgramCopilotClient({
                   </div>
                 ) : (
                   <p className="mt-3 text-sm font-medium text-slate-500 sm:pl-12">
-                    🔒 Étape réservée au dossier guidé : instructions exactes, pièges à éviter et
+                    Étape réservée au dossier guidé : instructions exactes, pièges à éviter et
                     modèles de lettres prêts à copier.
                   </p>
                 )}
@@ -426,7 +426,7 @@ export function ProgramCopilotClient({
                   Économise des centaines d&apos;euros d&apos;agence
                 </span>
                 <h3 className="font-display text-2xl font-extrabold text-white">
-                  Débloque le guide complet {program.name} — {formatEur(program.guidePriceEur)}
+                  Débloque le guide complet {program.name} - {formatEur(program.guidePriceEur)}
                 </h3>
                 <p className="text-sm text-slate-200">
                   Inclus immédiatement : toutes les étapes avec cases à cocher, modèles de lettres
@@ -453,7 +453,7 @@ export function ProgramCopilotClient({
                         : "bg-white/15 text-white"
                     }`}
                   >
-                    📱 Mobile Money (OM / MoMo)
+                    Mobile Money (OM / MoMo)
                   </button>
                   <button
                     type="button"
@@ -464,7 +464,7 @@ export function ProgramCopilotClient({
                         : "bg-white/15 text-white"
                     }`}
                   >
-                    💳 Carte Bancaire
+                    Carte Bancaire
                   </button>
                 </div>
                 <button

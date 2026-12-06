@@ -49,7 +49,7 @@ export default async function VisaFreePage({
 
       <header className="max-w-3xl">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
-          ✈️ Bonus Mobilité · Billet direct ou visa à l&apos;arrivée
+          Bonus Mobilité · Billet direct ou visa à l&apos;arrivée
         </span>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           Où partir sans visa ou avec visa à l&apos;arrivée selon ton passeport

@@ -69,7 +69,7 @@ export function MultinationalsExplorerClient({
                   : "border border-slate-200 bg-slate-50 text-slate-700"
               }`}
             >
-              🌍 Tous les projets ({alerts.length})
+              Tous les projets ({alerts.length})
             </button>
             {availableCountries.map((c) => (
               <button
@@ -154,7 +154,7 @@ export function MultinationalsExplorerClient({
                 </p>
 
                 <p className="mt-2 text-xs font-bold text-amber-800">
-                  ⏱️ {alert.hiringTimeline}
+                  {alert.hiringTimeline}
                 </p>
 
                 <div className="mt-4 rounded-2xl bg-[#FAF9F6] p-4">

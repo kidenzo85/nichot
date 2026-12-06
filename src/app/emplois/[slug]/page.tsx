@@ -17,7 +17,7 @@ export async function generateMetadata({
   const job = await getJobBySlugOrId(slug);
   if (!job) return { title: "Offre introuvable" };
   return {
-    title: `${job.title} — ${job.company} (${job.city})`,
+    title: `${job.title} - ${job.company} (${job.city})`,
     description: job.description,
   };
 }
@@ -106,8 +106,8 @@ export default async function JobDetailPage({
             <MapPin className="h-4 w-4 text-slate-400" aria-hidden="true" />
             {job.city}
           </span>
-          <span className="text-[#0F766E]">💰 {job.salaryLabel}</span>
-          <span>📄 {job.contractType}</span>
+          <span className="text-[#0F766E]">{job.salaryLabel}</span>
+          <span>{job.contractType}</span>
         </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">

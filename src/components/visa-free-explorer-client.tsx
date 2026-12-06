@@ -106,35 +106,38 @@ export function VisaFreeExplorerClient({
             <button
               type="button"
               onClick={() => setAccessFilter("sans_visa")}
-              className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
                 accessFilter === "sans_visa"
                   ? "bg-emerald-700 text-white"
                   : "bg-emerald-50 text-emerald-900"
               }`}
             >
-              🟢 Sans visa ({counts.sansVisa})
+              <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span>Sans visa ({counts.sansVisa})</span>
             </button>
             <button
               type="button"
               onClick={() => setAccessFilter("visa_arrivee")}
-              className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
                 accessFilter === "visa_arrivee"
                   ? "bg-amber-600 text-white"
                   : "bg-amber-50 text-amber-900"
               }`}
             >
-              🟡 Visa à l&apos;arrivée ({counts.arrivee})
+              <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+              <span>Visa à l&apos;arrivée ({counts.arrivee})</span>
             </button>
             <button
               type="button"
               onClick={() => setAccessFilter("e_visa")}
-              className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
                 accessFilter === "e_visa"
                   ? "bg-blue-700 text-white"
                   : "bg-blue-50 text-blue-900"
               }`}
             >
-              🔵 e-Visa en ligne ({counts.eVisa})
+              <span className="h-2 w-2 rounded-full bg-blue-400" aria-hidden="true" />
+              <span>e-Visa en ligne ({counts.eVisa})</span>
             </button>
           </div>
 
@@ -195,7 +198,7 @@ export function VisaFreeExplorerClient({
                 </div>
 
                 <p className="mt-3 rounded-xl bg-[#FAF9F6] p-3 text-xs leading-relaxed text-slate-700">
-                  💡 {dest.travelTip}
+                  Conseil : {dest.travelTip}
                 </p>
               </div>
             </article>
@@ -206,7 +209,7 @@ export function VisaFreeExplorerClient({
       {/* Note légale & passerelle travail */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
         <p className="font-bold text-[#0F2A4A]">
-          ⚠️ Important : voyager sans visa ≠ permis de travail automatique
+          Important : voyager sans visa n&apos;est pas un permis de travail automatique
         </p>
         <p className="mt-1 text-xs leading-relaxed text-slate-600">
           L&apos;entrée sans visa ou avec visa à l&apos;arrivée autorise le séjour court terme

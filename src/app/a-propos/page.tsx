@@ -5,7 +5,7 @@ import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
-  title: "À propos de nous — Développeurs, Experts Immigration & RH",
+  title: "À propos de nous | Développeurs, Experts Immigration & RH",
   description:
     "Découvrez l'équipe Nichot : un groupe de développeurs entouré de consultants en immigration et ressources humaines pour réussir vos démarches seul sans payer d'agence coûteuse.",
 };

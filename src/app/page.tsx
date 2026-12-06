@@ -8,7 +8,6 @@ import {
   Globe2,
   Plane,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import {
   listBlogPosts,
@@ -106,7 +105,7 @@ export default async function HomePage({
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-200">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
               Occident · Océanie · Dubaï · Chine · Russie · {visitorOption.flagEmoji}{" "}
               {visitorOption.name}
             </span>
@@ -161,7 +160,7 @@ export default async function HomePage({
                 href="/tarifs"
                 className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-sm font-bold text-amber-100 transition hover:bg-amber-400/30 sm:hidden"
               >
-                <span>⭐ Packs &amp; Tarifs</span>
+                <span>Packs &amp; Tarifs</span>
               </Link>
             </div>
           </div>
@@ -242,7 +241,7 @@ export default async function HomePage({
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-              📍 Adapté à votre zone : {visitorOption.flagEmoji} {visitorOption.name}
+              Adapté à votre zone : {visitorOption.flagEmoji} {visitorOption.name}
             </span>
             <h2
               id="section-multinationals"
@@ -357,10 +356,10 @@ export default async function HomePage({
 
                 <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
                   <p className="font-semibold text-slate-700">
-                    💰 {country.averageSalaryMonthly}
+                    Salaire indicatif : {country.averageSalaryMonthly}
                   </p>
                   <p className="font-semibold text-[#0F766E]">
-                    ⏱️ {country.processingSpeedLabel}
+                    Délai : {country.processingSpeedLabel}
                   </p>
                   <p className="font-bold text-[#1D4ED8]">
                     {countryProgramCount > 0
@@ -467,7 +466,7 @@ export default async function HomePage({
         </Link>
       </section>
 
-      {/* Derniers articles SEO / AIO / GEO */}
+      {/* Derniers guides pratiques */}
       <section aria-labelledby="section-blog">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>

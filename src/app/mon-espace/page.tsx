@@ -14,7 +14,7 @@ import { AccountPortalClient } from "@/components/account-portal-client";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Mon Espace Candidat — Offres, CV & Procédures",
+  title: "Mon Espace Candidat | Offres, CV & Procédures",
   robots: { index: false, follow: false },
 };
 

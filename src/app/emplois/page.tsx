@@ -50,7 +50,7 @@ export default async function JobsPage({
 
       <header className="mb-8">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
-          📍 Offres locales priorisées pour : {visitorOption.flagEmoji} {visitorOption.name}
+          Offres locales priorisées pour : {visitorOption.flagEmoji} {visitorOption.name}
         </span>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           Offres d&apos;emploi internationales et locales

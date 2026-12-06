@@ -12,11 +12,11 @@ interface CountryCatalogClientProps {
 }
 
 const REGIONS: { value: "all" | RegionCode; label: string }[] = [
-  { value: "all", label: "🌍 Tous les pays" },
-  { value: "occident", label: "🏛️ Occident & Océanie" },
-  { value: "asie", label: "🌏 Asie & Golfe (Dubaï, Chine)" },
-  { value: "nouveaux-horizons", label: "🧭 Nouveaux Horizons (Russie)" },
-  { value: "afrique", label: "🌍 Afrique (Marchés locaux)" },
+  { value: "all", label: "Tous les pays" },
+  { value: "occident", label: "Occident & Océanie" },
+  { value: "asie", label: "Asie & Golfe (Dubaï, Chine)" },
+  { value: "nouveaux-horizons", label: "Nouveaux Horizons (Russie)" },
+  { value: "afrique", label: "Afrique (Marchés locaux)" },
 ];
 
 export function CountryCatalogClient({
@@ -94,7 +94,7 @@ export function CountryCatalogClient({
                       </h2>
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                         {country.slug === visitorCountrySlug
-                          ? "📍 Votre pays · "
+                          ? "Votre pays · "
                           : ""}
                         {countryPrograms.length} programme(s) structuré(s)
                       </p>
@@ -122,7 +122,7 @@ export function CountryCatalogClient({
                             href={`/pays/${country.slug}/${prog.slug}`}
                             className="block rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0F2A4A] hover:border-[#0D9488] hover:bg-teal-50"
                           >
-                            🧭 {prog.name} →
+                            {prog.name} →
                           </Link>
                         </li>
                       ))}

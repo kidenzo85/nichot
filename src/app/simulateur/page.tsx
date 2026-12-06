@@ -49,7 +49,7 @@ export default async function CostSimulatorPage({
 
       <header className="max-w-3xl">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
-          🧮 Transparence totale · Zéro frais cachés
+          Transparence totale · Zéro frais cachés
         </span>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           Combien va te coûter ton projet d&apos;immigration ?

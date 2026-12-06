@@ -309,7 +309,7 @@ export function AccountPortalClient({
           <p className="mt-1 text-sm text-slate-600">
             {user.email} · Crédits CV disponibles :{" "}
             <strong className="text-[#0F2A4A]">{user.cvCredits}</strong>
-            {user.hasAllAccessPass && " · ⭐ Pass Horizon Tout-Accès actif"}
+            {user.hasAllAccessPass && " · Pass Horizon Tout-Accès actif"}
           </p>
         </div>
 
@@ -435,7 +435,7 @@ export function AccountPortalClient({
                   href={`/pays/${p.countrySlug}/${p.slug}`}
                   className="block rounded-xl border border-slate-200 bg-[#FAF9F6] p-3.5 text-sm font-bold text-[#0F2A4A] hover:border-[#0D9488]"
                 >
-                  🧭 {p.name} ({p.countrySlug.toUpperCase()}) →
+                  {p.name} ({p.countrySlug.toUpperCase()}) →
                 </Link>
               ))
             )}
@@ -490,7 +490,7 @@ export function AccountPortalClient({
                 <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
                   {initialOrders.map((o) => (
                     <li key={o.id}>
-                      ✓ {o.referenceCode} — {o.productType} ({o.amountXaf.toLocaleString("fr-FR")}{" "}
+                      ✓ {o.referenceCode} · {o.productType} ({o.amountXaf.toLocaleString("fr-FR")}{" "}
                       FCFA)
                     </li>
                   ))}

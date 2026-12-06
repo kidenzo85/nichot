@@ -39,7 +39,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
     >
       <div className="mb-4 flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
-          🧭 Guide rapide en 3 clics
+          Guide rapide en 3 clics
         </span>
         <span className="text-xs font-medium text-slate-500">Simple &amp; gratuit</span>
       </div>

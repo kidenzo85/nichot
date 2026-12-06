@@ -94,7 +94,7 @@ export function JobsExplorerClient({
               onChange={(e) => setCountrySlug(e.target.value)}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
-              <option value="all">🌍 Tous les pays</option>
+              <option value="all">Tous les pays</option>
               {countries.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.flagEmoji} {c.name}
@@ -114,8 +114,8 @@ export function JobsExplorerClient({
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
               <option value="all">International &amp; Local</option>
-              <option value="international">✈️ Recrutement International</option>
-              <option value="local">📍 Emplois Locaux (sur place)</option>
+              <option value="international">Recrutement International</option>
+              <option value="local">Emplois Locaux (sur place)</option>
             </select>
           </div>
 
@@ -138,7 +138,7 @@ export function JobsExplorerClient({
             htmlFor="job-profile-match"
             className="mb-1.5 block text-xs font-bold text-[#0F766E]"
           >
-            🎯 Classer selon mon profil (écris tes compétences ou langues pour voir les meilleures
+            Classer selon mon profil (écris tes compétences ou langues pour voir les meilleures
             offres en premier) :
           </label>
           <input

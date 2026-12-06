@@ -16,7 +16,7 @@ import { AdminPanelClient } from "@/components/admin-panel-client";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Administration Nichot — Synchronisation & Contenus",
+  title: "Administration Nichot | Synchronisation & Contenus",
   robots: { index: false, follow: false },
 };
 
@@ -77,7 +77,7 @@ export default async function AdminPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Pilote la fréquence de mise à jour automatique (« X minutes »), publie des offres ou
-          articles SEO et suis les revenus.
+          articles du guide et suis les revenus.
         </p>
       </header>
 

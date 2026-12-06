@@ -35,7 +35,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Nichot — Emplois Internationaux, Programmes d'Immigration & CV ATS",
+    default: "Nichot | Emplois Internationaux, Programmes d'Immigration & CV ATS",
     template: "%s | Nichot",
   },
   description:
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "fr_FR",
     siteName: "Nichot",
-    title: "Nichot — Emplois Internationaux, Programmes d'Immigration & CV ATS",
+    title: "Nichot | Emplois Internationaux, Programmes d'Immigration & CV ATS",
     description:
       "Votre boussole claire pour travailler à l'étranger ou localement, suivre vos démarches visa sans intermédiaire et générer un CV sur-mesure.",
   },

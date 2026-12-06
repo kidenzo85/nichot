@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { markdownToBasicHtml } from "@/lib/markdown";
 import { buildTailoredCv, CV_STANDARD_SPECS } from "@/lib/cv-engine";
@@ -186,6 +188,44 @@ describe("Simulateur de coûts, Géolocalisation & Nouveaux Modules", () => {
     for (const alert of INITIAL_MULTINATIONAL_ALERTS) {
       expect(alert.estimatedJobsCount).toBeGreaterThan(0);
       expect(alert.targetProfiles.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+function listSourceFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "__tests__") continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listSourceFiles(full));
+    } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+describe("Interface sobre sans traces IA", () => {
+  it("exclut les icônes IA, mentions techniques visibles, emojis décoratifs et tirets cadratins de l'UI", () => {
+    const rootDir = process.cwd();
+    const uiFiles = [
+      ...listSourceFiles(path.join(rootDir, "src", "app")),
+      ...listSourceFiles(path.join(rootDir, "src", "components")),
+    ];
+
+    expect(uiFiles.length).toBeGreaterThan(10);
+
+    const iconRegex = /\b(Sparkles|Rocket|Wand2|Wand|Bot|Brain)\b/;
+    const emojiRegex = /[✨🚀🤖💡🎯🔥⚡🧭🧮💰📄⏱]/u;
+    const textRegex = /Index IA|Propulsé par Next\.js|Blog SEO|AIO \/ GEO/;
+
+    for (const file of uiFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      expect(content, `Icône IA détectée dans ${file}`).not.toMatch(iconRegex);
+      expect(content, `Emoji décoratif détecté dans ${file}`).not.toMatch(emojiRegex);
+      expect(content, `Mention technique/IA détectée dans ${file}`).not.toMatch(textRegex);
+      expect(content, `Tiret cadratin détecté dans ${file}`).not.toContain("—");
     }
   });
 });

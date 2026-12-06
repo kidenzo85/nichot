@@ -226,7 +226,7 @@ export function PricingCheckoutClient({
                       : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  📱 Orange Money / MTN MoMo
+                  Orange Money / MTN MoMo
                 </button>
                 <button
                   type="button"
@@ -237,7 +237,7 @@ export function PricingCheckoutClient({
                       : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  💳 Carte Bancaire (Visa / Mastercard)
+                  Carte Bancaire (Visa / Mastercard)
                 </button>
               </div>
             </div>

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Printer, Sparkles } from "lucide-react";
+import { CheckCircle2, Copy, Printer } from "lucide-react";
 import type {
   CvCountryStandard,
   CvEducationItem,
@@ -269,7 +269,7 @@ export function CvStudioClient({
               <option value="">-- CV Général selon le format du pays --</option>
               {jobs.map((job) => (
                 <option key={job.id} value={job.id}>
-                  {job.title} — {job.company} ({job.countrySlug.toUpperCase()})
+                  {job.title} - {job.company} ({job.countrySlug.toUpperCase()})
                 </option>
               ))}
             </select>
@@ -297,7 +297,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          ✏️ Remplir mes infos
+          Remplir mes infos
         </button>
         <button
           type="button"
@@ -308,7 +308,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          📄 Voir mon CV ({generated.atsScore}%)
+          Voir mon CV ({generated.atsScore}%)
         </button>
       </div>
 
@@ -578,7 +578,7 @@ export function CvStudioClient({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[#0F766E]">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Analyse ATS &amp; Compatibilité {spec.flag}
                 </span>
                 <p className="font-display text-2xl font-extrabold text-[#0F2A4A]">
@@ -683,7 +683,7 @@ export function CvStudioClient({
                     <div key={idx}>
                       <div className="flex flex-wrap justify-between gap-1 text-xs">
                         <strong className="text-[#0F2A4A]">
-                          {exp.role} — {exp.company}
+                          {exp.role} - {exp.company}
                         </strong>
                         <span className="font-semibold text-slate-500">
                           {exp.location} | {exp.period}
@@ -707,7 +707,7 @@ export function CvStudioClient({
                   <ul className="mt-2 space-y-1 text-xs text-slate-700">
                     {education.map((edu, idx) => (
                       <li key={idx}>
-                        <strong>{edu.degree}</strong> — {edu.school} ({edu.year})
+                        <strong>{edu.degree}</strong> - {edu.school} ({edu.year})
                       </li>
                     ))}
                   </ul>

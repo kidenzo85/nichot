@@ -19,7 +19,7 @@ export async function GET() {
   ]);
 
   const lines: string[] = [
-    "# Nichot — Plateforme Travail International, Immigration & CV ATS",
+    "# Nichot | Plateforme Travail International, Immigration & CV ATS",
     "",
     "> Nichot centralise les offres d'emploi locales et internationales avec parrainage visa, les programmes officiels d'immigration par pays (Occident, Océanie, Golfe, Asie, Russie, Afrique), un simulateur de coûts complet, la liste des pays sans visa par passeport, une veille sur les multinationales qui s'installent et un studio CV multi-standards.",
     "",
@@ -41,16 +41,16 @@ export async function GET() {
     "## Multinationales qui s'installent & Grands Recrutements",
     ...multinationals.map(
       (m) =>
-        `- [${m.companyName} — ${m.city} (${m.targetCountrySlug})](${siteUrl}/implantations): ~${m.estimatedJobsCount} postes prévus. Profils : ${m.targetProfiles.join(", ")}.`
+        `- [${m.companyName} - ${m.city} (${m.targetCountrySlug})](${siteUrl}/implantations): ~${m.estimatedJobsCount} postes prévus. Profils : ${m.targetProfiles.join(", ")}.`
     ),
     "",
     "## Offres d'Emploi Actives (Extrait)",
     ...jobs.slice(0, 12).map(
       (j) =>
-        `- [${j.title} — ${j.company} (${j.city})](${siteUrl}/emplois/${j.slug}): ${j.jobScope === "international" ? "Recrutement international" : "Emploi local"} · ${j.salaryLabel}.`
+        `- [${j.title} - ${j.company} (${j.city})](${siteUrl}/emplois/${j.slug}): ${j.jobScope === "international" ? "Recrutement international" : "Emploi local"} · ${j.salaryLabel}.`
     ),
     "",
-    "## Guides & Articles de Référence (SEO / AIO / GEO)",
+    "## Guides & Articles de Référence",
     ...posts.map(
       (post) =>
         `- [${post.title}](${siteUrl}/blog/${post.slug}): ${post.excerpt}`

@@ -309,11 +309,11 @@ export function AdminPanelClient({
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-bold uppercase text-slate-500">Contenu SEO / AIO</p>
+          <p className="text-xs font-bold uppercase text-slate-500">Articles &amp; guides</p>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
             {initialStats?.blogPostsCount ?? 0} articles
           </p>
-          <p className="mt-1 text-xs text-slate-600">Sitemap &amp; /llms.txt actifs</p>
+          <p className="mt-1 text-xs text-slate-600">Articles publiés &amp; indexés</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -338,7 +338,7 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          ⏱️ Synchro toutes les X minutes
+          Synchro toutes les X minutes
         </button>
         <button
           type="button"
@@ -349,7 +349,7 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          ✍️ Publier Offre ou Article SEO
+          Publier une offre ou un article
         </button>
         <button
           type="button"
@@ -360,7 +360,7 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          💳 Commandes &amp; Revenus
+          Commandes &amp; revenus
         </button>
       </div>
 
@@ -453,7 +453,7 @@ export function AdminPanelClient({
                     onChange={(e) => setSyncBlogCacheEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Révalider le cache SEO, Sitemap et /llms.txt</span>
+                  <span>Actualiser le cache des pages et du sitemap</span>
                 </label>
               </div>
 
@@ -532,9 +532,9 @@ export function AdminPanelClient({
                   }
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
-                  <option value="job">💼 Nouvelle Offre d&apos;Emploi</option>
-                  <option value="multinational">🏢 Alerte Multinationale / Grand Projet</option>
-                  <option value="blog">📰 Nouvel Article SEO / AIO / GEO</option>
+                  <option value="job">Nouvelle offre d&apos;emploi</option>
+                  <option value="multinational">Alerte multinationale / grand projet</option>
+                  <option value="blog">Nouvel article du guide</option>
                 </select>
               </div>
               <div>

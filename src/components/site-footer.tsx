@@ -61,37 +61,37 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
           <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
             <li>
               <Link href="/procedures" className="hover:text-white hover:underline">
-                🧭 Je suis ma procédure
+                Je suis ma procédure
               </Link>
             </li>
             <li>
               <Link href="/simulateur" className="hover:text-white hover:underline">
-                🧮 Simulateur de coûts
+                Simulateur de coûts
               </Link>
             </li>
             <li>
               <Link href="/sans-visa" className="hover:text-white hover:underline">
-                ✈️ Pays sans visa (par passeport)
+                Pays sans visa (par passeport)
               </Link>
             </li>
             <li>
               <Link href="/implantations" className="hover:text-white hover:underline">
-                🏢 Multinationales qui recrutent
+                Multinationales qui recrutent
               </Link>
             </li>
             <li>
               <Link href="/emplois" className="hover:text-white hover:underline">
-                💼 Offres locales &amp; internationales
+                Offres locales &amp; internationales
               </Link>
             </li>
             <li>
               <Link href="/cv-studio" className="hover:text-white hover:underline">
-                📄 Générateur de CV multi-pays
+                Générateur de CV multi-pays
               </Link>
             </li>
             <li>
               <Link href="/tarifs" className="hover:text-white hover:underline">
-                ⭐ Packs procédures &amp; Pass CV Pro
+                Packs procédures &amp; Pass CV Pro
               </Link>
             </li>
           </ul>
@@ -104,7 +104,7 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
           <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
             <li>
               <Link href="/blog" className="hover:text-white hover:underline">
-                📰 Guides pratiques &amp; Blog SEO
+                Guides pratiques &amp; Articles
               </Link>
             </li>
             <li>
@@ -112,27 +112,22 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
                 href="/blog/eviter-arnaques-offres-emploi-etranger-verifier-contrat"
                 className="hover:text-white hover:underline"
               >
-                🛡️ Vérifier une offre d&apos;emploi
+                Vérifier une offre d&apos;emploi
               </Link>
             </li>
             <li>
               <Link href="/a-propos" className="hover:text-white hover:underline">
-                ℹ️ À propos de Nichot
+                À propos de Nichot
               </Link>
             </li>
             <li>
               <Link href="/mon-espace" className="hover:text-white hover:underline">
-                👤 Mon espace candidat
+                Mon espace candidat
               </Link>
             </li>
             <li>
               <Link href="/admin" className="hover:text-white hover:underline">
-                ⚙️ Administration &amp; Synchro
-              </Link>
-            </li>
-            <li>
-              <Link href="/llms.txt" className="hover:text-white hover:underline">
-                🤖 Index IA (/llms.txt)
+                Administration &amp; Synchro
               </Link>
             </li>
           </ul>
@@ -142,9 +137,9 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
       <div className="mx-auto mt-10 flex max-w-7xl flex-col items-start justify-between gap-4 border-t border-slate-700/80 px-4 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6">
         <p>
           © {new Date().getFullYear()} Nichot. Informations basées sur les portails officiels
-          gouvernementaux — nous ne vendons jamais de visa ni de contrat fictif.
+          gouvernementaux : nous ne vendons jamais de visa ni de contrat fictif.
         </p>
-        <p>Propulsé par Next.js · Vercel · Neon PostgreSQL</p>
+        <p>Nichot · Mobilité professionnelle &amp; procédures officielles</p>
       </div>
     </footer>
   );

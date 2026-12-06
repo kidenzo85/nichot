@@ -43,7 +43,7 @@ export default async function MultinationalsPage({
     itemListElement: prioritizedAlerts.map((a, idx) => ({
       "@type": "ListItem",
       position: idx + 1,
-      name: `${a.companyName} (${a.city}) — ~${a.estimatedJobsCount} recrutements`,
+      name: `${a.companyName} (${a.city}) - ~${a.estimatedJobsCount} recrutements`,
     })),
   };
 
@@ -62,7 +62,7 @@ export default async function MultinationalsPage({
 
       <header className="max-w-3xl">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-          🏢 Veille Exclusive · {visitorOption.flagEmoji} Priorité : {visitorOption.name}
+          Veille Exclusive · {visitorOption.flagEmoji} Priorité : {visitorOption.name}
         </span>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           Multinationales qui s&apos;installent et grands recrutements annoncés
