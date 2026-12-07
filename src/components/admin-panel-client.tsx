@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Database, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import type { OrderRecord, SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
 
 interface AdminPanelClientProps {
@@ -556,21 +557,11 @@ export function AdminPanelClient({
                   onChange={(e) => setPubCountry(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
-                  <option value="gabon">🇬🇦 Gabon</option>
-                  <option value="cameroun">🇨🇲 Cameroun</option>
-                  <option value="cote-divoire">🇨🇮 Côte d&apos;Ivoire</option>
-                  <option value="senegal">🇸🇳 Sénégal</option>
-                  <option value="canada">🇨🇦 Canada</option>
-                  <option value="australie">🇦🇺 Australie</option>
-                  <option value="royaume-uni">🇬🇧 Royaume-Uni</option>
-                  <option value="portugal">🇵🇹 Portugal</option>
-                  <option value="emirats">🇦🇪 Émirats / Dubaï</option>
-                  <option value="lituanie">🇱🇹 Lituanie</option>
-                  <option value="france">🇫🇷 France</option>
-                  <option value="allemagne">🇩🇪 Allemagne</option>
-                  <option value="chine">🇨🇳 Chine</option>
-                  <option value="russie">🇷🇺 Russie</option>
-                  <option value="usa">🇺🇸 États-Unis</option>
+                  {VISITOR_COUNTRY_OPTIONS.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.flagEmoji} {c.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

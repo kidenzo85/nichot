@@ -18,6 +18,7 @@ import { getSyncSettings, listSyncLogs, updateSyncSettings } from "@/db/reposito
 import { runScheduledSync } from "@/lib/sync-engine";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth";
 import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
+import { POST as countryPrefPost } from "@/app/api/v1/preferences/country/route";
 
 describe("Moteur de synchronisation configurable (toutes les X minutes)", () => {
   beforeEach(() => {
@@ -120,5 +121,30 @@ describe("Sécurité Auth JWT & Checkout Monétisation", () => {
     expect(json.success).toBe(true);
     expect(json.data.order.amountXaf).toBe(14900);
     expect(json.data.unlocked).toBe(true);
+  });
+
+  it("accepte tous les pays du monde via /api/v1/preferences/country et rejette les slugs inconnus", async () => {
+    for (const slug of ["maroc", "belgique", "japon", "usa", "bresil"]) {
+      const res = await countryPrefPost(
+        new Request("http://localhost/api/v1/preferences/country", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ countrySlug: slug }),
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.data.visitorCountry).toBe(slug);
+    }
+
+    const unknownRes = await countryPrefPost(
+      new Request("http://localhost/api/v1/preferences/country", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ countrySlug: "pays-inexistant" }),
+      })
+    );
+    expect(unknownRes.status).toBe(404);
   });
 });

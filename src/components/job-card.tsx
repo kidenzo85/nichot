@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Briefcase, FileText, MapPin, ShieldCheck } from "lucide-react";
+import { findVisitorCountryOption } from "@/lib/geo-shared";
 import type { JobRecord } from "@/types/domain";
 
 const COUNTRY_META: Record<string, { flag: string; label: string }> = {
@@ -24,10 +25,12 @@ const COUNTRY_META: Record<string, { flag: string; label: string }> = {
 };
 
 export function JobCard({ job }: { job: JobRecord }) {
-  const meta = COUNTRY_META[job.countrySlug] || {
-    flag: "🌍",
-    label: job.countrySlug,
-  };
+  const worldOption = findVisitorCountryOption(job.countrySlug);
+  const meta = COUNTRY_META[job.countrySlug] ||
+    (worldOption ? { flag: worldOption.flagEmoji, label: worldOption.name } : null) || {
+      flag: "🌍",
+      label: job.countrySlug,
+    };
 
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">

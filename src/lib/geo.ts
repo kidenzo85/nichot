@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import {
   VISITOR_COUNTRY_COOKIE,
-  VISITOR_COUNTRY_OPTIONS,
+  isValidVisitorCountrySlug,
   mapIsoToVisitorCountry,
 } from "@/lib/geo-shared";
 
@@ -22,7 +22,7 @@ export async function detectVisitorCountryFromServer(
   if (explicitGeoParam) {
     const byIso = mapIsoToVisitorCountry(explicitGeoParam);
     const candidate = byIso ?? explicitGeoParam.toLowerCase();
-    if (VISITOR_COUNTRY_OPTIONS.some((o) => o.slug === candidate)) {
+    if (isValidVisitorCountrySlug(candidate)) {
       return { slug: candidate, source: "param" };
     }
   }
@@ -30,7 +30,7 @@ export async function detectVisitorCountryFromServer(
   try {
     const cookieStore = await cookies();
     const saved = cookieStore.get(VISITOR_COUNTRY_COOKIE)?.value;
-    if (saved && VISITOR_COUNTRY_OPTIONS.some((o) => o.slug === saved)) {
+    if (saved && isValidVisitorCountrySlug(saved)) {
       return { slug: saved, source: "cookie" };
     }
   } catch {

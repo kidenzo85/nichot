@@ -58,7 +58,7 @@ export function SiteHeader({
               aria-label="Pays du visiteur"
               value={visitorCountry}
               onChange={(e) => setVisitorCountry(e.target.value)}
-              className="min-h-[30px] max-w-[130px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white"
+              className="min-h-[30px] max-w-[155px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white sm:max-w-[200px]"
             >
               {VISITOR_COUNTRY_OPTIONS.map((opt) => (
                 <option key={opt.slug} value={opt.slug}>

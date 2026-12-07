@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Briefcase, FileText, LogOut, Mail, ShieldCheck, Unlock } from "lucide-react";
+import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import type {
   CountryRecord,
   CvProfileRecord,
@@ -13,6 +14,7 @@ import type {
   PublicUser,
 } from "@/types/domain";
 import { JobCard } from "./job-card";
+import { useVisitorCountry } from "./visitor-country-provider";
 
 interface AccountPortalClientProps {
   initialUser: PublicUser | null;
@@ -32,6 +34,7 @@ export function AccountPortalClient({
   jobs,
 }: AccountPortalClientProps) {
   const router = useRouter();
+  const { visitorCountry } = useVisitorCountry();
   const [user, setUser] = useState(initialUser);
   const [mode, setMode] = useState<"login" | "register">("login");
 
@@ -40,7 +43,7 @@ export function AccountPortalClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [professionInput, setProfessionInput] = useState("");
-  const [originInput, setOriginInput] = useState("cameroun");
+  const [originInput, setOriginInput] = useState(visitorCountry || "cameroun");
   const [targetInput, setTargetInput] = useState("canada");
   const [honeypot, setHoneypot] = useState("");
   const formStartedAtRef = useRef<number | null>(null);
@@ -452,7 +455,7 @@ export function AccountPortalClient({
                     onChange={(e) => setOriginInput(e.target.value)}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
                   >
-                    {countries.map((c) => (
+                    {VISITOR_COUNTRY_OPTIONS.map((c) => (
                       <option key={c.slug} value={c.slug}>
                         {c.flagEmoji} {c.name}
                       </option>
@@ -618,7 +621,7 @@ export function AccountPortalClient({
               onChange={(e) => setEditOrigin(e.target.value)}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
             >
-              {countries.map((c) => (
+              {VISITOR_COUNTRY_OPTIONS.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.flagEmoji} {c.name}
                 </option>

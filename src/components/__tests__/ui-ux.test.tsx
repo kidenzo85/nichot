@@ -71,6 +71,32 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(queryByText(/Emploi · Visa|Travail, Visa/i)).not.toBeInTheDocument();
   });
 
+  it("affiche la liste mondiale des pays dans la liste déroulante de l'en-tête", () => {
+    const { getByLabelText } = render(
+      <SiteHeader
+        syncIntervalMinutes={15}
+        lastSyncLabel="à l'instant"
+        userRole={null}
+        userName={null}
+      />
+    );
+    const select = getByLabelText("Pays du visiteur") as HTMLSelectElement;
+    const optionTexts = Array.from(select.options).map((o) => o.textContent || "");
+
+    expect(select.options.length).toBeGreaterThanOrEqual(195);
+    for (const expectedCountry of [
+      "Maroc",
+      "Belgique",
+      "États-Unis",
+      "Japon",
+      "Brésil",
+      "Australie",
+      "Cameroun",
+    ]) {
+      expect(optionTexts.some((txt) => txt.includes(expectedCountry))).toBe(true);
+    }
+  });
+
   it("bascule vers la saisie du code OTP à 6 chiffres après inscription et appelle verify-email", async () => {
     const fetchSpy = vi
       .spyOn(global, "fetch")
