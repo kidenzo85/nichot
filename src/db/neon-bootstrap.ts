@@ -160,10 +160,27 @@ export async function ensureNeonBootstrap(): Promise<void> {
       cv_credits INTEGER NOT NULL DEFAULT 1,
       has_all_access_pass BOOLEAN NOT NULL DEFAULT FALSE,
       unlocked_program_slugs JSONB NOT NULL,
+      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      email_verified_at TIMESTAMPTZ,
+      verification_token_hash TEXT,
+      verification_token_expires_at TIMESTAMPTZ,
+      verification_sent_at TIMESTAMPTZ,
+      verification_attempts INTEGER NOT NULL DEFAULT 0,
+      verification_resend_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_attempts INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_resend_count INTEGER NOT NULL DEFAULT 0`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_users_verification_token_hash ON users (verification_token_hash)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cv_profiles (
@@ -346,12 +363,12 @@ export async function ensureNeonBootstrap(): Promise<void> {
       INSERT INTO users (
         id, email, password_hash, full_name, role, origin_country, target_country,
         profession, experience_years, languages, cv_credits, has_all_access_pass,
-        unlocked_program_slugs
+        unlocked_program_slugs, email_verified, email_verified_at
       ) VALUES (
         'user-admin-1', ${adminEmail}, ${adminHash}, 'Administrateur Nichot', 'admin',
         'cameroun', 'canada', 'Gestionnaire Plateforme', 6,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 99, TRUE,
-        ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb
+        ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb, TRUE, NOW()
       ) ON CONFLICT (email) DO NOTHING
     `;
 
@@ -359,12 +376,12 @@ export async function ensureNeonBootstrap(): Promise<void> {
       INSERT INTO users (
         id, email, password_hash, full_name, role, origin_country, target_country,
         profession, experience_years, languages, cv_credits, has_all_access_pass,
-        unlocked_program_slugs
+        unlocked_program_slugs, email_verified, email_verified_at
       ) VALUES (
         'user-demo-1', 'candidat@nichot.com', ${demoHash}, 'Samuel Ndongo', 'user',
         'cameroun', 'canada', 'Développeur Full-Stack & Logistique', 4,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 2, FALSE,
-        ${JSON.stringify(["canada-entree-express"])}::jsonb
+        ${JSON.stringify(["canada-entree-express"])}::jsonb, TRUE, NOW()
       ) ON CONFLICT (email) DO NOTHING
     `;
 

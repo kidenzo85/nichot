@@ -57,6 +57,13 @@ function buildInitialUsers(): UserRecord[] {
       cvCredits: 99,
       hasAllAccessPass: true,
       unlockedProgramSlugs: INITIAL_PROGRAMS.map((p) => p.slug),
+      emailVerified: true,
+      emailVerifiedAt: now,
+      verificationTokenHash: null,
+      verificationTokenExpiresAt: null,
+      verificationSentAt: null,
+      verificationAttempts: 0,
+      verificationResendCount: 0,
       createdAt: now,
       updatedAt: now,
     },
@@ -74,6 +81,13 @@ function buildInitialUsers(): UserRecord[] {
       cvCredits: 2,
       hasAllAccessPass: false,
       unlockedProgramSlugs: ["canada-entree-express"],
+      emailVerified: true,
+      emailVerifiedAt: now,
+      verificationTokenHash: null,
+      verificationTokenExpiresAt: null,
+      verificationSentAt: null,
+      verificationAttempts: 0,
+      verificationResendCount: 0,
       createdAt: now,
       updatedAt: now,
     },
@@ -198,18 +212,54 @@ export function readLocalSnapshot(): LocalDbSnapshot {
     const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
     const bMerge = mergeMissingBySlug(parsed.blogPosts, INITIAL_BLOG_POSTS);
 
+    let usersMigrated = false;
+    const migratedUsers = Array.isArray(parsed.users)
+      ? parsed.users.map((u) => {
+          const hasVerifiedFlag = typeof u.emailVerified === "boolean";
+          const hasOtpCounters =
+            typeof u.verificationAttempts === "number" &&
+            typeof u.verificationResendCount === "number";
+          if (hasVerifiedFlag && hasOtpCounters) {
+            return u;
+          }
+          usersMigrated = true;
+          return {
+            ...u,
+            emailVerified: hasVerifiedFlag ? u.emailVerified : true,
+            emailVerifiedAt: hasVerifiedFlag
+              ? (u.emailVerifiedAt ?? null)
+              : (u.createdAt ?? new Date().toISOString()),
+            verificationTokenHash: hasVerifiedFlag ? (u.verificationTokenHash ?? null) : null,
+            verificationTokenExpiresAt: hasVerifiedFlag
+              ? (u.verificationTokenExpiresAt ?? null)
+              : null,
+            verificationSentAt: hasVerifiedFlag ? (u.verificationSentAt ?? null) : null,
+            verificationAttempts:
+              typeof u.verificationAttempts === "number" ? u.verificationAttempts : 0,
+            verificationResendCount:
+              typeof u.verificationResendCount === "number" ? u.verificationResendCount : 0,
+          };
+        })
+      : buildInitialUsers();
+
+    if (!Array.isArray(parsed.users)) {
+      usersMigrated = true;
+    }
+
     if (
       cMerge.changed ||
       pMerge.changed ||
       jMerge.changed ||
       mMerge.changed ||
-      bMerge.changed
+      bMerge.changed ||
+      usersMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
       parsed.jobs = jMerge.merged;
       parsed.multinationalAlerts = mMerge.merged;
       parsed.blogPosts = bMerge.merged;
+      parsed.users = migratedUsers;
       fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
     }
 

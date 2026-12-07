@@ -235,9 +235,25 @@ export interface UserRecord {
   cvCredits: number;
   hasAllAccessPass: boolean;
   unlockedProgramSlugs: string[];
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
+  verificationTokenHash: string | null;
+  verificationTokenExpiresAt: string | null;
+  verificationSentAt: string | null;
+  verificationAttempts: number;
+  verificationResendCount: number;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PublicUser = Omit<
+  UserRecord,
+  | "passwordHash"
+  | "verificationTokenHash"
+  | "verificationTokenExpiresAt"
+  | "verificationAttempts"
+  | "verificationResendCount"
+>;
 
 export interface OrderRecord {
   id: string;

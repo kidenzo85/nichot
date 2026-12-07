@@ -31,6 +31,19 @@ export async function POST(request: Request) {
       return apiError("INVALID_CREDENTIALS", "E-mail ou mot de passe incorrect.", 401);
     }
 
+    if (!user.emailVerified) {
+      return apiError(
+        "EMAIL_NOT_VERIFIED",
+        "Votre adresse e-mail n'est pas encore confirmée. Saisissez votre code à 6 chiffres ou demandez un nouvel envoi.",
+        403,
+        {
+          email: user.email,
+          requiresEmailVerification: true,
+          verificationMethod: "otp",
+        }
+      );
+    }
+
     await setSessionCookie({
       userId: user.id,
       email: user.email,
@@ -44,6 +57,7 @@ export async function POST(request: Request) {
         email: user.email,
         fullName: user.fullName,
         role: user.role,
+        emailVerified: user.emailVerified,
         cvCredits: user.cvCredits,
         hasAllAccessPass: user.hasAllAccessPass,
         unlockedProgramSlugs: user.unlockedProgramSlugs,

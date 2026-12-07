@@ -1,19 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { JobCard } from "@/components/job-card";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { SiteHeader } from "@/components/site-header";
+import { AccountPortalClient } from "@/components/account-portal-client";
+import { VerifyEmailClient } from "@/components/verify-email-client";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES } from "@/db/seed-countries";
+
+const mockRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
-    refresh: vi.fn(),
+    refresh: mockRefresh,
   }),
   usePathname: () => "/",
 }));
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  mockRefresh.mockReset();
+});
 
 describe("Composants UI & Accessibilité UX", () => {
   it("affiche le badge d'ouverture pays en langage clair", () => {
@@ -59,5 +69,118 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(getByText("Emploi · Procédures · CV")).toBeInTheDocument();
     expect(getByText("Travail, Procédures & CV sur-mesure")).toBeInTheDocument();
     expect(queryByText(/Emploi · Visa|Travail, Visa/i)).not.toBeInTheDocument();
+  });
+
+  it("bascule vers la saisie du code OTP à 6 chiffres après inscription et appelle verify-email", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: "user-123",
+              email: "nouveau@exemple.com",
+              requiresEmailVerification: true,
+              verificationMethod: "otp",
+            },
+          }),
+          { status: 201 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: { message: "Code de confirmation incorrect." },
+          }),
+          { status: 400 }
+        )
+      );
+
+    const { getByRole, getByPlaceholderText, getByText } = render(
+      <AccountPortalClient
+        initialUser={null}
+        initialCvs={[]}
+        initialOrders={[]}
+        countries={INITIAL_COUNTRIES}
+        programs={[]}
+        jobs={[]}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: /Créer mon compte/i }));
+    fireEvent.change(getByPlaceholderText("Ex : Samuel Ndongo"), {
+      target: { value: "Nadine Tchoupo" },
+    });
+    fireEvent.change(getByPlaceholderText("nom@exemple.com"), {
+      target: { value: "nouveau@exemple.com" },
+    });
+    fireEvent.change(getByPlaceholderText("Minimum 8 caractères à l'inscription"), {
+      target: { value: "SecretPass2026!" },
+    });
+
+    fireEvent.click(getByRole("button", { name: /Créer mon compte gratuit/i }));
+
+    await waitFor(() => {
+      expect(getByText(/Saisis ton code de confirmation à 6 chiffres/i)).toBeInTheDocument();
+    });
+    expect(getByText("nouveau@exemple.com")).toBeInTheDocument();
+    expect(getByRole("button", { name: /Renvoyer un nouveau code/i })).toBeInTheDocument();
+
+    fireEvent.change(getByPlaceholderText("000000"), {
+      target: { value: "482913" },
+    });
+    fireEvent.click(getByRole("button", { name: /Confirmer mon compte/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/auth/verify-email",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ email: "nouveau@exemple.com", code: "482913" }),
+        })
+      );
+    });
+    expect(getByText("Code de confirmation incorrect.")).toBeInTheDocument();
+  });
+
+  it("valide le code OTP à 6 chiffres dans VerifyEmailClient et affiche l'état confirmé", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Adresse e-mail confirmée avec succès.",
+          data: { verified: true },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { getByPlaceholderText, getByRole, getByText } = render(
+      <VerifyEmailClient initialEmail="candidat@gmail.com" />
+    );
+
+    expect(getByPlaceholderText("nom@exemple.com")).toHaveValue("candidat@gmail.com");
+    fireEvent.change(getByPlaceholderText("000000"), {
+      target: { value: "654321" },
+    });
+    fireEvent.click(getByRole("button", { name: /Confirmer mon adresse e-mail/i }));
+
+    await waitFor(() => {
+      expect(getByText("Adresse e-mail confirmée")).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/auth/verify-email",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ email: "candidat@gmail.com", code: "654321" }),
+      })
+    );
+    expect(getByRole("link", { name: /Accéder à mon espace/i })).toHaveAttribute(
+      "href",
+      "/mon-espace"
+    );
+    expect(mockRefresh).toHaveBeenCalled();
   });
 });

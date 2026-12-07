@@ -15,6 +15,11 @@ interface AdminPanelClientProps {
     latencyMs: number | null;
     message: string;
   } | null;
+  initialEmailStatus?: {
+    configured: boolean;
+    mode: string;
+    provider: string;
+  } | null;
   initialStats: {
     countriesCount: number;
     programsCount: number;
@@ -34,6 +39,7 @@ export function AdminPanelClient({
   initialSettings,
   initialLogs,
   initialDbHealth,
+  initialEmailStatus,
   initialStats,
   initialOrders,
 }: AdminPanelClientProps) {
@@ -295,6 +301,12 @@ export function AdminPanelClient({
             {initialDbHealth?.connected ? "Connecté (Cloud)" : "Aperçu Local"}
           </p>
           <p className="mt-1 text-xs text-slate-600">{initialDbHealth?.message}</p>
+          <p className="mt-2 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-700">
+            E-mails Gmail :{" "}
+            {initialEmailStatus?.configured
+              ? "Actif (SMTP Gmail)"
+              : "Non configuré (GMAIL_USER / GMAIL_APP_PASSWORD)"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">

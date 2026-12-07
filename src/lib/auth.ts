@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
+import type { PublicUser, UserRecord } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "nichot_session";
 
@@ -9,6 +10,23 @@ export interface SessionPayload {
   email: string;
   fullName: string;
   role: "user" | "admin";
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  const {
+    passwordHash: _passwordHash,
+    verificationTokenHash: _verificationTokenHash,
+    verificationTokenExpiresAt: _verificationTokenExpiresAt,
+    verificationAttempts: _verificationAttempts,
+    verificationResendCount: _verificationResendCount,
+    ...publicUser
+  } = user;
+  void _passwordHash;
+  void _verificationTokenHash;
+  void _verificationTokenExpiresAt;
+  void _verificationAttempts;
+  void _verificationResendCount;
+  return publicUser;
 }
 
 function getJwtSecret(): Uint8Array {

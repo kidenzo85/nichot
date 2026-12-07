@@ -7,7 +7,8 @@ import {
   listOrders,
   listPrograms,
 } from "@/db/repository";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, toPublicUser } from "@/lib/auth";
+import type { PublicUser } from "@/types/domain";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { AccountPortalClient } from "@/components/account-portal-client";
 
@@ -26,16 +27,14 @@ export default async function MyAccountPage() {
     listJobs(),
   ]);
 
-  let safeUser = null;
+  let safeUser: PublicUser | null = null;
   let cvs: Awaited<ReturnType<typeof listCvProfilesByUser>> = [];
   let orders: Awaited<ReturnType<typeof listOrders>> = [];
 
   if (session) {
     const user = await getUserById(session.userId);
-    if (user) {
-      const { passwordHash: _ignored, ...rest } = user;
-      void _ignored;
-      safeUser = rest;
+    if (user && user.emailVerified) {
+      safeUser = toPublicUser(user);
       [cvs, orders] = await Promise.all([
         listCvProfilesByUser(user.id),
         listOrders(user.id),

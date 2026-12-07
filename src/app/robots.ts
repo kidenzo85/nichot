@@ -21,7 +21,7 @@ export default function robots(): MetadataRoute.Robots {
           "/tarifs",
           "/llms.txt",
         ],
-        disallow: ["/admin", "/api/v1/admin", "/mon-espace"],
+        disallow: ["/admin", "/api/v1/admin", "/mon-espace", "/confirmer-email"],
       },
       {
         userAgent: ["GPTBot", "OAI-SearchBot", "PerplexityBot", "ClaudeBot", "Google-Extended"],

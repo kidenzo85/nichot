@@ -10,6 +10,7 @@ import {
   listSyncLogs,
 } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
+import { getEmailServiceStatus } from "@/lib/mailer";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { AdminPanelClient } from "@/components/admin-panel-client";
 
@@ -37,6 +38,7 @@ export default async function AdminPage() {
           initialSettings={null}
           initialLogs={[]}
           initialDbHealth={null}
+          initialEmailStatus={null}
           initialStats={null}
           initialOrders={[]}
         />
@@ -55,6 +57,8 @@ export default async function AdminPage() {
       listBlogPosts(true),
       listOrders(),
     ]);
+
+  const emailStatus = getEmailServiceStatus();
 
   const totalRevenueEur = orders
     .filter((o) => o.status === "paid")
@@ -86,6 +90,7 @@ export default async function AdminPage() {
         initialSettings={settings}
         initialLogs={logs}
         initialDbHealth={dbHealth}
+        initialEmailStatus={emailStatus}
         initialStats={{
           countriesCount: countries.length,
           programsCount: programs.length,

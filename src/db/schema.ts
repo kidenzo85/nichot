@@ -130,6 +130,13 @@ export const users = pgTable("users", {
   cvCredits: integer("cv_credits").notNull().default(1),
   hasAllAccessPass: boolean("has_all_access_pass").notNull().default(false),
   unlockedProgramSlugs: jsonb("unlocked_program_slugs").$type<string[]>().notNull(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  verificationTokenHash: text("verification_token_hash"),
+  verificationTokenExpiresAt: timestamp("verification_token_expires_at", { withTimezone: true }),
+  verificationSentAt: timestamp("verification_sent_at", { withTimezone: true }),
+  verificationAttempts: integer("verification_attempts").notNull().default(0),
+  verificationResendCount: integer("verification_resend_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

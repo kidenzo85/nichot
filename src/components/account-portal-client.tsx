@@ -1,21 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, FileText, LogOut, ShieldCheck, Unlock } from "lucide-react";
+import { Briefcase, FileText, LogOut, Mail, ShieldCheck, Unlock } from "lucide-react";
 import type {
   CountryRecord,
   CvProfileRecord,
   ImmigrationProgramRecord,
   JobRecord,
   OrderRecord,
-  UserRecord,
+  PublicUser,
 } from "@/types/domain";
 import { JobCard } from "./job-card";
 
 interface AccountPortalClientProps {
-  initialUser: Omit<UserRecord, "passwordHash"> | null;
+  initialUser: PublicUser | null;
   initialCvs: CvProfileRecord[];
   initialOrders: OrderRecord[];
   countries: CountryRecord[];
@@ -42,8 +42,21 @@ export function AccountPortalClient({
   const [professionInput, setProfessionInput] = useState("");
   const [originInput, setOriginInput] = useState("cameroun");
   const [targetInput, setTargetInput] = useState("canada");
+  const [honeypot, setHoneypot] = useState("");
+  const formStartedAtRef = useRef<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+
+  // Email OTP verification state
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [unverifiedEmailForResend, setUnverifiedEmailForResend] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [devPreviewOtp, setDevPreviewOtp] = useState<string | null>(null);
 
   // Profile edit state
   const [editProfession, setEditProfession] = useState(initialUser?.profession || "");
@@ -51,9 +64,19 @@ export function AccountPortalClient({
   const [editOrigin, setEditOrigin] = useState(initialUser?.originCountry || "cameroun");
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (formStartedAtRef.current === null) {
+      formStartedAtRef.current = Date.now();
+    }
+  }, []);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setOtpError(null);
+    setUnverifiedEmailForResend(null);
+    setResendMessage(null);
+    setResendError(null);
     setAuthLoading(true);
 
     try {
@@ -68,6 +91,8 @@ export function AccountPortalClient({
               profession: professionInput,
               originCountry: originInput,
               targetCountry: targetInput,
+              website: honeypot,
+              formStartedAt: formStartedAtRef.current ?? Date.now(),
             };
 
       const res = await fetch(endpoint, {
@@ -79,6 +104,16 @@ export function AccountPortalClient({
 
       if (!json.success) {
         setAuthError(json.error?.message || "Erreur d'authentification.");
+        if (json.error?.code === "EMAIL_NOT_VERIFIED") {
+          setUnverifiedEmailForResend(json.error?.details?.email || email.trim().toLowerCase());
+        }
+        return;
+      }
+
+      if (json.data?.requiresEmailVerification) {
+        setPendingVerificationEmail(json.data.email || email.trim().toLowerCase());
+        setOtpCode("");
+        setDevPreviewOtp(json.data.devPreviewOtp || null);
         return;
       }
 
@@ -86,6 +121,75 @@ export function AccountPortalClient({
       window.location.reload();
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingVerificationEmail) return;
+
+    setOtpError(null);
+    setResendMessage(null);
+    setResendError(null);
+    setOtpLoading(true);
+
+    try {
+      const res = await fetch("/api/v1/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: pendingVerificationEmail,
+          code: otpCode,
+        }),
+      });
+      const json = await res.json();
+
+      if (!json.success) {
+        setOtpError(json.error?.message || "Code de confirmation invalide.");
+        return;
+      }
+
+      router.refresh();
+      window.location.reload();
+    } catch {
+      setOtpError("Erreur réseau lors de la vérification du code.");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleResendVerification = async (targetEmail: string, openOtpScreen = false) => {
+    setResendLoading(true);
+    setResendMessage(null);
+    setResendError(null);
+    setOtpError(null);
+
+    try {
+      const res = await fetch("/api/v1/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail, website: honeypot }),
+      });
+      const json = await res.json();
+      if (!json.success) {
+        setResendError(json.error?.message || "Impossible de renvoyer le code.");
+        return;
+      }
+      if (openOtpScreen) {
+        setPendingVerificationEmail(targetEmail);
+        setOtpCode("");
+      }
+      setResendMessage(
+        json.message ||
+          "Un nouveau code à 6 chiffres vient d'être envoyé. Vérifiez votre boîte de réception."
+      );
+      if (json.data?.devPreviewOtp) {
+        setDevPreviewOtp(json.data.devPreviewOtp);
+      }
+    } catch {
+      setResendError("Erreur réseau lors du renvoi du code.");
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -120,6 +224,106 @@ export function AccountPortalClient({
     }
   };
 
+  if (!user && pendingVerificationEmail) {
+    return (
+      <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[#0F766E]">
+          <Mail className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+          Saisis ton code de confirmation à 6 chiffres
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+          Nous avons envoyé un code à 6 chiffres à{" "}
+          <strong className="text-[#0F2A4A]">{pendingVerificationEmail}</strong>. Il reste valide
+          pendant 10 minutes.
+        </p>
+
+        {devPreviewOtp && (
+          <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+            <p className="font-bold">Mode aperçu local (SMTP Gmail non configuré)</p>
+            <p className="mt-1">
+              Code OTP généré pour vos tests :{" "}
+              <strong className="font-mono text-base tracking-widest text-[#0F2A4A]">
+                {devPreviewOtp}
+              </strong>
+            </p>
+          </div>
+        )}
+
+        {otpError && (
+          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+            {otpError}
+          </p>
+        )}
+        {resendMessage && (
+          <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
+            {resendMessage}
+          </p>
+        )}
+        {resendError && (
+          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+            {resendError}
+          </p>
+        )}
+
+        <form onSubmit={handleVerifyOtpSubmit} className="mt-5 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+              Code de confirmation (6 chiffres)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              maxLength={6}
+              pattern="\d{6}"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="000000"
+              className="min-h-[54px] w-full rounded-xl border border-slate-300 px-4 text-center font-mono text-2xl font-bold tracking-[0.4em] text-[#0F2A4A]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={otpLoading || otpCode.length !== 6}
+            className="min-h-[52px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
+          >
+            {otpLoading ? "Vérification..." : "Confirmer mon compte"}
+          </button>
+        </form>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={resendLoading}
+            onClick={() => handleResendVerification(pendingVerificationEmail)}
+            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-60"
+          >
+            {resendLoading ? "Envoi en cours..." : "Renvoyer un nouveau code"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPendingVerificationEmail(null);
+              setOtpCode("");
+              setOtpError(null);
+              setDevPreviewOtp(null);
+              setResendMessage(null);
+              setResendError(null);
+              setMode("login");
+            }}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+          >
+            Retour à la connexion
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -129,6 +333,10 @@ export function AccountPortalClient({
             onClick={() => {
               setMode("login");
               setAuthError(null);
+              setUnverifiedEmailForResend(null);
+              setResendMessage(null);
+              setResendError(null);
+              setDevPreviewOtp(null);
             }}
             className={`min-h-[48px] rounded-xl text-sm font-bold transition ${
               mode === "login" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
@@ -140,7 +348,12 @@ export function AccountPortalClient({
             type="button"
             onClick={() => {
               setMode("register");
+              formStartedAtRef.current = Date.now();
               setAuthError(null);
+              setUnverifiedEmailForResend(null);
+              setResendMessage(null);
+              setResendError(null);
+              setDevPreviewOtp(null);
             }}
             className={`min-h-[48px] rounded-xl text-sm font-bold transition ${
               mode === "register" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
@@ -156,18 +369,65 @@ export function AccountPortalClient({
         <p className="mt-1 text-sm text-slate-600">
           {mode === "login"
             ? "Retrouve tes CV, tes offres recommandées et l'avancement de tes procédures."
-            : "1 crédit CV gratuit offert dès l'inscription."}
+            : "1 crédit CV offert après validation par code à 6 chiffres."}
         </p>
 
         {authError && (
-          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
-            {authError}
+          <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+            <p>{authError}</p>
+            {unverifiedEmailForResend && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingVerificationEmail(unverifiedEmailForResend);
+                    setOtpCode("");
+                    setAuthError(null);
+                  }}
+                  className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                >
+                  Saisir mon code à 6 chiffres
+                </button>
+                <button
+                  type="button"
+                  disabled={resendLoading}
+                  onClick={() => handleResendVerification(unverifiedEmailForResend, true)}
+                  className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F2A4A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
+                >
+                  {resendLoading ? "Envoi en cours..." : "Renvoyer un nouveau code"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {resendMessage && (
+          <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
+            {resendMessage}
+          </p>
+        )}
+        {resendError && (
+          <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+            {resendError}
           </p>
         )}
 
         <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
           {mode === "register" && (
             <>
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="nichot-website-field">Site web</label>
+                <input
+                  id="nichot-website-field"
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
                   Ton nom complet
