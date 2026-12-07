@@ -23,7 +23,12 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
     }
     if (goal === "cv") {
       const standard = countries.find((c) => c.slug === selectedCountry)?.cvStandardCode || "canada";
-      router.push(`/cv-studio?standard=${standard}`);
+      const cvParams = new URLSearchParams();
+      cvParams.set("standard", standard);
+      if (profession.trim()) {
+        cvParams.set("profession", profession.trim());
+      }
+      router.push(`/cv-studio?${cvParams.toString()}`);
       return;
     }
     const params = new URLSearchParams();

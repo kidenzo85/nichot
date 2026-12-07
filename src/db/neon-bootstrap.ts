@@ -265,7 +265,7 @@ export async function ensureNeonBootstrap(): Promise<void> {
         ${c.processingSpeedLabel}, ${c.officialPortalUrl}, ${c.languageRequirements},
         ${c.cvStandardCode}, ${c.cvStandardNotes}, ${c.seoTitle}, ${c.seoDescription},
         ${c.isFeatured}, ${c.sortOrder}
-      ) ON CONFLICT (slug) DO NOTHING
+      ) ON CONFLICT (slug) DO UPDATE SET cv_standard_code = EXCLUDED.cv_standard_code
     `;
   }
 

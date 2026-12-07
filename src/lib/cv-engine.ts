@@ -1,217 +1,63 @@
 import type {
+  CvComplianceCheck,
   CvCountryStandard,
   CvEducationItem,
   CvExperienceItem,
+  CvImprovementNote,
+  CvLanguageCode,
   CvLanguageItem,
+  CvMode,
+  CvProgramMeta,
+  CvTemplateId,
+  ImmigrationProgramRecord,
   JobRecord,
 } from "@/types/domain";
+import {
+  ALL_COUNTRY_STANDARDS,
+  CV_ACCENT_COLORS,
+  CV_PROGRAM_SPECS,
+  CV_STANDARD_SPECS,
+  CV_TEMPLATES,
+  getAvailableTemplatesForContext,
+  resolveCountryStandard,
+  type CvAccentPalette,
+  type CvProgramSpec,
+  type CvStandardSpec,
+  type CvTemplateSpec,
+  type TemplateContextResult,
+} from "./cv-standards";
+import {
+  buildSmartHeadline,
+  buildSmartSummary,
+  cleanTextAndFixTypos,
+  evaluateComplianceChecks,
+  extractImprovementsList,
+  getCountryStarterProfile,
+  getSectorAchievementSuggestions,
+  optimizeExperienceAchievements,
+  polishSkillLabel,
+  type StarterProfilePreset,
+} from "./cv-optimizer";
 
-export interface CvStandardSpec {
-  code: CvCountryStandard;
-  label: string;
-  flag: string;
-  pageSize: "Lettre US" | "A4";
-  photoAllowed: boolean;
-  photoGuidance: string;
-  maxPages: string;
-  atsTips: string[];
-  headerOrder: string;
-  dateNotice: string;
-}
-
-export const CV_STANDARD_SPECS: Record<CvCountryStandard, CvStandardSpec> = {
-  canada: {
-    code: "canada",
-    label: "Format Canada (ATS Nord-Américain)",
-    flag: "🇨🇦",
-    pageSize: "Lettre US",
-    photoAllowed: false,
-    photoGuidance: "Photo et date de naissance strictement déconseillées (règle anti-discrimination).",
-    maxPages: "1 à 2 pages",
-    atsTips: [
-      "Utiliser des verbes d'action et des résultats chiffrés (%, $, délais).",
-      "Aligner l'intitulé du poste avec la classification CNP / NOC canadienne.",
-      "Placer les compétences clés et langues officielles (Français / Anglais) en haut.",
-    ],
-    headerOrder: "Nom complet · Ville/Pays · Téléphone · Courriel · Résumé · Compétences · Expériences · Études",
-    dateNotice: "Format Mois Année (ex: Jan. 2023 - Présent)",
-  },
-  lituanie: {
-    code: "lituanie",
-    label: "Format Lituanie / Union Européenne (Europass Moderne)",
-    flag: "🇱🇹",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo professionnelle neutre acceptée, surtout dans l'industrie et la logistique.",
-    maxPages: "2 pages",
-    atsTips: [
-      "Mentionner explicitement les niveaux de langue CECRL (A1 à C2) en anglais et français/lituanien.",
-      "Indiquer la disponibilité immédiate et la capacité à obtenir un permis de travail UE.",
-      "Décrire les outils, logiciels, permis ou habilitations techniques reconnus en Europe.",
-    ],
-    headerOrder: "Identité · Langues CECRL · Profil · Expérience professionnelle · Formation · Certifications",
-    dateNotice: "Format MM/AAAA",
-  },
-  france: {
-    code: "france",
-    label: "Format France (Sobre & Synthétique)",
-    flag: "🇫🇷",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo sobre facultative sur fond neutre, aucune mention familiale obligatoire.",
-    maxPages: "1 page (ou 2 si +7 ans d'expérience)",
-    atsTips: [
-      "Mettre un titre de poste clair correspondant exactement à la fiche visée.",
-      "Préciser le niveau de diplôme (Bac+2, Bac+3, Bac+5 / Master) pour les seuils Passeport Talent.",
-      "Valoriser l'autonomie, les résultats mesurables et la maîtrise des outils métiers.",
-    ],
-    headerOrder: "Titre du poste · Coordonnées · Accroche · Compétences · Expériences · Formation",
-    dateNotice: "Format Mois Année",
-  },
-  cameroun: {
-    code: "cameroun",
-    label: "Format Cameroun & Afrique Francophone",
-    flag: "🇨🇲",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo d'identité professionnelle appréciée ; ville et disponibilité précisées.",
-    maxPages: "1 à 2 pages",
-    atsTips: [
-      "Mettre en avant les diplômes officiels, attestations et stages ou missions réalisées.",
-      "Inclure une rubrique Langues (Français / Anglais) très demandée à Douala et Yaoundé.",
-      "Ajouter la mention « Références disponibles sur demande » en pied de page.",
-    ],
-    headerOrder: "Identité & Contact · Objectif · Formations · Expériences · Compétences · Langues · Références",
-    dateNotice: "Format Mois Année",
-  },
-  allemagne: {
-    code: "allemagne",
-    label: "Format Allemagne (Lebenslauf Structuré)",
-    flag: "🇩🇪",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo professionnelle sobre fortement appréciée dans le Lebenslauf allemand.",
-    maxPages: "2 pages",
-    atsTips: [
-      "Aucune période vide sans explication ; chronologie inversée rigoureuse.",
-      "Préciser l'équivalence Anabin / ZAB du diplôme si déjà vérifiée.",
-      "Indiquer clairement le niveau d'allemand (A2/B1/B2) et d'anglais.",
-    ],
-    headerOrder: "Données personnelles · Profil · Expériences · Formation · Langues & Certifications",
-    dateNotice: "Format MM/AAAA",
-  },
-  chine: {
-    code: "chine",
-    label: "Format Chine (International & Visa Z)",
-    flag: "🇨🇳",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo portrait professionnelle recommandée ; préciser la nationalité et les années d'expérience post-diplôme.",
-    maxPages: "1 à 2 pages",
-    atsTips: [
-      "Le Visa Z exige souvent un Bac+3/Licence + 2 ans d'expérience vérifiable : mettez les dates exactes.",
-      "Mettre en avant les certifications internationales (TEFL, PMP, AWS, ingénierie) et le niveau HSK/Anglais.",
-      "Rédiger avec des résultats clairs, projets internationaux et mobilité géographique.",
-    ],
-    headerOrder: "Photo & Identité · Éligibilité Visa Z · Résumé · Expérience · Diplômes · Langues",
-    dateNotice: "Format AAAA.MM",
-  },
-  russie: {
-    code: "russie",
-    label: "Format Russie (Spécialiste & HQS)",
-    flag: "🇷🇺",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo professionnelle standard recommandée avec mention de mobilité et de spécialisation.",
-    maxPages: "1 à 2 pages",
-    atsTips: [
-      "Décrire précisément la spécialité technique (ingénierie, IT, médecine, logistique, commerce).",
-      "Indiquer les langues parlées (Russe, Anglais, Français) et l'expérience sur projets d'envergure.",
-      "Souligner la disponibilité pour relocalisation à Moscou, Saint-Pétersbourg ou Kazan.",
-    ],
-    headerOrder: "Identité & Mobilité · Poste ciblé · Expériences clés · Diplômes · Langues",
-    dateNotice: "Format MM.AAAA",
-  },
-  usa: {
-    code: "usa",
-    label: "Format États-Unis (Resume ATS 1 Page)",
-    flag: "🇺🇸",
-    pageSize: "Lettre US",
-    photoAllowed: false,
-    photoGuidance: "Aucune photo, aucun âge, aucun état civil (conformité EEOC stricte).",
-    maxPages: "1 page (2 pages si cadre senior)",
-    atsTips: [
-      "Chaque point d'expérience suit la formule : Action + Outil + Impact mesurable.",
-      "Inclure les mots-clés exacts de l'annonce pour passer les filtres Greenhouse / Lever.",
-      "Format une colonne sobre sans graphiques ni barres de progression.",
-    ],
-    headerOrder: "Name · Contact · Summary · Skills · Experience · Education",
-    dateNotice: "Format MMM YYYY",
-  },
-  australie: {
-    code: "australie",
-    label: "Format Australie & Nouvelle-Zélande",
-    flag: "🇦🇺",
-    pageSize: "A4",
-    photoAllowed: false,
-    photoGuidance: "Pas de photo, pas de date de naissance ni statut familial (anti-discrimination).",
-    maxPages: "2 à 3 pages (détail technique apprécié)",
-    atsTips: [
-      "Préciser le code métier ANZSCO et les licences/habilitations techniques (White Card, électrique, etc.).",
-      "Indiquer clairement le niveau d'anglais (IELTS / PTE Academic).",
-      "Décrire les réalisations concrètes et projets industriels ou de santé.",
-    ],
-    headerOrder: "Name · Contact · Career Summary · Key Skills · Employment History · Qualifications",
-    dateNotice: "Format MMM YYYY",
-  },
-  "royaume-uni": {
-    code: "royaume-uni",
-    label: "Format Royaume-Uni (UK CV Standard)",
-    flag: "🇬🇧",
-    pageSize: "A4",
-    photoAllowed: false,
-    photoGuidance: "Photo déconseillée (égalité des chances UK) ; 2 pages maximum.",
-    maxPages: "2 pages",
-    atsTips: [
-      "Mettre en évidence la mention « Right to Work / Seeking Skilled Worker Sponsorship (CoS) ».",
-      "Quantifier l'impact de chaque expérience avec des chiffres clairs.",
-      "Mentionner le score IELTS UKVI ou l'enregistrement professionnel (NMC, GMC, etc.).",
-    ],
-    headerOrder: "Personal Details · Personal Statement · Key Skills · Work History · Education",
-    dateNotice: "Format MMM YYYY",
-  },
-  portugal: {
-    code: "portugal",
-    label: "Format Portugal (Europass / Moderne A4)",
-    flag: "🇵🇹",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo professionnelle neutre acceptée ; préciser les langues parlées (Portugais, Anglais, Français).",
-    maxPages: "1 à 2 pages",
-    atsTips: [
-      "Indiquer la disponibilité pour s'installer au Portugal et le numéro NIF si déjà obtenu.",
-      "Préciser les niveaux de langue CECRL (Français, Anglais, Portugais).",
-      "Valoriser l'expérience en hôtellerie, BTP, logistique ou informatique.",
-    ],
-    headerOrder: "Identité · Langues CECRL · Résumé · Expériences · Formation",
-    dateNotice: "Format MM/AAAA",
-  },
-  emirats: {
-    code: "emirats",
-    label: "Format Émirats / Dubaï (International Gulf CV)",
-    flag: "🇦🇪",
-    pageSize: "A4",
-    photoAllowed: true,
-    photoGuidance: "Photo portrait professionnelle soignée recommandée ; indiquer la disponibilité et la nationalité si utile pour le quota visa.",
-    maxPages: "2 pages",
-    atsTips: [
-      "Souligner l'expérience en environnement international multiculturel et l'anglais courant.",
-      "Préciser que le diplôme est attesté ou prêt pour attestation MOFAIC.",
-      "Mettre en avant le permis de conduire international si poste commercial ou terrain.",
-    ],
-    headerOrder: "Photo & Contact · Executive Summary · Core Skills · Experience · Education · Languages",
-    dateNotice: "Format MMM YYYY",
-  },
+export {
+  ALL_COUNTRY_STANDARDS,
+  CV_ACCENT_COLORS,
+  CV_PROGRAM_SPECS,
+  CV_STANDARD_SPECS,
+  CV_TEMPLATES,
+  getAvailableTemplatesForContext,
+  resolveCountryStandard,
+  getCountryStarterProfile,
+  getSectorAchievementSuggestions,
+  cleanTextAndFixTypos,
+  polishSkillLabel,
+  optimizeExperienceAchievements,
+  type CvAccentPalette,
+  type CvProgramSpec,
+  type CvStandardSpec,
+  type CvTemplateSpec,
+  type StarterProfilePreset,
+  type TemplateContextResult,
 };
 
 export interface CvGenerationInput {
@@ -227,6 +73,15 @@ export interface CvGenerationInput {
   skills: string[];
   languages: CvLanguageItem[];
   targetJob?: JobRecord | null;
+  targetProgram?: ImmigrationProgramRecord | null;
+  targetProgramSlug?: string | null;
+  templateId?: CvTemplateId;
+  cvLanguage?: CvLanguageCode;
+  certifications?: string[];
+  programMeta?: CvProgramMeta;
+  photoDataUrl?: string | null;
+  autoOptimize?: boolean;
+  mode?: CvMode;
 }
 
 export interface GeneratedCvOutput {
@@ -235,9 +90,16 @@ export interface GeneratedCvOutput {
   missingKeywords: string[];
   optimizedHeadline: string;
   optimizedSummary: string;
+  optimizedExperiences: CvExperienceItem[];
   prioritizedSkills: string[];
   coverLetter: string;
   standardTips: string[];
+  improvements: CvImprovementNote[];
+  complianceChecks: CvComplianceCheck[];
+  appliedTemplateId: CvTemplateId;
+  effectivePhotoAllowed: boolean;
+  pageSize: "Lettre US" | "A4";
+  language: CvLanguageCode;
 }
 
 function normalizeToken(value: string): string {
@@ -248,23 +110,155 @@ function normalizeToken(value: string): string {
     .trim();
 }
 
+const KEYWORD_SYNONYMS: Record<string, string[]> = {
+  comptabilite: ["comptable", "ecritures", "bilan", "etats financiers", "ohada", "syscohada", "accounting", "ledger"],
+  fiscalite: ["fiscal", "impots", "tva", "declarations", "tax", "dsf"],
+  audit: ["controle", "rapprochement", "verification", "audit", "internal control"],
+  logistique: ["transport", "transit", "supply chain", "stock", "entrepot", "expeditions", "tms", "wms"],
+  douane: ["dedouanement", "sydonia", "guce", "import", "export", "incoterms"],
+  "soins infirmiers": ["infirmier", "infirmiere", "soins", "patient", "clinique", "hopital", "nursing"],
+  maintenance: ["electromecanique", "electrotechnique", "depannage", "preventive", "curative", "automates"],
+  francais: ["french", "nclc", "tef", "tcf", "dalf"],
+  anglais: ["english", "ielts", "pte", "oet", "clb"],
+  "gestion de projet": ["coordinateur", "chef de projet", "pilotage", "agile", "scrum", "pmo"],
+};
+
+function matchesKeywordSemantically(corpus: string, keyword: string): boolean {
+  const normKw = normalizeToken(keyword);
+  if (!normKw) return false;
+  if (corpus.includes(normKw)) return true;
+
+  // Vérification par racine sur les mots significatifs >= 5 caractères
+  const words = normKw.split(/[\s/&,-]+/).filter((w) => w.length >= 5);
+  if (words.length > 0 && words.every((w) => corpus.includes(w.slice(0, Math.max(5, w.length - 2))))) {
+    return true;
+  }
+
+  const synonyms = KEYWORD_SYNONYMS[normKw];
+  if (synonyms && synonyms.some((syn) => corpus.includes(syn))) {
+    return true;
+  }
+
+  return false;
+}
+
+function buildCoverLetter(params: {
+  fullName: string;
+  email: string;
+  phone: string;
+  headline: string;
+  prioritizedSkills: string[];
+  experiences: CvExperienceItem[];
+  targetJob?: JobRecord | null;
+  programSpec?: CvProgramSpec;
+  spec: CvStandardSpec;
+  lang: CvLanguageCode;
+}): string {
+  const topSkills = params.prioritizedSkills.slice(0, 5).join(", ");
+  const latestRole = params.experiences[0]?.role;
+
+  if (params.lang === "en") {
+    if (params.targetJob) {
+      return `Subject: Application for ${params.targetJob.title} - ${params.fullName}\n\nDear Hiring Team,\n\nI am writing to express my interest in the ${params.targetJob.title} position at ${params.targetJob.company} in ${params.targetJob.city}. As a ${params.headline}${latestRole ? ` (most recently ${latestRole})` : ""}, I bring hands-on experience in ${topSkills || params.targetJob.sector}.\n\nI am fully prepared for the recruitment process (${params.targetJob.contractType})${params.targetJob.visaSponsorship ? " including international visa sponsorship formalities" : ""} and would welcome the opportunity to discuss how I can contribute to your team.\n\nSincerely,\n${params.fullName}\n${params.phone} | ${params.email}`;
+    }
+
+    const progNote = params.programSpec
+      ? `My application aligns with ${params.programSpec.badgeLabel} (${params.programSpec.defaultWorkAuthLabel}).`
+      : `My profile is structured according to ${params.spec.shortLabel} professional standards.`;
+
+    return `Subject: Application - ${params.headline} - ${params.fullName}\n\nDear Hiring Manager,\n\nWith proven experience as a ${params.headline} and strong capabilities in ${topSkills || "operations and execution"}, I am keen to contribute my expertise to your organization.\n\n${progNote} I remain available for an interview at your earliest convenience.\n\nSincerely,\n${params.fullName}\n${params.phone} | ${params.email}`;
+  }
+
+  if (params.targetJob) {
+    return `Objet : Candidature au poste de ${params.targetJob.title} - ${params.fullName}\n\nMadame, Monsieur,\n\nVotre offre pour le poste de ${params.targetJob.title} chez ${params.targetJob.company} (${params.targetJob.city}) correspond pleinement à mon parcours de ${params.headline}. Au cours de mes expériences${latestRole ? `, notamment en tant que ${latestRole}` : ""}, j'ai développé des compétences directement opérationnelles : ${topSkills || params.targetJob.sector}.\n\nDisponible pour entamer les démarches liées au contrat (${params.targetJob.contractType})${params.targetJob.visaSponsorship ? " et aux formalités de parrainage visa" : ""}, je serais ravi d'échanger avec votre équipe lors d'un entretien.\n\nCordialement,\n${params.fullName}\n${params.phone} | ${params.email}`;
+  }
+
+  const programLine = params.programSpec
+    ? `Mon dossier est aligné sur les exigences du programme ${params.programSpec.badgeLabel}.`
+    : `Je reste disponible rapidement pour un entretien afin de vous présenter mes réalisations concrètes.`;
+
+  return `Objet : Candidature - ${params.headline} - ${params.fullName}\n\nMadame, Monsieur,\n\nFort d'une expérience confirmée en ${params.headline}${topSkills ? ` et doté des compétences suivantes : ${topSkills}` : ""}, je souhaite mettre mon expertise au service de votre entreprise.\n\n${programLine}\n\nCordialement,\n${params.fullName}\n${params.phone} | ${params.email}`;
+}
+
 /**
- * Calcule l'adéquation ATS et fabrique un CV aligné sur le format du pays et l'offre ciblée.
+ * Calcule l'adéquation ATS, optimise la rédaction sans inventer de faits et garantit la conformité stricte pays/programme.
  */
 export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
-  const spec = CV_STANDARD_SPECS[input.standardCountry];
+  const standardCountry = resolveCountryStandard(input.standardCountry);
+  const spec = CV_STANDARD_SPECS[standardCountry];
   const job = input.targetJob ?? null;
+  const programSlug = input.targetProgramSlug ?? input.targetProgram?.slug ?? null;
+  const programSpec = programSlug ? CV_PROGRAM_SPECS[programSlug] : undefined;
+
+  const inferredMode: CvMode =
+    input.mode ?? (programSpec ? "program" : job ? "job" : "free");
+  const autoOptimize = input.autoOptimize !== false;
+
+  const language: CvLanguageCode =
+    input.cvLanguage ??
+    (inferredMode === "program" && programSpec
+      ? programSpec.recommendedLanguage
+      : spec.defaultLanguage);
+
+  const templateContext = getAvailableTemplatesForContext({
+    mode: inferredMode,
+    standardCountry,
+    programSlug,
+    targetJob: job,
+  });
+
+  const allowedTemplateIds = new Set(templateContext.templates.map((t) => t.id));
+  const appliedTemplateId: CvTemplateId =
+    input.templateId && allowedTemplateIds.has(input.templateId)
+      ? input.templateId
+      : templateContext.recommendedTemplateId;
+
+  const effectivePhotoAllowed =
+    spec.photoAllowed && CV_TEMPLATES[appliedTemplateId].supportsPhoto;
+
+  // 1. Optimisation et polissage des compétences
+  let skillsPolishedCount = 0;
+  const polishedSkillsRaw: string[] = [];
+  const seenSkillKeys = new Set<string>();
+
+  for (const rawSkill of input.skills) {
+    if (autoOptimize) {
+      const polished = polishSkillLabel(rawSkill, language);
+      if (polished.changed) skillsPolishedCount += 1;
+      const key = normalizeToken(polished.label);
+      if (polished.label && !seenSkillKeys.has(key)) {
+        seenSkillKeys.add(key);
+        polishedSkillsRaw.push(polished.label);
+      }
+    } else {
+      const cleanRaw = rawSkill.trim();
+      const key = normalizeToken(cleanRaw);
+      if (cleanRaw && !seenSkillKeys.has(key)) {
+        seenSkillKeys.add(key);
+        polishedSkillsRaw.push(cleanRaw);
+      }
+    }
+  }
+
+  // 2. Structuration et nettoyage des expériences
+  const expResult = optimizeExperienceAchievements(input.experiences, {
+    lang: language,
+    autoOptimize,
+  });
 
   const userCorpus = normalizeToken(
     [
       input.headline,
       input.summary,
+      ...polishedSkillsRaw,
       ...input.skills,
-      ...input.experiences.flatMap((e) => [e.role, ...e.achievements]),
-      ...input.languages.map((l) => l.name),
+      ...(input.certifications ?? []),
+      ...expResult.experiences.flatMap((e) => [e.role, ...e.achievements]),
+      ...input.languages.map((l) => `${l.name} ${l.level}`),
     ].join(" ")
   );
 
+  // 3. Calcul ATS et détection des mots-clés
   let atsScore = 68;
   const matchedKeywords: string[] = [];
   const missingKeywords: string[] = [];
@@ -275,7 +269,7 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     ).filter(Boolean);
 
     for (const kw of jobKeywords) {
-      if (userCorpus.includes(normalizeToken(kw))) {
+      if (matchesKeywordSemantically(userCorpus, kw)) {
         matchedKeywords.push(kw);
       } else {
         missingKeywords.push(kw);
@@ -284,48 +278,115 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
 
     const ratio =
       jobKeywords.length > 0 ? matchedKeywords.length / jobKeywords.length : 0.6;
+    const totalBullets = expResult.experiences.reduce(
+      (sum, e) => sum + e.achievements.length,
+      0
+    );
     const baseDetailBonus =
-      (input.experiences.length >= 2 ? 8 : 4) +
-      (input.skills.length >= 5 ? 7 : 3) +
+      (expResult.experiences.length >= 2 ? 8 : 4) +
+      (totalBullets >= 4 ? 4 : 1) +
+      (polishedSkillsRaw.length >= 5 ? 7 : 3) +
       (input.summary.trim().length >= 80 ? 5 : 2);
-    atsScore = Math.min(98, Math.max(54, Math.round(48 + ratio * 34 + baseDetailBonus)));
+    atsScore = Math.min(98, Math.max(54, Math.round(44 + ratio * 34 + baseDetailBonus)));
   } else {
+    const totalBullets = expResult.experiences.reduce(
+      (sum, e) => sum + e.achievements.length,
+      0
+    );
     const completenessBonus =
-      (input.experiences.length >= 1 ? 10 : 0) +
-      (input.skills.length >= 4 ? 10 : 5) +
+      (expResult.experiences.length >= 1 ? 8 : 0) +
+      (totalBullets >= 3 ? 6 : 2) +
+      (polishedSkillsRaw.length >= 4 ? 10 : 5) +
       (input.education.length >= 1 ? 6 : 0) +
       (input.languages.length >= 1 ? 4 : 0);
-    atsScore = Math.min(94, 64 + completenessBonus);
+    atsScore = Math.min(96, 62 + completenessBonus);
   }
 
   // Réordonner les compétences pour placer les mots-clés de l'offre en premier
-  const prioritizedSkills = [...input.skills].sort((a, b) => {
-    const aMatched = matchedKeywords.some(
-      (k) => normalizeToken(k) === normalizeToken(a)
+  const prioritizedSkills = [...polishedSkillsRaw].sort((a, b) => {
+    const aMatched = matchedKeywords.some((k) =>
+      normalizeToken(a).includes(normalizeToken(k)) ||
+      normalizeToken(k).includes(normalizeToken(a))
     );
-    const bMatched = matchedKeywords.some(
-      (k) => normalizeToken(k) === normalizeToken(b)
+    const bMatched = matchedKeywords.some((k) =>
+      normalizeToken(b).includes(normalizeToken(k)) ||
+      normalizeToken(k).includes(normalizeToken(b))
     );
     if (aMatched && !bMatched) return -1;
     if (!aMatched && bMatched) return 1;
     return 0;
   });
 
-  const optimizedHeadline = job
-    ? `${input.headline || job.title} — Candidature ciblée ${job.title}`
-    : input.headline || "Professionnel qualifié disponible à l'international";
+  const reorderedSkillsCount =
+    prioritizedSkills.join("|") !== polishedSkillsRaw.join("|") ? 1 : 0;
 
-  const optimizedSummary = job
-    ? `${input.summary.trim()} Profil aligné sur le poste de ${job.title} chez ${job.company} (${job.city}), avec maîtrise opérationnelle de ${
-        matchedKeywords.length > 0
-          ? matchedKeywords.slice(0, 4).join(", ")
-          : prioritizedSkills.slice(0, 4).join(", ")
-      } et conformité au standard ${spec.label}.`.trim()
-    : input.summary.trim();
+  // 4. Titre et Résumé intelligents
+  const optimizedHeadline = buildSmartHeadline({
+    rawHeadline: input.headline,
+    targetJob: job,
+    programSpec,
+    programMeta: input.programMeta,
+    polishedSkills: prioritizedSkills,
+    experiencesCount: expResult.experiences.length,
+    lang: language,
+    autoOptimize,
+  });
 
-  const coverLetter = job
-    ? `Objet : Candidature au poste de ${job.title} - ${input.fullName}\n\nMadame, Monsieur,\n\nVotre offre pour le poste de ${job.title} chez ${job.company} (${job.city}) correspond directement à mon parcours de ${input.headline || "spécialiste"}. Au cours de mes expériences (${input.experiences[0]?.role ?? "en entreprise"}), j'ai développé des compétences directement mobilisables : ${prioritizedSkills.slice(0, 5).join(", ")}.\n\nDisponible pour entamer les démarches liées au contrat (${job.contractType})${job.visaSponsorship ? " et au parrainage visa" : ""}, je serais ravi d'échanger avec votre équipe lors d'un entretien.\n\nCordialement,\n${input.fullName}\n${input.phone} | ${input.email}`
-    : `Objet : Candidature spontanée - ${input.headline}\n\nMadame, Monsieur,\n\nFort d'une expérience confirmée en ${input.headline} et doté des compétences suivantes : ${prioritizedSkills.slice(0, 5).join(", ")}, je souhaite mettre mon expertise au service de vos équipes.\n\nMon dossier respecte le standard professionnel attendu (${spec.label}) et je reste disponible pour un entretien.\n\nCordialement,\n${input.fullName}\n${input.phone} | ${input.email}`;
+  const optimizedSummary = buildSmartSummary({
+    rawSummary: input.summary,
+    headline: optimizedHeadline,
+    spec,
+    programSpec,
+    programMeta: input.programMeta,
+    targetJob: job,
+    matchedKeywords,
+    polishedSkills: prioritizedSkills,
+    experiences: expResult.experiences,
+    lang: language,
+    autoOptimize,
+  });
+
+  // 5. Lettre d'accompagnement
+  const coverLetter = buildCoverLetter({
+    fullName: input.fullName,
+    email: input.email,
+    phone: input.phone,
+    headline: optimizedHeadline.split("|")[0].trim(),
+    prioritizedSkills,
+    experiences: expResult.experiences,
+    targetJob: job,
+    programSpec,
+    spec,
+    lang: language,
+  });
+
+  // 6. Contrôle de conformité pays/programme
+  const complianceChecks = evaluateComplianceChecks({
+    spec,
+    programSpec,
+    templateId: appliedTemplateId,
+    summary: optimizedSummary,
+    location: input.location,
+    experiences: expResult.experiences,
+    education: input.education,
+    skills: prioritizedSkills,
+    languages: input.languages,
+    programMeta: input.programMeta,
+    photoDataUrl: effectivePhotoAllowed ? input.photoDataUrl : null,
+    lang: language,
+  });
+
+  const improvements = autoOptimize
+    ? extractImprovementsList({
+        headlineChanged: optimizedHeadline !== input.headline.trim(),
+        summaryChanged: optimizedSummary !== input.summary.trim(),
+        splitCount: expResult.splitCount,
+        typoCorrectionsCount: expResult.typoCorrectionsCount,
+        skillsPolishedCount,
+        reorderedSkillsCount,
+        photoBlocked: Boolean(input.photoDataUrl && !spec.photoAllowed),
+      })
+    : [];
 
   return {
     atsScore,
@@ -333,8 +394,15 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     missingKeywords,
     optimizedHeadline,
     optimizedSummary,
+    optimizedExperiences: expResult.experiences,
     prioritizedSkills,
     coverLetter,
-    standardTips: spec.atsTips,
+    standardTips: programSpec ? programSpec.officialRequirements : spec.atsTips,
+    improvements,
+    complianceChecks,
+    appliedTemplateId,
+    effectivePhotoAllowed,
+    pageSize: spec.pageSize,
+    language,
   };
 }

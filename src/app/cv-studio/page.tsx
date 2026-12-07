@@ -1,45 +1,83 @@
 import type { Metadata } from "next";
-import { listJobs } from "@/db/repository";
+import {
+  getUserById,
+  listCountries,
+  listJobs,
+  listPrograms,
+} from "@/db/repository";
+import { getCurrentSession } from "@/lib/auth";
+import { detectVisitorCountryFromServer } from "@/lib/geo";
+import { resolveCountryStandard } from "@/lib/cv-standards";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CvStudioClient } from "@/components/cv-studio-client";
-import type { CvCountryStandard } from "@/types/domain";
+import type { CvCountryStandard, CvMode } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Studio CV Multi-Pays & Ciblé Offre (Canada, Lituanie, France, Cameroun)",
+  title: "Studio CV Multi-Pays, Programmes & Modèles Modernes",
   description:
-    "Générez gratuitement un CV conforme aux normes de chaque pays (Canada ATS, Europass Lituanie, France, Cameroun, Chine, Russie) ou adapté mot pour mot à une offre d'emploi.",
+    "Créez un CV moderne librement par pays ou générez un CV strictement conforme aux normes officielles (Canada Entrée Express, Europass UE, Allemagne Lebenslauf, UK, Australie, Chine, Russie, Cameroun, Gabon).",
 };
-
-const VALID_STANDARDS: CvCountryStandard[] = [
-  "canada",
-  "lituanie",
-  "france",
-  "cameroun",
-  "chine",
-  "russie",
-  "allemagne",
-  "usa",
-  "australie",
-  "royaume-uni",
-  "portugal",
-  "emirats",
-];
 
 export default async function CvStudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ standard?: string; jobId?: string }>;
+  searchParams: Promise<{
+    standard?: string;
+    country?: string;
+    jobId?: string;
+    program?: string;
+    profession?: string;
+    mode?: string;
+  }>;
 }) {
   const sp = await searchParams;
-  const jobs = await listJobs();
+  const [jobs, programs, countries, session, detectedVisitor] = await Promise.all([
+    listJobs(),
+    listPrograms(),
+    listCountries(),
+    getCurrentSession().catch(() => null),
+    detectVisitorCountryFromServer().catch(() => ({
+      slug: "cameroun",
+      source: "default" as const,
+    })),
+  ]);
 
-  const initialStandard: CvCountryStandard = VALID_STANDARDS.includes(
-    sp.standard as CvCountryStandard
-  )
-    ? (sp.standard as CvCountryStandard)
-    : "canada";
+  const userRecord = session ? await getUserById(session.userId).catch(() => null) : null;
+  const initialUser = userRecord
+    ? {
+        fullName: userRecord.fullName,
+        email: userRecord.email,
+        profession: userRecord.profession,
+        targetCountry: userRecord.targetCountry,
+        originCountry: userRecord.originCountry,
+        languages: userRecord.languages,
+      }
+    : null;
+
+  const matchedJob = sp.jobId
+    ? jobs.find((j) => j.id === sp.jobId || j.slug === sp.jobId) ?? null
+    : null;
+  const matchedProgram = sp.program
+    ? programs.find((p) => p.slug === sp.program || p.id === sp.program) ?? null
+    : null;
+
+  let initialMode: CvMode = "free";
+  if (matchedJob || sp.mode === "job") {
+    initialMode = "job";
+  } else if (matchedProgram || sp.mode === "program") {
+    initialMode = "program";
+  }
+
+  let initialStandard: CvCountryStandard = resolveCountryStandard(detectedVisitor.slug);
+  if (matchedJob) {
+    initialStandard = resolveCountryStandard(matchedJob.countrySlug);
+  } else if (matchedProgram) {
+    initialStandard = resolveCountryStandard(matchedProgram.countrySlug);
+  } else if (sp.standard || sp.country) {
+    initialStandard = resolveCountryStandard(sp.standard || sp.country);
+  }
 
   return (
     <div>
@@ -52,19 +90,25 @@ export default async function CvStudioPage({
 
         <header className="mb-8">
           <h1 className="font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
-            Fabriquer mon CV adapté au pays ou à une offre
+            Créer un CV parfait, libre ou ciblé
           </h1>
           <p className="mt-2 max-w-3xl text-base text-slate-600">
-            Choisis le pays ou sélectionne une offre d&apos;emploi : Nichot ajuste la mise en
-            page, le score ATS, tes mots-clés et génère ta lettre d&apos;accompagnement.
+            Choisis un modèle moderne pour une candidature libre, ou active le mode Offre /
+            Programme pour appliquer automatiquement le format officiel et les mots-clés attendus.
           </p>
         </header>
       </div>
 
       <CvStudioClient
         jobs={jobs}
+        programs={programs}
+        countries={countries}
+        initialMode={initialMode}
         initialStandard={initialStandard}
-        initialJobId={sp.jobId ?? null}
+        initialJobId={matchedJob?.id ?? sp.jobId ?? null}
+        initialProgramSlug={matchedProgram?.slug ?? sp.program ?? null}
+        initialProfession={sp.profession ?? null}
+        initialUser={initialUser}
       />
     </div>
   );

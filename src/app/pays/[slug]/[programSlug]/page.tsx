@@ -139,7 +139,9 @@ export default async function ProgramDetailPage({
               <span>Simuler mon budget</span>
             </Link>
             <Link
-              href={`/cv-studio?standard=${country.cvStandardCode}`}
+              href={`/cv-studio?standard=${country.cvStandardCode}&program=${encodeURIComponent(
+                program.slug
+              )}`}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white"
             >
               <FileText className="h-4 w-4" aria-hidden="true" />

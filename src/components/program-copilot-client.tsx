@@ -243,7 +243,9 @@ export function ProgramCopilotClient({
                 </p>
               </div>
               <Link
-                href={`/cv-studio?standard=${program.countrySlug}`}
+                href={`/cv-studio?standard=${program.countrySlug}&program=${encodeURIComponent(
+                  program.slug
+                )}`}
                 className="inline-flex min-h-[48px] items-center rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white"
               >
                 Préparer mon CV pour ce pays →

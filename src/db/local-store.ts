@@ -193,6 +193,16 @@ export function readLocalSnapshot(): LocalDbSnapshot {
     const parsed = JSON.parse(raw) as LocalDbSnapshot;
 
     const cMerge = mergeMissingBySlug(parsed.countries, INITIAL_COUNTRIES);
+    const seedCountryBySlug = new Map(INITIAL_COUNTRIES.map((c) => [c.slug, c]));
+    let countryCodesUpdated = false;
+    cMerge.merged = cMerge.merged.map((c) => {
+      const seed = seedCountryBySlug.get(c.slug);
+      if (seed && c.cvStandardCode !== seed.cvStandardCode) {
+        countryCodesUpdated = true;
+        return { ...c, cvStandardCode: seed.cvStandardCode };
+      }
+      return c;
+    });
     const pMerge = mergeMissingBySlug(parsed.programs, INITIAL_PROGRAMS);
     const jMerge = mergeMissingBySlug(parsed.jobs, INITIAL_JOBS);
     const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
@@ -200,6 +210,7 @@ export function readLocalSnapshot(): LocalDbSnapshot {
 
     if (
       cMerge.changed ||
+      countryCodesUpdated ||
       pMerge.changed ||
       jMerge.changed ||
       mMerge.changed ||

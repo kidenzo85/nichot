@@ -304,7 +304,7 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     processingSpeedLabel: "4 à 10 semaines",
     officialPortalUrl: "https://www.immigration.govt.nz/",
     languageRequirements: "Anglais opérationnel (IELTS 5.0 à 6.5 selon métier)",
-    cvStandardCode: "australie",
+    cvStandardCode: "nouvelle-zelande",
     cvStandardNotes:
       "CV sobre sans photo, format A4, mettant l'accent sur l'expérience pratique et les habilitations.",
     seoTitle: "Travailler en Nouvelle-Zélande 2026 : Visa AEWV, Green List et Emplois",
@@ -356,7 +356,7 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     processingSpeedLabel: "Recrutement local sous 2 à 6 semaines",
     officialPortalUrl: "https://www.travail.gouv.ga/",
     languageRequirements: "Français courant ; anglais apprécié dans les multinationales",
-    cvStandardCode: "cameroun",
+    cvStandardCode: "gabon",
     cvStandardNotes:
       "Format A4 complet CEMAC avec formations, habilitations techniques, expérience et références.",
     seoTitle: "Offres d'emploi au Gabon et Projets Multinationales 2026",
@@ -382,7 +382,7 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     processingSpeedLabel: "Recrutement local sous 2 à 5 semaines",
     officialPortalUrl: "https://www.agenceemploijeunes.ci/",
     languageRequirements: "Français ; anglais apprécié dans les groupes internationaux",
-    cvStandardCode: "cameroun",
+    cvStandardCode: "cote-divoire",
     cvStandardNotes:
       "Format A4 structuré avec résultats chiffrés, diplômes et disponibilité immédiate.",
     seoTitle: "Emplois en Côte d'Ivoire (Abidjan) et Implantations 2026",
@@ -408,7 +408,7 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     processingSpeedLabel: "Recrutement local sous 2 à 6 semaines",
     officialPortalUrl: "https://www.anpej.sn/",
     languageRequirements: "Français ; anglais utile dans la tech et l'industrie",
-    cvStandardCode: "cameroun",
+    cvStandardCode: "senegal",
     cvStandardNotes:
       "CV A4 clair mettant en avant diplômes, certifications métiers et expériences récentes.",
     seoTitle: "Offres d'emploi au Sénégal (Dakar, Diamniadio) 2026",

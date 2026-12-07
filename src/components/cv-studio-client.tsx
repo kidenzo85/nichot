@@ -1,115 +1,281 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, Printer } from "lucide-react";
+import {
+  AlertTriangle,
+  Briefcase,
+  Camera,
+  CheckCircle2,
+  Copy,
+  FileText,
+  Globe2,
+  Info,
+  Lock,
+  Maximize2,
+  Plus,
+  Printer,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import type {
+  CountryRecord,
+  CvAccentColorId,
   CvCountryStandard,
+  CvDensityMode,
   CvEducationItem,
   CvExperienceItem,
+  CvLanguageCode,
   CvLanguageItem,
+  CvMode,
+  CvProgramMeta,
+  CvTemplateId,
+  ImmigrationProgramRecord,
   JobRecord,
 } from "@/types/domain";
-import { buildTailoredCv, CV_STANDARD_SPECS } from "@/lib/cv-engine";
+import {
+  ALL_COUNTRY_STANDARDS,
+  buildTailoredCv,
+  CV_ACCENT_COLORS,
+  CV_PROGRAM_SPECS,
+  CV_STANDARD_SPECS,
+  getAvailableTemplatesForContext,
+  getCountryStarterProfile,
+  getSectorAchievementSuggestions,
+  resolveCountryStandard,
+} from "@/lib/cv-engine";
+import { TemplateThumbnail } from "@/components/cv-templates/template-thumbnail";
+import { CvSheetRenderer } from "@/components/cv-templates/cv-sheet-renderer";
+
+interface CvStudioUserSeed {
+  fullName: string;
+  email: string;
+  profession: string;
+  targetCountry: string;
+  originCountry: string;
+  languages: string[];
+}
 
 interface CvStudioClientProps {
   jobs: JobRecord[];
+  programs?: ImmigrationProgramRecord[];
+  countries?: CountryRecord[];
+  initialMode?: CvMode;
   initialStandard: CvCountryStandard;
   initialJobId: string | null;
+  initialProgramSlug?: string | null;
+  initialProfession?: string | null;
+  initialUser?: CvStudioUserSeed | null;
 }
 
-const STANDARD_KEYS: CvCountryStandard[] = [
-  "canada",
-  "lituanie",
-  "france",
-  "cameroun",
-  "allemagne",
-  "australie",
-  "royaume-uni",
-  "portugal",
-  "emirats",
-  "chine",
-  "russie",
-  "usa",
-];
+const ACCENT_KEYS: CvAccentColorId[] = ["navy", "emerald", "royal", "burgundy", "slate"];
 
-const STANDARD_SHORT_LABELS: Record<CvCountryStandard, string> = {
-  canada: "Canada",
-  lituanie: "Lituanie",
-  france: "France",
-  cameroun: "Cameroun",
-  allemagne: "Allemagne",
-  australie: "Australie",
-  "royaume-uni": "UK",
-  portugal: "Portugal",
-  emirats: "Dubaï",
-  chine: "Chine",
-  russie: "Russie",
-  usa: "USA",
+const META_FIELD_LABELS: Record<
+  keyof CvProgramMeta,
+  { label: string; placeholder: string }
+> = {
+  nocCode: {
+    label: "Code métier officiel (CNP / FEER / ANZSCO)",
+    placeholder: "Ex : CNP 21232 ou ANZSCO 341111",
+  },
+  languageTestScore: {
+    label: "Test de langue officiel (TEF, IELTS, Goethe, CECRL)",
+    placeholder: "Ex : TEF Canada NCLC 8 ou IELTS 6.5",
+  },
+  diplomaEquivalence: {
+    label: "Équivalence / Légalisation diplôme (WES, Anabin, MOFAIC)",
+    placeholder: "Ex : WES validé, Anabin H+ ou diplôme apostillé",
+  },
+  workAuthStatus: {
+    label: "Statut visa ou autorisation affichée",
+    placeholder: "Ex : Éligible Mobilité Francophone (Code C16)",
+  },
+  nationality: {
+    label: "Nationalité (utile pour Visa Z Chine / Émirats)",
+    placeholder: "Ex : Camerounaise",
+  },
+  availability: {
+    label: "Disponibilité",
+    placeholder: "Ex : Disponible immédiatement",
+  },
+  drivingLicense: {
+    label: "Permis ou habilitation technique",
+    placeholder: "Ex : Permis B international / White Card",
+  },
+  weeklyHours: {
+    label: "Heures habituelles par semaine (Canada IRCC)",
+    placeholder: "Ex : 40h / semaine",
+  },
 };
+
+function resizeImageFileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Lecture image impossible"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Format image non supporté"));
+      img.onload = () => {
+        const maxSize = 360;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export function CvStudioClient({
   jobs,
+  programs = [],
+  initialMode,
   initialStandard,
   initialJobId,
+  initialProgramSlug = null,
+  initialProfession = null,
+  initialUser = null,
 }: CvStudioClientProps) {
+  const safeInitialStandard = resolveCountryStandard(initialStandard);
+  const initialSpec = CV_STANDARD_SPECS[safeInitialStandard];
+
+  const resolvedInitialMode: CvMode =
+    initialMode ?? (initialProgramSlug ? "program" : initialJobId ? "job" : "free");
+
+  const initialProgramRecord =
+    programs.find((p) => p.slug === initialProgramSlug) ??
+    programs.find((p) => p.countrySlug === safeInitialStandard) ??
+    null;
+
+  const starter = getCountryStarterProfile(safeInitialStandard);
+  const initialTemplateCtx = getAvailableTemplatesForContext({
+    mode: resolvedInitialMode,
+    standardCountry: safeInitialStandard,
+    programSlug: resolvedInitialMode === "program" ? initialProgramRecord?.slug : null,
+    targetJob: initialJobId ? jobs.find((j) => j.id === initialJobId) ?? null : null,
+  });
+
+  const [mode, setMode] = useState<CvMode>(resolvedInitialMode);
   const [standardCountry, setStandardCountry] =
-    useState<CvCountryStandard>(initialStandard);
+    useState<CvCountryStandard>(safeInitialStandard);
   const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId || "");
-  const [fullName, setFullName] = useState("Samuel Ndongo");
-  const [email, setEmail] = useState("samuel.ndongo@exemple.com");
-  const [phone, setPhone] = useState("+237 6 90 12 34 56");
-  const [location, setLocation] = useState("Douala, Cameroun (Mobilité ouverte)");
-  const [headline, setHeadline] = useState("Développeur Full-Stack & Coordinateur Projets");
-  const [summary, setSummary] = useState(
-    "Professionnel expérimenté avec 4 ans d'expérience dans le déploiement d'applications web modernes, la gestion de flux digitaux et la coordination d'équipes."
+  const [jobSearch, setJobSearch] = useState<string>("");
+  const [selectedProgramSlug, setSelectedProgramSlug] = useState<string>(
+    initialProgramRecord?.slug || initialProgramSlug || ""
   );
-  const [skillsText, setSkillsText] = useState(
-    "Next.js, TypeScript, React, PostgreSQL, API REST, Gestion de projet, Français, Anglais"
+
+  const [templateId, setTemplateId] = useState<CvTemplateId>(
+    initialTemplateCtx.recommendedTemplateId
   );
-  const [experiences, setExperiences] = useState<CvExperienceItem[]>([
-    {
-      role: "Développeur Web Full-Stack",
-      company: "Wouri Digital Services",
-      location: "Douala",
-      period: "Jan. 2023 - Présent",
-      achievements: [
-        "Conception de plateformes Next.js et PostgreSQL utilisées par plus de 15 000 clients.",
-        "Réduction de 35 % du temps de chargement des pages critiques.",
-      ],
-    },
-    {
-      role: "Analyste Support & Opérations",
-      company: "Afrique Transit Logistique",
-      location: "Douala",
-      period: "Mars 2021 - Déc. 2022",
-      achievements: [
-        "Suivi quotidien des dossiers d'import-export et coordination transport.",
-      ],
-    },
-  ]);
-  const [education, setEducation] = useState<CvEducationItem[]>([
-    {
-      degree: "Licence Professionnelle en Génie Logiciel",
-      school: "Université de Douala",
-      year: "2020",
-    },
-  ]);
-  const [languages, setLanguages] = useState<CvLanguageItem[]>([
-    { name: "Français", level: "Courant (C1 / NCLC 9)" },
-    { name: "Anglais", level: "Professionnel (B2)" },
-  ]);
+  const [accentColor, setAccentColor] = useState<CvAccentColorId>("navy");
+  const [density, setDensity] = useState<CvDensityMode>("comfortable");
+  const [cvLanguage, setCvLanguage] = useState<CvLanguageCode>(
+    resolvedInitialMode === "program" && initialProgramRecord && CV_PROGRAM_SPECS[initialProgramRecord.slug]
+      ? CV_PROGRAM_SPECS[initialProgramRecord.slug].recommendedLanguage
+      : initialSpec.defaultLanguage
+  );
+  const [autoOptimize, setAutoOptimize] = useState<boolean>(true);
+  const [compareRaw, setCompareRaw] = useState<boolean>(false);
+
+  const [fullName, setFullName] = useState(initialUser?.fullName || starter.fullName);
+  const [email, setEmail] = useState(initialUser?.email || starter.email);
+  const [phone, setPhone] = useState(starter.phone);
+  const [location, setLocation] = useState(starter.location);
+  const [headline, setHeadline] = useState(
+    initialProfession?.trim() || initialUser?.profession || starter.headline
+  );
+  const [summary, setSummary] = useState(starter.summary);
+  const [skillsText, setSkillsText] = useState(starter.skillsText);
+  const [certificationsText, setCertificationsText] = useState(starter.certificationsText);
+  const [experiences, setExperiences] = useState<CvExperienceItem[]>(starter.experiences);
+  const [education, setEducation] = useState<CvEducationItem[]>(starter.education);
+  const [languages, setLanguages] = useState<CvLanguageItem[]>(
+    initialSpec.defaultLanguagePresets
+  );
+  const [programMeta, setProgramMeta] = useState<CvProgramMeta>(starter.programMeta);
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [showReferencesFooter, setShowReferencesFooter] = useState<boolean>(
+    initialSpec.showReferencesFooter
+  );
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savingToServer, setSavingToServer] = useState(false);
   const [copiedLetter, setCopiedLetter] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<"edit" | "preview">("edit");
+  const [showSuggestionsDrawer, setShowSuggestionsDrawer] = useState(false);
+  const [fullscreenPreview, setFullscreenPreview] = useState(false);
 
-  const selectedJob = useMemo(
-    () => jobs.find((j) => j.id === selectedJobId) ?? null,
-    [jobs, selectedJobId]
-  );
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const spec = CV_STANDARD_SPECS[standardCountry];
+
+  const selectedJob = useMemo(
+    () => (mode === "job" ? jobs.find((j) => j.id === selectedJobId) ?? null : null),
+    [jobs, mode, selectedJobId]
+  );
+
+  const selectedProgram = useMemo(
+    () =>
+      mode === "program"
+        ? programs.find((p) => p.slug === selectedProgramSlug) ?? null
+        : null,
+    [programs, mode, selectedProgramSlug]
+  );
+
+  const activeProgramSpec =
+    mode === "program" && selectedProgramSlug
+      ? CV_PROGRAM_SPECS[selectedProgramSlug]
+      : undefined;
+
+  const templateContext = useMemo(
+    () =>
+      getAvailableTemplatesForContext({
+        mode,
+        standardCountry,
+        programSlug: mode === "program" ? selectedProgramSlug : null,
+        targetJob: selectedJob,
+      }),
+    [mode, standardCountry, selectedProgramSlug, selectedJob]
+  );
+
+  const activeTemplateId: CvTemplateId = useMemo(() => {
+    if (templateContext.imposed) {
+      return templateContext.recommendedTemplateId;
+    }
+    const allowed = new Set(templateContext.templates.map((t) => t.id));
+    return allowed.has(templateId) ? templateId : templateContext.recommendedTemplateId;
+  }, [templateContext, templateId]);
+
+  const activeTemplateSpec = useMemo(
+    () =>
+      templateContext.templates.find((t) => t.id === activeTemplateId) ??
+      templateContext.templates[0],
+    [templateContext, activeTemplateId]
+  );
+
+  const filteredJobs = useMemo(() => {
+    const q = jobSearch.trim().toLowerCase();
+    if (!q) return jobs;
+    return jobs.filter((j) =>
+      [j.title, j.company, j.city, j.countrySlug, j.sector]
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [jobs, jobSearch]);
 
   const skills = useMemo(
     () =>
@@ -120,10 +286,23 @@ export function CvStudioClient({
     [skillsText]
   );
 
+  const certifications = useMemo(
+    () =>
+      certificationsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [certificationsText]
+  );
+
   const generated = useMemo(
     () =>
       buildTailoredCv({
         standardCountry,
+        mode,
+        templateId: activeTemplateId,
+        cvLanguage,
+        autoOptimize: autoOptimize && !compareRaw,
         fullName,
         email,
         phone,
@@ -133,11 +312,21 @@ export function CvStudioClient({
         experiences,
         education,
         skills,
+        certifications,
         languages,
+        programMeta,
+        photoDataUrl,
         targetJob: selectedJob,
+        targetProgram: selectedProgram,
+        targetProgramSlug: mode === "program" ? selectedProgramSlug : null,
       }),
     [
       standardCountry,
+      mode,
+      activeTemplateId,
+      cvLanguage,
+      autoOptimize,
+      compareRaw,
       fullName,
       email,
       phone,
@@ -147,60 +336,326 @@ export function CvStudioClient({
       experiences,
       education,
       skills,
+      certifications,
       languages,
+      programMeta,
+      photoDataUrl,
       selectedJob,
+      selectedProgram,
+      selectedProgramSlug,
     ]
   );
+
+  const achievementSuggestions = useMemo(
+    () =>
+      getSectorAchievementSuggestions(
+        `${headline} ${selectedJob?.sector ?? ""} ${selectedJob?.title ?? ""}`,
+        cvLanguage
+      ),
+    [headline, selectedJob, cvLanguage]
+  );
+
+  const syncDefaultLanguagesIfUnedited = (
+    prevCountry: CvCountryStandard,
+    nextSpec: (typeof CV_STANDARD_SPECS)[CvCountryStandard]
+  ) => {
+    const prevPresets = CV_STANDARD_SPECS[prevCountry].defaultLanguagePresets;
+    if (JSON.stringify(languages) === JSON.stringify(prevPresets)) {
+      setLanguages(nextSpec.defaultLanguagePresets);
+    }
+  };
+
+  const applyCountryChange = (nextCountry: CvCountryStandard, targetMode = mode) => {
+    const prevCountry = standardCountry;
+    const nextSpec = CV_STANDARD_SPECS[nextCountry];
+    setStandardCountry(nextCountry);
+    setShowReferencesFooter(nextSpec.showReferencesFooter);
+    syncDefaultLanguagesIfUnedited(prevCountry, nextSpec);
+
+    if (!nextSpec.photoAllowed) {
+      setPhotoDataUrl(null);
+      setPhotoError(null);
+    }
+
+    const matchingJob =
+      targetMode === "job" &&
+      selectedJob &&
+      resolveCountryStandard(selectedJob.countrySlug) === nextCountry
+        ? selectedJob
+        : null;
+    if (targetMode === "job" && selectedJob && !matchingJob) {
+      setSelectedJobId("");
+    }
+
+    const matchingProg =
+      programs.find((p) => p.countrySlug === nextCountry) ?? null;
+    if (targetMode === "program") {
+      setSelectedProgramSlug(matchingProg?.slug ?? "");
+    }
+
+    const nextCtx = getAvailableTemplatesForContext({
+      mode: targetMode,
+      standardCountry: nextCountry,
+      programSlug: targetMode === "program" ? matchingProg?.slug : null,
+      targetJob: matchingJob,
+    });
+    setTemplateId(nextCtx.recommendedTemplateId);
+
+    const nextProgSpec =
+      targetMode === "program" && matchingProg
+        ? CV_PROGRAM_SPECS[matchingProg.slug]
+        : undefined;
+    setCvLanguage(nextProgSpec ? nextProgSpec.recommendedLanguage : nextSpec.defaultLanguage);
+  };
+
+  const handleModeSwitch = (nextMode: CvMode) => {
+    setMode(nextMode);
+    if (nextMode === "job") {
+      const targetJob = jobs.find((j) => j.id === selectedJobId) ?? jobs[0] ?? null;
+      if (targetJob && !selectedJobId) {
+        setSelectedJobId(targetJob.id);
+      }
+      if (targetJob) {
+        const nextCountry = resolveCountryStandard(targetJob.countrySlug);
+        applyCountryChange(nextCountry, "job");
+      }
+    } else if (nextMode === "program") {
+      const matchingProg =
+        programs.find((p) => p.slug === selectedProgramSlug) ??
+        programs.find((p) => p.countrySlug === standardCountry) ??
+        programs[0] ??
+        null;
+      if (matchingProg) {
+        setSelectedProgramSlug(matchingProg.slug);
+        const nextCountry = resolveCountryStandard(matchingProg.countrySlug);
+        applyCountryChange(nextCountry, "program");
+      }
+    } else {
+      const nextCtx = getAvailableTemplatesForContext({
+        mode: "free",
+        standardCountry,
+      });
+      setTemplateId(nextCtx.recommendedTemplateId);
+    }
+  };
 
   const handleSelectJob = (jobId: string) => {
     setSelectedJobId(jobId);
     const job = jobs.find((j) => j.id === jobId);
-    if (job && STANDARD_KEYS.includes(job.countrySlug as CvCountryStandard)) {
-      setStandardCountry(job.countrySlug as CvCountryStandard);
+    if (job) {
+      const prevCountry = standardCountry;
+      const nextCountry = resolveCountryStandard(job.countrySlug);
+      setStandardCountry(nextCountry);
+      const nextSpec = CV_STANDARD_SPECS[nextCountry];
+      setShowReferencesFooter(nextSpec.showReferencesFooter);
+      syncDefaultLanguagesIfUnedited(prevCountry, nextSpec);
+      if (!nextSpec.photoAllowed) {
+        setPhotoDataUrl(null);
+      }
+      const nextCtx = getAvailableTemplatesForContext({
+        mode: "job",
+        standardCountry: nextCountry,
+        targetJob: job,
+      });
+      setTemplateId(nextCtx.recommendedTemplateId);
+      setCvLanguage(nextSpec.defaultLanguage);
     }
+  };
+
+  const handleSelectProgram = (programSlug: string) => {
+    setSelectedProgramSlug(programSlug);
+    const prog = programs.find((p) => p.slug === programSlug);
+    if (prog) {
+      const prevCountry = standardCountry;
+      const nextCountry = resolveCountryStandard(prog.countrySlug);
+      setStandardCountry(nextCountry);
+      const nextSpec = CV_STANDARD_SPECS[nextCountry];
+      setShowReferencesFooter(nextSpec.showReferencesFooter);
+      syncDefaultLanguagesIfUnedited(prevCountry, nextSpec);
+      if (!nextSpec.photoAllowed) {
+        setPhotoDataUrl(null);
+      }
+      const nextCtx = getAvailableTemplatesForContext({
+        mode: "program",
+        standardCountry: nextCountry,
+        programSlug: prog.slug,
+      });
+      setTemplateId(nextCtx.recommendedTemplateId);
+      const pSpec = CV_PROGRAM_SPECS[prog.slug];
+      setCvLanguage(pSpec ? pSpec.recommendedLanguage : nextSpec.defaultLanguage);
+    }
+  };
+
+  const handleLoadCountryStarter = () => {
+    const preset = getCountryStarterProfile(standardCountry);
+    setFullName(preset.fullName);
+    setEmail(preset.email);
+    setPhone(preset.phone);
+    setLocation(preset.location);
+    setHeadline(preset.headline);
+    setSummary(preset.summary);
+    setSkillsText(preset.skillsText);
+    setCertificationsText(preset.certificationsText);
+    setExperiences(preset.experiences);
+    setEducation(preset.education);
+    setLanguages(spec.defaultLanguagePresets);
+    setProgramMeta(preset.programMeta);
+  };
+
+  const handleResetBlank = () => {
+    setFullName("");
+    setEmail("");
+    setPhone("");
+    setLocation("");
+    setHeadline("");
+    setSummary("");
+    setSkillsText("");
+    setCertificationsText("");
+    setExperiences([
+      {
+        role: "",
+        company: "",
+        location: "",
+        period: "",
+        achievements: [""],
+      },
+    ]);
+    setEducation([
+      {
+        degree: "",
+        school: "",
+        year: "",
+      },
+    ]);
+    setLanguages(spec.defaultLanguagePresets);
+    setProgramMeta({});
+    setPhotoDataUrl(null);
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError(null);
+    try {
+      const resized = await resizeImageFileToDataUrl(file);
+      setPhotoDataUrl(resized);
+    } catch {
+      setPhotoError("Impossible de lire cette image. Essaie une photo JPG ou PNG.");
+    } finally {
+      if (photoInputRef.current) {
+        photoInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleAddMissingKeyword = (kw: string) => {
+    const current = skillsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!current.some((s) => s.toLowerCase() === kw.toLowerCase())) {
+      setSkillsText(current.length > 0 ? `${current.join(", ")}, ${kw}` : kw);
+    }
+  };
+
+  const handleInsertAchievement = (bullet: string) => {
+    setExperiences((prev) => {
+      if (prev.length === 0) {
+        return [
+          {
+            role: headline || "Poste principal",
+            company: "Entreprise",
+            location: location.split(",")[0] || "",
+            period: "2023 - Présent",
+            achievements: [bullet],
+          },
+        ];
+      }
+      const next = [...prev];
+      const first = next[0];
+      const cleanedExisting = first.achievements.filter((a) => a.trim().length > 0);
+      if (!cleanedExisting.includes(bullet)) {
+        next[0] = { ...first, achievements: [...cleanedExisting, bullet] };
+      }
+      return next;
+    });
   };
 
   const addExperience = () => {
     setExperiences((prev) => [
       ...prev,
       {
-        role: "Nouveau poste",
-        company: "Nom de l'entreprise",
-        location: "Ville",
-        period: "2022 - 2024",
-        achievements: ["Décris un résultat concret et chiffré."],
+        role: "",
+        company: "",
+        location: "",
+        period: "",
+        achievements: [""],
       },
     ]);
   };
 
+  const removeExperience = (idx: number) => {
+    setExperiences((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
+  const addEducation = () => {
+    setEducation((prev) => [...prev, { degree: "", school: "", year: "" }]);
+  };
+
+  const removeEducation = (idx: number) => {
+    setEducation((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
+  const addLanguage = () => {
+    setLanguages((prev) => [...prev, { name: "", level: "" }]);
+  };
+
+  const removeLanguage = (idx: number) => {
+    setLanguages((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
   const handleSaveToServer = async () => {
     setSavedNotice(null);
-    const res = await fetch("/api/v1/cv/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        standardCountry,
-        targetJobId: selectedJob?.id ?? null,
-        fullName,
-        email,
-        phone,
-        location,
-        headline,
-        summary,
-        experiences,
-        education,
-        skills,
-        languages,
-        saveAndUnlockExport: false,
-      }),
-    });
-    const payload = await res.json();
-    if (payload.success) {
-      setSavedNotice(
-        `CV généré (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux maintenant l'enregistrer en PDF.`
-      );
-    } else {
-      setSavedNotice(payload.error?.message || "Impossible de sauvegarder pour l'instant.");
+    setSavingToServer(true);
+    try {
+      const res = await fetch("/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          standardCountry,
+          mode,
+          templateId: activeTemplateId,
+          targetJobId: mode === "job" ? selectedJob?.id ?? null : null,
+          targetProgramSlug: mode === "program" ? selectedProgramSlug || null : null,
+          cvLanguage,
+          autoOptimize,
+          fullName: fullName || "Candidat",
+          email: email || "candidat@exemple.com",
+          phone: phone || "+237 600000000",
+          location: location || "Douala",
+          headline: headline || "Professionnel",
+          summary: summary || "Profil professionnel qualifié.",
+          experiences,
+          education,
+          skills,
+          certifications,
+          languages,
+          programMeta,
+          saveAndUnlockExport: false,
+        }),
+      });
+      const payload = await res.json();
+      if (payload.success) {
+        setSavedNotice(
+          `CV validé (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux maintenant l'enregistrer en PDF.`
+        );
+      } else {
+        setSavedNotice(payload.error?.message || "Impossible d'enregistrer pour l'instant.");
+      }
+    } catch {
+      setSavedNotice("Erreur de connexion. Réessaie dans un instant.");
+    } finally {
+      setSavingToServer(false);
     }
   };
 
@@ -218,75 +673,361 @@ export function CvStudioClient({
     }
   };
 
+  const metaFieldsToRender: (keyof CvProgramMeta)[] = activeProgramSpec
+    ? activeProgramSpec.metaFieldsToShow
+    : standardCountry === "canada" ||
+        standardCountry === "royaume-uni" ||
+        standardCountry === "australie" ||
+        standardCountry === "nouvelle-zelande"
+      ? ["workAuthStatus", "languageTestScore", "nocCode"]
+      : standardCountry === "chine" || standardCountry === "emirats"
+        ? ["nationality", "diplomaEquivalence", "availability"]
+        : ["availability"];
+
   return (
     <div className="space-y-8">
-      {/* Barre de choix standard pays & offre ciblée (masquée à l'impression) */}
-      <section className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
-        <div className="mb-5">
+      {/* Règle d'impression exacte A4 ou Lettre US sans marges parasites */}
+      <style>{`@media print { @page { size: ${
+        spec.pageSize === "Lettre US" ? "letter" : "A4"
+      } portrait; margin: 0; } }`}</style>
+
+      {/* ÉTAPE 1 & 2 : Choix du mode, Pays / Offre / Programme & Modèles */}
+      <section className="no-print space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+        {/* Choix du parcours (3 boutons tactiles évidents) */}
+        <div>
           <p className="text-sm font-bold text-[#0F2A4A]">
-            1. Choisis le format du pays souhaité :
+            1. Comment veux-tu créer ton CV aujourd&apos;hui ?
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {STANDARD_KEYS.map((key) => {
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => handleModeSwitch("free")}
+              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                mode === "free"
+                  ? "border-[#0F2A4A] bg-[#0F2A4A] text-white shadow-sm"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <span className="block text-sm font-extrabold">Créer un CV libre</span>
+                <span
+                  className={`block text-xs ${
+                    mode === "free" ? "text-slate-200" : "text-slate-500"
+                  }`}
+                >
+                  Modèles modernes au choix
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModeSwitch("job")}
+              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                mode === "job"
+                  ? "border-[#0D9488] bg-[#0D9488] text-white shadow-sm"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <Briefcase className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <span className="block text-sm font-extrabold">CV pour une offre</span>
+                <span
+                  className={`block text-xs ${
+                    mode === "job" ? "text-teal-50" : "text-slate-500"
+                  }`}
+                >
+                  Aligné sur une annonce précise
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModeSwitch("program")}
+              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                mode === "program"
+                  ? "border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-sm"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <Globe2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <span className="block text-sm font-extrabold">CV pour un programme</span>
+                <span
+                  className={`block text-xs ${
+                    mode === "program" ? "text-blue-100" : "text-slate-500"
+                  }`}
+                >
+                  Modèle officiel du visa / pays
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Sélecteur des 16 Pays */}
+        <div className="border-t border-slate-100 pt-5">
+          <p className="text-sm font-bold text-[#0F2A4A]">
+            2. Choisis le pays de destination ({ALL_COUNTRY_STANDARDS.length} pays) :
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+            {ALL_COUNTRY_STANDARDS.map((key) => {
               const s = CV_STANDARD_SPECS[key];
               const active = standardCountry === key;
               return (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setStandardCountry(key)}
-                  className={`flex min-h-[54px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition ${
+                  onClick={() => applyCountryChange(key)}
+                  className={`flex min-h-[50px] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-bold transition ${
                     active
-                      ? "border-[#0F2A4A] bg-[#0F2A4A] text-white shadow-sm"
+                      ? "border-[#0F2A4A] bg-[#0F2A4A] text-white shadow-xs"
                       : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
                   }`}
                 >
-                  <span className="text-lg" aria-hidden="true">
+                  <span className="text-base" aria-hidden="true">
                     {s.flag}
                   </span>
-                  <span>{STANDARD_SHORT_LABELS[key]}</span>
+                  <span className="truncate">{s.shortLabel}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Cibler une offre précise */}
-        <div className="grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-12">
-          <div className="md:col-span-7">
-            <label
-              htmlFor="target-job-select"
-              className="mb-1.5 block text-sm font-bold text-[#0F2A4A]"
-            >
-              2. (Optionnel) Fabriquer un CV aligné sur une offre précise :
-            </label>
-            <select
-              id="target-job-select"
-              value={selectedJobId}
-              onChange={(e) => handleSelectJob(e.target.value)}
-              className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
-            >
-              <option value="">-- CV Général selon le format du pays --</option>
-              {jobs.map((job) => (
-                <option key={job.id} value={job.id}>
-                  {job.title} - {job.company} ({job.countrySlug.toUpperCase()})
-                </option>
-              ))}
-            </select>
-          </div>
+        {/* Sélecteur contextuel Offre ou Programme */}
+        {mode === "job" && (
+          <div className="grid gap-4 rounded-2xl border border-teal-200 bg-teal-50/40 p-4 md:grid-cols-12">
+            <div className="space-y-2 md:col-span-7">
+              <label
+                htmlFor="target-job-select"
+                className="block text-sm font-bold text-[#0F2A4A]"
+              >
+                Choisis l&apos;offre d&apos;emploi à cibler :
+              </label>
+              <input
+                type="search"
+                value={jobSearch}
+                onChange={(e) => setJobSearch(e.target.value)}
+                placeholder="Filtrer par métier, ville ou pays (ex: Comptable, Canada, Gabon...)"
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+              />
+              <select
+                id="target-job-select"
+                value={selectedJobId}
+                onChange={(e) => handleSelectJob(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
+              >
+                <option value="">-- Sélectionner une offre --</option>
+                {filteredJobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {job.title} - {job.company} ({job.countrySlug.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="flex flex-col justify-end md:col-span-5">
-            <div className="rounded-xl border border-teal-200 bg-teal-50 p-3.5 text-xs text-teal-900">
-              <p className="font-bold">
-                Règle {spec.flag} {spec.label} :
-              </p>
-              <p className="mt-0.5">{spec.photoGuidance}</p>
+            <div className="flex flex-col justify-center md:col-span-5">
+              {selectedJob ? (
+                <div className="rounded-xl border border-teal-200 bg-white p-3.5 text-xs text-slate-700">
+                  <p className="font-bold text-[#0F2A4A]">{selectedJob.title}</p>
+                  <p className="mt-1">
+                    {selectedJob.company} · {selectedJob.city}
+                  </p>
+                  <p className="mt-1 font-semibold text-[#0F766E]">
+                    {selectedJob.visaSponsorship
+                      ? "Offre internationale avec parrainage visa"
+                      : "Recrutement local · Modèles design autorisés"}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600">
+                  Sélectionne une annonce ci-contre pour adapter automatiquement tes mots-clés, ton
+                  titre et ta lettre.
+                </div>
+              )}
             </div>
           </div>
+        )}
+
+        {mode === "program" && (
+          <div className="grid gap-4 rounded-2xl border border-blue-200 bg-blue-50/40 p-4 md:grid-cols-12">
+            <div className="space-y-2 md:col-span-6">
+              <label
+                htmlFor="target-program-select"
+                className="block text-sm font-bold text-[#0F2A4A]"
+              >
+                Programme d&apos;immigration ou visa visé :
+              </label>
+              <select
+                id="target-program-select"
+                value={selectedProgramSlug}
+                onChange={(e) => handleSelectProgram(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
+              >
+                <option value="">-- Choisir un programme officiel --</option>
+                {programs.map((prog) => (
+                  <option key={prog.slug} value={prog.slug}>
+                    {prog.name} ({prog.countrySlug.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-6">
+              {activeProgramSpec ? (
+                <div className="rounded-xl border border-blue-200 bg-white p-3.5 text-xs text-slate-700">
+                  <p className="font-bold text-[#0F2A4A]">{activeProgramSpec.badgeLabel}</p>
+                  <ul className="mt-1.5 space-y-1">
+                    {activeProgramSpec.officialRequirements.map((req) => (
+                      <li key={req}>• {req}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600">
+                  Règle pays {spec.flag} {spec.label} : {spec.photoGuidance}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Galerie Visuelle des Modèles & Réglages simples */}
+        <div className="border-t border-slate-100 pt-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-[#0F2A4A]">
+                3. Modèle de CV &amp; présentation ({spec.pageSize} · {spec.maxPages})
+              </p>
+              <p className="text-xs text-slate-600">{spec.photoGuidance}</p>
+            </div>
+
+            {/* Langue & Densité */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                {(["fr", "en"] as CvLanguageCode[]).map((lCode) => (
+                  <button
+                    key={lCode}
+                    type="button"
+                    onClick={() => setCvLanguage(lCode)}
+                    className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
+                      cvLanguage === lCode
+                        ? "bg-[#0F2A4A] text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {lCode === "fr" ? "Français" : "English"}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setDensity("compact")}
+                  className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
+                    density === "compact"
+                      ? "bg-[#0D9488] text-white"
+                      : "text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  1 page serrée
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensity("comfortable")}
+                  className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
+                    density === "comfortable"
+                      ? "bg-[#0D9488] text-white"
+                      : "text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  1-2 pages aérées
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {templateContext.imposed && templateContext.lockReason && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <div>
+                <p className="font-extrabold">
+                  Modèle officiel imposé : {activeTemplateSpec?.name}
+                </p>
+                <p className="mt-0.5">{templateContext.lockReason}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Grille des modèles avec miniatures visuelles */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {templateContext.templates.map((tpl) => {
+              const isSelected = activeTemplateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => setTemplateId(tpl.id)}
+                  className={`flex flex-col rounded-2xl border p-2.5 text-left transition ${
+                    isSelected
+                      ? "border-[#0F2A4A] bg-slate-50 ring-2 ring-[#0F2A4A]"
+                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="mx-auto w-20 sm:w-24">
+                    <TemplateThumbnail template={tpl} accentColor={accentColor} />
+                  </div>
+                  <div className="mt-2.5 flex-1">
+                    <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#0F2A4A]">
+                      {tpl.badge}
+                    </span>
+                    <p className="mt-1 text-xs font-extrabold text-[#0F2A4A]">{tpl.name}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600">
+                      {tpl.tagline}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Couleurs d'accent si supportées par le modèle actif */}
+          {activeTemplateSpec?.supportsAccentColor && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">Couleur du CV :</span>
+              {ACCENT_KEYS.map((colorKey) => {
+                const pal = CV_ACCENT_COLORS[colorKey];
+                const active = accentColor === colorKey;
+                return (
+                  <button
+                    key={colorKey}
+                    type="button"
+                    onClick={() => setAccentColor(colorKey)}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className="h-3.5 w-3.5 rounded-full border border-white/50"
+                      style={{ backgroundColor: pal.primary }}
+                      aria-hidden="true"
+                    />
+                    <span>{pal.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Onglets rapides sur mobile (< lg) pour éviter un défilement long */}
+      {/* Onglets rapides sur mobile (< lg) */}
       <div className="no-print sticky top-[92px] z-30 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur-md lg:hidden">
         <button
           type="button"
@@ -297,7 +1038,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Remplir mes infos
+          1. Modèle &amp; Infos
         </button>
         <button
           type="button"
@@ -308,7 +1049,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Voir mon CV ({generated.atsScore}%)
+          2. Voir mon CV ({generated.atsScore}%)
         </button>
       </div>
 
@@ -320,10 +1061,120 @@ export function CvStudioClient({
             mobilePanel === "edit" ? "block" : "hidden"
           }`}
         >
-          <h2 className="font-display text-xl font-extrabold text-[#0F2A4A]">
-            Tes informations
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-xl font-extrabold text-[#0F2A4A]">
+              Tes informations
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={handleLoadCountryStarter}
+                className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] hover:bg-slate-100"
+              >
+                Exemple {spec.shortLabel}
+              </button>
+              <button
+                type="button"
+                onClick={handleResetBlank}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Partir de zéro</span>
+              </button>
+            </div>
+          </div>
 
+          {/* Interrupteur amélioration rédactionnelle */}
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-3.5">
+            <div>
+              <span className="block text-xs font-extrabold text-[#0F2A4A]">
+                Améliorer mes textes automatiquement
+              </span>
+              <span className="block text-[11px] text-slate-600">
+                Corrige les fautes, découpe les tâches en puces et ajuste le titre sans rien
+                inventer.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoOptimize}
+              onChange={(e) => {
+                setAutoOptimize(e.target.checked);
+                setCompareRaw(false);
+              }}
+              className="h-5 w-5 shrink-0 accent-[#0D9488]"
+            />
+          </label>
+
+          {/* Photo professionnelle (autorisée ou strictement bloquée) */}
+          {spec.photoAllowed && activeTemplateSpec?.supportsPhoto ? (
+            <div className="rounded-2xl border border-slate-200 bg-[#FAF9F6] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {photoDataUrl ? (
+                    <img
+                      src={photoDataUrl}
+                      alt="Aperçu photo CV"
+                      className="h-14 w-14 rounded-xl border border-slate-300 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-[#0F2A4A] shadow-2xs">
+                      <Camera className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-[#0F2A4A]">
+                      Photo professionnelle (facultative)
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      {photoDataUrl
+                        ? "Photo prête pour le PDF."
+                        : "Si tu n'en ajoutes pas, aucun cadre vide ne sera imprimé."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                    aria-label="Ajouter ma photo"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F2A4A] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1E3A5F]"
+                  >
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    <span>{photoDataUrl ? "Changer la photo" : "Ajouter ma photo"}</span>
+                  </button>
+                  {photoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDataUrl(null)}
+                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Retirer la photo
+                    </button>
+                  )}
+                </div>
+              </div>
+              {photoError && <p className="mt-2 text-xs font-bold text-red-700">{photoError}</p>}
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <p>
+                <strong>Photo bloquée automatiquement :</strong> obligatoire sans photo pour{" "}
+                {spec.shortLabel} afin d&apos;éviter le rejet de ta candidature.
+              </p>
+            </div>
+          )}
+
+          {/* Coordonnées de base */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">Nom complet</label>
@@ -331,7 +1182,8 @@ export function CvStudioClient({
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+                placeholder="Ex : Brice Martial Foming"
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
             <div>
@@ -340,7 +1192,8 @@ export function CvStudioClient({
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+                placeholder="Ex : +237 690 12 34 56"
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
             <div>
@@ -349,7 +1202,8 @@ export function CvStudioClient({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+                placeholder="nom@exemple.com"
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
             <div>
@@ -358,7 +1212,8 @@ export function CvStudioClient({
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+                placeholder="Ex : Yaoundé, Cameroun"
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
           </div>
@@ -371,7 +1226,8 @@ export function CvStudioClient({
               type="text"
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
-              className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
+              placeholder="Ex : Comptable Confirmé, Infirmier, Développeur..."
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
             />
           </div>
 
@@ -383,36 +1239,135 @@ export function CvStudioClient({
               rows={3}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
+              placeholder="Résume ton expérience, tes domaines clés et ton objectif..."
               className="w-full rounded-xl border border-slate-300 p-3 text-sm"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Compétences (séparées par une virgule)
+              Compétences clés (séparées par une virgule)
             </label>
             <textarea
               rows={2}
               value={skillsText}
               onChange={(e) => setSkillsText(e.target.value)}
+              placeholder="Ex : Traitement comptable, SYSCOHADA, Sage Saari, États financiers"
               className="w-full rounded-xl border border-slate-300 p-3 text-sm"
             />
           </div>
 
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              Certifications, logiciels ou permis (séparés par une virgule)
+            </label>
+            <input
+              type="text"
+              value={certificationsText}
+              onChange={(e) => setCertificationsText(e.target.value)}
+              placeholder="Ex : Sage Saari, Excel avancé, Permis B"
+              className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+            />
+          </div>
+
+          {/* Bloc Infos Pays / Programme */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#FAF9F6] p-4">
+            <p className="text-xs font-extrabold uppercase text-[#0F2A4A]">
+              Infos utiles pour {spec.shortLabel}
+              {activeProgramSpec ? ` (${activeProgramSpec.badgeLabel})` : ""}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {metaFieldsToRender.map((fieldKey) => {
+                const cfg = META_FIELD_LABELS[fieldKey];
+                return (
+                  <div key={fieldKey}>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                      {cfg.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={programMeta[fieldKey] || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setProgramMeta((prev) => ({ ...prev, [fieldKey]: val }));
+                      }}
+                      placeholder={cfg.placeholder}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Expériences professionnelles */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-bold text-[#0F2A4A]">Expériences professionnelles</p>
-              <button
-                type="button"
-                onClick={addExperience}
-                className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
-              >
-                + Ajouter un poste
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSuggestionsDrawer((v) => !v)}
+                  className="min-h-[40px] rounded-xl border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#0F766E] hover:bg-teal-100"
+                >
+                  {showSuggestionsDrawer ? "Masquer les exemples" : "Exemples de phrases"}
+                </button>
+                <button
+                  type="button"
+                  onClick={addExperience}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ajouter un poste</span>
+                </button>
+              </div>
             </div>
 
+            {showSuggestionsDrawer && (
+              <div className="space-y-2 rounded-2xl border border-teal-200 bg-teal-50/70 p-3.5">
+                <p className="text-xs font-bold text-[#0F2A4A]">
+                  Touche une phrase pour l&apos;ajouter à ton poste le plus récent :
+                </p>
+                {achievementSuggestions.map((group) => (
+                  <div key={group.sectorLabel} className="space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase text-[#0F766E]">
+                      {group.sectorLabel}
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      {group.bullets.map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => handleInsertAchievement(b)}
+                          className="rounded-xl border border-teal-200 bg-white px-3 py-2 text-left text-xs text-slate-800 hover:border-[#0D9488]"
+                        >
+                          + {b}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {experiences.map((exp, idx) => (
-              <div key={idx} className="space-y-2 rounded-xl bg-[#FAF9F6] p-3">
+              <div key={idx} className="space-y-2 rounded-2xl border border-slate-200 bg-[#FAF9F6] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#0F2A4A]">
+                    Poste #{idx + 1}
+                  </span>
+                  {experiences.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeExperience(idx)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Supprimer</span>
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid gap-2 sm:grid-cols-2">
                   <input
                     type="text"
@@ -424,7 +1379,7 @@ export function CvStudioClient({
                       );
                     }}
                     placeholder="Intitulé du poste"
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold"
                   />
                   <input
                     type="text"
@@ -436,7 +1391,7 @@ export function CvStudioClient({
                       );
                     }}
                     placeholder="Entreprise"
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                   <input
                     type="text"
@@ -448,7 +1403,7 @@ export function CvStudioClient({
                       );
                     }}
                     placeholder="Ville"
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                   <input
                     type="text"
@@ -459,12 +1414,28 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, period: val } : item))
                       );
                     }}
-                    placeholder="Période"
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    placeholder={`Période (${spec.dateNotice})`}
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                 </div>
+
+                {standardCountry === "canada" && (
+                  <input
+                    type="text"
+                    value={exp.weeklyHours || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setExperiences((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, weeklyHours: val } : item))
+                      );
+                    }}
+                    placeholder="Heures / semaine (ex : 40h / semaine pour Entrée Express)"
+                    className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                )}
+
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={exp.achievements.join("\n")}
                   onChange={(e) => {
                     const lines = e.target.value.split("\n");
@@ -474,47 +1445,107 @@ export function CvStudioClient({
                       )
                     );
                   }}
-                  placeholder="Une réalisation par ligne"
+                  placeholder="Décris tes missions et résultats (1 par ligne, ou séparés par des virgules)"
                   className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
                 />
               </div>
             ))}
           </div>
 
-          <div className="space-y-2 border-t border-slate-100 pt-4">
-            <p className="text-sm font-bold text-[#0F2A4A]">Formation &amp; Langues</p>
+          {/* Formations */}
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-[#0F2A4A]">Formations &amp; Diplômes</p>
+              <button
+                type="button"
+                onClick={addEducation}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Ajouter un diplôme</span>
+              </button>
+            </div>
+
             {education.map((edu, idx) => (
-              <div key={idx} className="grid gap-2 sm:grid-cols-3">
-                <input
-                  type="text"
-                  value={edu.degree}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setEducation((prev) =>
-                      prev.map((item, i) => (i === idx ? { ...item, degree: val } : item))
-                    );
-                  }}
-                  placeholder="Diplôme"
-                  className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs sm:col-span-2"
-                />
-                <input
-                  type="text"
-                  value={edu.school}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setEducation((prev) =>
-                      prev.map((item, i) => (i === idx ? { ...item, school: val } : item))
-                    );
-                  }}
-                  placeholder="École / Année"
-                  className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-                />
+              <div key={idx} className="space-y-2 rounded-xl border border-slate-200 bg-[#FAF9F6] p-3">
+                <div className="grid gap-2 sm:grid-cols-6">
+                  <input
+                    type="text"
+                    value={edu.degree}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEducation((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, degree: val } : item))
+                      );
+                    }}
+                    placeholder="Diplôme (ex : Master 1 Finance)"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:col-span-3"
+                  />
+                  <input
+                    type="text"
+                    value={edu.school}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEducation((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, school: val } : item))
+                      );
+                    }}
+                    placeholder="École / Université"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:col-span-2"
+                  />
+                  <input
+                    type="text"
+                    value={edu.year}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEducation((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, year: val } : item))
+                      );
+                    }}
+                    placeholder="Année"
+                    className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:col-span-1"
+                  />
+                </div>
+                {education.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeEducation(idx)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-red-700 hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Retirer ce diplôme</span>
+                  </button>
+                )}
               </div>
             ))}
+          </div>
 
-            <div className="grid gap-2 sm:grid-cols-2">
+          {/* Langues */}
+          <div className="space-y-2.5 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-[#0F2A4A]">Langues</p>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLanguages(spec.defaultLanguagePresets)}
+                  className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0F766E] hover:bg-slate-50"
+                >
+                  Niveaux format {spec.shortLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={addLanguage}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ajouter</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
               {languages.map((lang, idx) => (
-                <div key={idx} className="flex gap-1.5">
+                <div key={idx} className="flex items-center gap-2">
                   <input
                     type="text"
                     value={lang.name}
@@ -524,7 +1555,8 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, name: val } : item))
                       );
                     }}
-                    className="w-1/2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold"
+                    placeholder="Langue"
+                    className="min-h-[42px] w-2/5 rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold"
                   />
                   <input
                     type="text"
@@ -535,25 +1567,48 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, level: val } : item))
                       );
                     }}
-                    className="w-1/2 rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                    placeholder="Niveau (ex : Courant B2)"
+                    className="min-h-[42px] flex-1 rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
                   />
+                  {languages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeLanguage(idx)}
+                      aria-label="Supprimer cette langue"
+                      className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-slate-200 text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
+
+            <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={showReferencesFooter}
+                onChange={(e) => setShowReferencesFooter(e.target.checked)}
+                className="h-4 w-4 accent-[#0D9488]"
+              />
+              <span>Afficher « Références disponibles sur demande » en pied de page</span>
+            </label>
           </div>
 
+          {/* Boutons fin de formulaire */}
           <div className="flex flex-wrap gap-2 pt-2">
             <button
               type="button"
               onClick={handleSaveToServer}
-              className="min-h-[52px] flex-1 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F]"
+              disabled={savingToServer}
+              className="min-h-[54px] flex-1 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
             >
-              Enregistrer &amp; Vérifier Score
+              {savingToServer ? "Enregistrement..." : "Enregistrer & Vérifier"}
             </button>
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
+              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>Enregistrer en PDF</span>
@@ -573,171 +1628,174 @@ export function CvStudioClient({
             mobilePanel === "preview" ? "block" : "hidden"
           }`}
         >
-          {/* Analyse ATS */}
-          <div className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          {/* Panneau Conformité, Améliorations & Mots-clés */}
+          <div className="no-print space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[#0F766E]">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Analyse ATS &amp; Compatibilité {spec.flag}
+                  Conformité &amp; Score ATS {spec.flag}
                 </span>
                 <p className="font-display text-2xl font-extrabold text-[#0F2A4A]">
                   Score d&apos;adéquation : {generated.atsScore} %
                 </p>
               </div>
-              <Link
-                href="/tarifs"
-                className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900"
-              >
-                Pass CV Pro · Export illimité
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                {autoOptimize && (
+                  <button
+                    type="button"
+                    onClick={() => setCompareRaw((v) => !v)}
+                    className="min-h-[42px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-100"
+                  >
+                    {compareRaw ? "Voir version améliorée" : "Comparer mon texte brut"}
+                  </button>
+                )}
+                <Link
+                  href="/tarifs"
+                  className="inline-flex min-h-[42px] items-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900"
+                >
+                  Pass CV Pro
+                </Link>
+              </div>
             </div>
 
+            {/* Améliorations appliquées automatiquement */}
+            {generated.improvements.length > 0 && !compareRaw && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <p className="text-xs font-extrabold text-emerald-950">
+                  Améliorations appliquées sur ton CV :
+                </p>
+                <ul className="mt-1.5 grid gap-1 text-xs text-emerald-900 sm:grid-cols-2">
+                  {generated.improvements.map((imp, idx) => (
+                    <li key={idx} className="flex items-start gap-1.5">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                      <span>{imp.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Checklist de conformité pays / programme */}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {generated.complianceChecks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+                    chk.status === "pass"
+                      ? "border-emerald-200 bg-emerald-50/40 text-emerald-950"
+                      : chk.status === "warning"
+                        ? "border-amber-300 bg-amber-50 text-amber-950"
+                        : "border-slate-200 bg-slate-50 text-slate-800"
+                  }`}
+                >
+                  {chk.status === "pass" ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : chk.status === "warning" ? (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  ) : (
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                  )}
+                  <div>
+                    <p className="font-bold">{chk.label}</p>
+                    <p className="text-[11px] opacity-90">{chk.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Mots-clés offre cliquables en 1 clic */}
             {selectedJob && (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-emerald-50 p-3 text-xs">
                   <p className="font-bold text-emerald-900">
-                    Mots-clés de l&apos;offre présents ({generated.matchedKeywords.length}) :
+                    Mots-clés présents ({generated.matchedKeywords.length}) :
                   </p>
                   <p className="mt-1 text-emerald-800">
-                    {generated.matchedKeywords.join(", ") || "Ajoutez des mots-clés de l'offre."}
+                    {generated.matchedKeywords.join(", ") || "Ajoute tes mots-clés ci-contre."}
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 p-3 text-xs">
                   <p className="font-bold text-amber-900">
-                    Mots-clés conseillés à ajouter ({generated.missingKeywords.length}) :
+                    Touche pour ajouter si tu maîtrises ({generated.missingKeywords.length}) :
                   </p>
-                  <p className="mt-1 text-amber-800">
-                    {generated.missingKeywords.join(", ") || "Tous les mots-clés sont couverts !"}
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {generated.missingKeywords.length === 0 ? (
+                      <span className="text-amber-800">Tous les mots-clés sont couverts !</span>
+                    ) : (
+                      generated.missingKeywords.map((kw) => (
+                        <button
+                          key={kw}
+                          type="button"
+                          onClick={() => handleAddMissingKeyword(kw)}
+                          className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                        >
+                          + {kw}
+                        </button>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             )}
+          </div>
 
-            <ul className="mt-4 space-y-1 text-xs text-slate-600">
-              {spec.atsTips.map((tip) => (
-                <li key={tip} className="flex items-start gap-1.5">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
-                  <span>{tip}</span>
-                </li>
-              ))}
-            </ul>
+          {/* Barre actions rapides au-dessus du CV */}
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+            <div className="text-xs font-bold text-slate-700">
+              Aperçu direct · {activeTemplateSpec?.name} · {spec.pageSize}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setFullscreenPreview(true)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-100"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                <span>Agrandir</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                <span>Enregistrer en PDF</span>
+              </button>
+            </div>
           </div>
 
           {/* Feuille CV Rendue (Format imprimable A4 / Lettre US) */}
-          <div className="cv-print-sheet rounded-2xl border border-slate-300 bg-white p-7 shadow-md sm:p-10">
-            <div className="flex items-start justify-between gap-4 border-b-2 border-[#0F2A4A] pb-5">
-              <div>
-                <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-[#0F2A4A]">
-                  {fullName}
-                </h2>
-                <p className="mt-1 text-sm font-bold text-[#0D9488]">
-                  {generated.optimizedHeadline}
-                </p>
-                <p className="mt-2 text-xs text-slate-600">
-                  {location} · {phone} · {email}
-                </p>
-              </div>
-
-              {spec.photoAllowed && (
-                <div className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center text-[10px] font-semibold text-slate-500">
-                  Photo
-                  <br />
-                  pro
-                </div>
-              )}
-            </div>
-
-            <div className="mt-5 space-y-5 text-sm text-slate-800">
-              <div>
-                <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Profil Professionnel
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-700">
-                  {generated.optimizedSummary}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Compétences Clés
-                </h3>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {generated.prioritizedSkills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Expériences Professionnelles
-                </h3>
-                <div className="mt-2.5 space-y-3">
-                  {experiences.map((exp, idx) => (
-                    <div key={idx}>
-                      <div className="flex flex-wrap justify-between gap-1 text-xs">
-                        <strong className="text-[#0F2A4A]">
-                          {exp.role} - {exp.company}
-                        </strong>
-                        <span className="font-semibold text-slate-500">
-                          {exp.location} | {exp.period}
-                        </span>
-                      </div>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-700">
-                        {exp.achievements.filter(Boolean).map((a, aIdx) => (
-                          <li key={aIdx}>{a}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                    Formation
-                  </h3>
-                  <ul className="mt-2 space-y-1 text-xs text-slate-700">
-                    {education.map((edu, idx) => (
-                      <li key={idx}>
-                        <strong>{edu.degree}</strong> - {edu.school} ({edu.year})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                    Langues
-                  </h3>
-                  <ul className="mt-2 space-y-1 text-xs text-slate-700">
-                    {languages.map((lang, idx) => (
-                      <li key={idx}>
-                        <strong>{lang.name}</strong> : {lang.level}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              {standardCountry === "cameroun" && (
-                <p className="border-t border-slate-100 pt-2 text-[11px] italic text-slate-500">
-                  Références professionnelles disponibles sur demande.
-                </p>
-              )}
-            </div>
+          <div className="cv-print-container">
+            <CvSheetRenderer
+              templateId={activeTemplateId}
+              standardCountry={standardCountry}
+              pageSize={generated.pageSize}
+              language={generated.language}
+              accentColor={accentColor}
+              density={density}
+              fullName={fullName || "Ton Nom"}
+              headline={generated.optimizedHeadline}
+              email={email}
+              phone={phone}
+              location={location}
+              summary={generated.optimizedSummary}
+              skills={generated.prioritizedSkills}
+              certifications={certifications}
+              experiences={generated.optimizedExperiences}
+              education={education}
+              languages={languages}
+              effectivePhotoAllowed={generated.effectivePhotoAllowed}
+              photoDataUrl={photoDataUrl}
+              programMeta={programMeta}
+              programSpec={activeProgramSpec}
+              showReferencesFooter={showReferencesFooter}
+            />
           </div>
 
           {/* Lettre d'accompagnement générée */}
           <div className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#0F2A4A]">
                 Lettre d&apos;accompagnement / Message recruteur prêt à envoyer
               </h3>
@@ -756,6 +1814,67 @@ export function CvStudioClient({
           </div>
         </section>
       </div>
+
+      {/* Modale d'aperçu plein écran pour confort sur téléphone */}
+      {fullscreenPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aperçu plein écran du CV"
+          className="no-print fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 p-3 backdrop-blur-xs sm:p-6"
+        >
+          <div className="mx-auto max-w-4xl space-y-3">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow-md">
+              <span className="text-xs font-extrabold text-[#0F2A4A]">
+                Aperçu complet ({activeTemplateSpec?.name} · {spec.pageSize})
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span>Enregistrer en PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFullscreenPreview(false)}
+                  className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  <span>Fermer</span>
+                </button>
+              </div>
+            </div>
+
+            <CvSheetRenderer
+              templateId={activeTemplateId}
+              standardCountry={standardCountry}
+              pageSize={generated.pageSize}
+              language={generated.language}
+              accentColor={accentColor}
+              density={density}
+              fullName={fullName || "Ton Nom"}
+              headline={generated.optimizedHeadline}
+              email={email}
+              phone={phone}
+              location={location}
+              summary={generated.optimizedSummary}
+              skills={generated.prioritizedSkills}
+              certifications={certifications}
+              experiences={generated.optimizedExperiences}
+              education={education}
+              languages={languages}
+              effectivePhotoAllowed={generated.effectivePhotoAllowed}
+              photoDataUrl={photoDataUrl}
+              programMeta={programMeta}
+              programSpec={activeProgramSpec}
+              showReferencesFooter={showReferencesFooter}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

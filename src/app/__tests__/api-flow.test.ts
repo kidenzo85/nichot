@@ -18,6 +18,7 @@ import { getSyncSettings, listSyncLogs, updateSyncSettings } from "@/db/reposito
 import { runScheduledSync } from "@/lib/sync-engine";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth";
 import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
+import { POST as cvGeneratePost } from "@/app/api/v1/cv/generate/route";
 
 describe("Moteur de synchronisation configurable (toutes les X minutes)", () => {
   beforeEach(() => {
@@ -120,5 +121,125 @@ describe("Sécurité Auth JWT & Checkout Monétisation", () => {
     expect(json.success).toBe(true);
     expect(json.data.order.amountXaf).toBe(14900);
     expect(json.data.unlocked).toBe(true);
+  });
+});
+
+describe("API Génération CV Multi-Pays & Programmes (/api/v1/cv/generate)", () => {
+  beforeEach(() => {
+    resetMemorySnapshotForTests();
+  });
+
+  it("génère un CV moderne libre pour le Gabon avec optimisation des tâches", async () => {
+    const req = new Request("http://localhost/api/v1/cv/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        standardCountry: "gabon",
+        mode: "free",
+        templateId: "executif-prestige",
+        fullName: "Marc Obiang",
+        email: "marc.obiang@exemple.com",
+        phone: "+241 06 12 34 56",
+        location: "Libreville, Gabon",
+        headline: "Coordinateur Logistique",
+        summary: "Professionnel avec 4 ans d'expérience dans la gestio de flux portuaires.",
+        experiences: [
+          {
+            role: "Agent Transit",
+            company: "Port Owendo",
+            location: "Owendo",
+            period: "2022 - Présent",
+            achievements: [
+              "Suivi des conteneurs, préparation des dossiers douane, coordination transport routier, facturation client.",
+            ],
+          },
+        ],
+        education: [{ degree: "Licence Logistique", school: "UOB", year: "2021" }],
+        skills: ["Logistique", "Douane", "SYDONIA", "bilan."],
+        languages: [{ name: "Français", level: "Courant" }],
+      }),
+    });
+
+    const res = await cvGeneratePost(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data.profile.standardCountry).toBe("gabon");
+    expect(json.data.analysis.appliedTemplateId).toBe("executif-prestige");
+    expect(json.data.profile.experiences[0].achievements.length).toBeGreaterThanOrEqual(3);
+    expect(json.data.profile.summary).toContain("gestion de flux portuaires");
+    expect(json.data.profile.summary).not.toContain("gestio ");
+    expect(json.data.profile.skills).not.toContain("bilan.");
+  });
+
+  it("impose le standard Nouvelle-Zélande AEWV et Canada Entrée Express via l'API", async () => {
+    const nzReq = new Request("http://localhost/api/v1/cv/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        standardCountry: "nouvelle-zelande",
+        mode: "program",
+        targetProgramSlug: "nouvelle-zelande-aewv",
+        templateId: "moderne-colonne",
+        fullName: "Paul Mba",
+        email: "paul.mba@example.com",
+        phone: "+237 690000000",
+        location: "Douala",
+        headline: "Mécanicien Engins Lourds",
+        summary: "Heavy diesel mechanic with 5 years of experience.",
+        experiences: [
+          {
+            role: "Diesel Mechanic",
+            company: "Heavy Fleet",
+            location: "Douala",
+            period: "2020 - 2025",
+            achievements: ["Maintained hydraulic excavators and fleet trucks."],
+          },
+        ],
+        education: [{ degree: "BTS Mécanique", school: "ENSET", year: "2019" }],
+        skills: ["Diesel", "Hydraulique", "Diagnostic"],
+        languages: [{ name: "English", level: "IELTS 6.0" }],
+      }),
+    });
+
+    const nzRes = await cvGeneratePost(nzReq);
+    expect(nzRes.status).toBe(200);
+    const nzJson = await nzRes.json();
+    expect(nzJson.data.analysis.appliedTemplateId).toBe("uk-anz-standard");
+    expect(nzJson.data.analysis.language).toBe("en");
+
+    const caReq = new Request("http://localhost/api/v1/cv/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        standardCountry: "canada",
+        mode: "program",
+        targetProgramSlug: "canada-entree-express",
+        templateId: "moderne-colonne",
+        fullName: "Paul Mba",
+        email: "paul.mba@example.com",
+        phone: "+237 690000000",
+        location: "Douala",
+        headline: "Développeur Full-Stack",
+        summary: "Développeur avec 4 ans d'expérience en Next.js et PostgreSQL.",
+        experiences: [
+          {
+            role: "Développeur",
+            company: "Tech",
+            location: "Douala",
+            period: "2022 - Présent",
+            achievements: ["Développement d'applications web SaaS."],
+          },
+        ],
+        education: [{ degree: "Licence Informatique", school: "UD", year: "2020" }],
+        skills: ["Next.js", "TypeScript", "PostgreSQL", "API REST"],
+        languages: [{ name: "Français", level: "NCLC 8" }],
+      }),
+    });
+
+    const caRes = await cvGeneratePost(caReq);
+    expect(caRes.status).toBe(200);
+    const caJson = await caRes.json();
+    expect(caJson.data.analysis.appliedTemplateId).toBe("canadien-ats");
   });
 });

@@ -15,7 +15,51 @@ export type CvCountryStandard =
   | "australie"
   | "royaume-uni"
   | "portugal"
-  | "emirats";
+  | "emirats"
+  | "nouvelle-zelande"
+  | "gabon"
+  | "cote-divoire"
+  | "senegal";
+
+export type CvMode = "free" | "job" | "program";
+export type CvLanguageCode = "fr" | "en";
+export type CvDensityMode = "compact" | "comfortable";
+export type CvAccentColorId = "navy" | "emerald" | "royal" | "burgundy" | "slate";
+
+export type CvTemplateId =
+  | "canadien-ats"
+  | "usa-ats"
+  | "uk-anz-standard"
+  | "europass-ue"
+  | "allemagne-lebenslauf"
+  | "international-visa"
+  | "moderne-colonne"
+  | "executif-prestige"
+  | "epure-suisse"
+  | "creatif-impact";
+
+export interface CvProgramMeta {
+  nocCode?: string;
+  languageTestScore?: string;
+  diplomaEquivalence?: string;
+  workAuthStatus?: string;
+  nationality?: string;
+  availability?: string;
+  drivingLicense?: string;
+  weeklyHours?: string;
+}
+
+export interface CvComplianceCheck {
+  id: string;
+  label: string;
+  status: "pass" | "warning" | "info";
+  detail: string;
+}
+
+export interface CvImprovementNote {
+  category: "orthographe" | "structure" | "mots-cles" | "conformite" | "redaction";
+  label: string;
+}
 
 export interface ProgramStep {
   stepNumber: number;
@@ -184,6 +228,7 @@ export interface CvExperienceItem {
   location: string;
   period: string;
   achievements: string[];
+  weeklyHours?: string;
 }
 
 export interface CvEducationItem {
