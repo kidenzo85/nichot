@@ -1,43 +1,69 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/i18n/routes";
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nichot.vercel.app";
+  const siteUrl = getSiteUrl();
+
+  const publicAllowList = [
+    "/",
+    "/en",
+    "/pays",
+    "/en/countries",
+    "/procedures",
+    "/en/procedures",
+    "/emplois",
+    "/en/jobs",
+    "/simulateur",
+    "/en/cost-calculator",
+    "/sans-visa",
+    "/en/visa-free",
+    "/implantations",
+    "/en/multinationals",
+    "/cv-studio",
+    "/en/cv-studio",
+    "/blog",
+    "/en/blog",
+    "/tarifs",
+    "/en/pricing",
+    "/a-propos",
+    "/en/about",
+    "/llms.txt",
+    "/llms-full.txt",
+  ];
+
+  const privateDisallowList = [
+    "/admin",
+    "/en/admin",
+    "/api/",
+    "/mon-espace",
+    "/en/account",
+    "/confirmer-email",
+    "/en/verify-email",
+  ];
 
   return {
     rules: [
       {
         userAgent: "*",
-        allow: [
-          "/",
-          "/pays",
-          "/procedures",
-          "/emplois",
-          "/simulateur",
-          "/sans-visa",
-          "/implantations",
-          "/a-propos",
-          "/blog",
-          "/cv-studio",
-          "/tarifs",
-          "/llms.txt",
-        ],
-        disallow: ["/admin", "/api/v1/admin", "/mon-espace"],
+        allow: publicAllowList,
+        disallow: privateDisallowList,
       },
       {
-        userAgent: ["GPTBot", "OAI-SearchBot", "PerplexityBot", "ClaudeBot", "Google-Extended"],
-        allow: [
-          "/",
-          "/pays",
-          "/procedures",
-          "/emplois",
-          "/simulateur",
-          "/sans-visa",
-          "/implantations",
-          "/a-propos",
-          "/blog",
-          "/llms.txt",
+        userAgent: [
+          "GPTBot",
+          "OAI-SearchBot",
+          "ChatGPT-User",
+          "PerplexityBot",
+          "ClaudeBot",
+          "Claude-SearchBot",
+          "Claude-User",
+          "Google-Extended",
+          "Applebot",
+          "Applebot-Extended",
+          "Bingbot",
         ],
-        disallow: ["/admin", "/api/"],
+        allow: publicAllowList,
+        disallow: privateDisallowList,
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

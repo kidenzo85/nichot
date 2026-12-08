@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/config";
 import type {
   CvAccentColorId,
   CvCountryStandard,
@@ -219,7 +220,7 @@ export interface CvStandardSpec {
   shortLabel: string;
   flag: string;
   regionGroup: "occident" | "europe" | "asie" | "afrique";
-  pageSize: "Lettre US" | "A4";
+  pageSize: "Lettre US" | "US Letter" | "A4";
   photoAllowed: boolean;
   photoPolicy: "forbidden" | "optional" | "recommended";
   photoGuidance: string;
@@ -1215,4 +1216,260 @@ export function getAvailableTemplatesForContext(params: {
     recommendedTemplateId: spec.recommendedTemplateId,
     templates: spec.allowedTemplatesInFreeMode.map((id) => CV_TEMPLATES[id]),
   };
+}
+
+type CvStandardEnOverride = Pick<
+  CvStandardSpec,
+  | "label"
+  | "shortLabel"
+  | "pageSize"
+  | "photoGuidance"
+  | "maxPages"
+  | "atsTips"
+  | "headerOrder"
+  | "dateNotice"
+>;
+
+const CV_STANDARD_EN_OVERRIDES: Record<CvCountryStandard, CvStandardEnOverride> = {
+  canada: {
+    label: "Canada Format (North American ATS Resume)",
+    shortLabel: "Canada",
+    pageSize: "US Letter",
+    photoGuidance:
+      "Never include a headshot, age, or marital status (strict Canadian anti-discrimination standard).",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Use strong action verbs and measurable results (%, $, turnaround time).",
+      "Align your job title with the official Canadian NOC / TEER classification.",
+      "Place core skills and official languages (TEF/TCF NCLC, IELTS CLB) near the top.",
+    ],
+    headerOrder: "Full Name · City/Country · Phone · Email · Summary · Core Skills · Experience · Education",
+    dateNotice: "Format MMM YYYY (e.g. Jan 2023 - Present)",
+  },
+  usa: {
+    label: "United States Format (1-Page ATS Resume)",
+    shortLabel: "USA",
+    pageSize: "US Letter",
+    photoGuidance: "Strictly no headshot, age, or marital status (EEOC compliance).",
+    maxPages: "1 page (2 pages for senior executives)",
+    atsTips: [
+      "Format each bullet as Action + Tool + Measurable Impact.",
+      "Mirror exact posting keywords to clear Greenhouse / Lever ATS filters.",
+      "Clean single-column layout with zero charts or skill progress bars.",
+    ],
+    headerOrder: "Name · Contact · Summary · Skills · Experience · Education",
+    dateNotice: "Format MMM YYYY",
+  },
+  "royaume-uni": {
+    label: "United Kingdom Format (UK Standard CV)",
+    shortLabel: "UK",
+    pageSize: "A4",
+    photoGuidance: "No photo allowed (UK Equality Act standards); max 2 pages in English.",
+    maxPages: "2 pages",
+    atsTips: [
+      "State 'Seeking Skilled Worker Sponsorship (CoS)' clearly near the top.",
+      "Quantify impact with clear percentages, budgets, or operational KPIs.",
+      "Mention IELTS UKVI score or UK regulatory registration (NMC, GMC, etc.).",
+    ],
+    headerOrder: "Personal Details · Personal Statement · Key Skills · Work History · Education",
+    dateNotice: "Format MMM YYYY",
+  },
+  australie: {
+    label: "Australia Format (Skilled / Visa 482)",
+    shortLabel: "Australia",
+    pageSize: "A4",
+    photoGuidance: "No headshot, date of birth, or family status (anti-discrimination).",
+    maxPages: "2 to 3 pages (technical detail expected)",
+    atsTips: [
+      "Specify your ANZSCO code and trade licenses (White Card, electrical license, etc.).",
+      "Clearly state English proficiency (IELTS / PTE Academic).",
+      "Detail hands-on technical projects, equipment, and safety compliance.",
+    ],
+    headerOrder: "Name · Contact · Career Summary · Key Skills · Employment History · Qualifications",
+    dateNotice: "Format MMM YYYY",
+  },
+  "nouvelle-zelande": {
+    label: "New Zealand Format (AEWV & Green List)",
+    shortLabel: "New Zealand",
+    pageSize: "A4",
+    photoGuidance: "No photo, age, or marital status (NZ Human Rights standards).",
+    maxPages: "2 to 3 pages",
+    atsTips: [
+      "Highlight Green List occupation or ANZSCO code and AEWV eligibility.",
+      "List verifiable tools, systems, and field duties checked during Job Check.",
+      "Include verifiable qualifications, references, and IELTS score.",
+    ],
+    headerOrder: "Name · Contact · Profile · Core Skills & Licences · Work History · Education · Referees",
+    dateNotice: "Format MMM YYYY",
+  },
+  lituanie: {
+    label: "Lithuania / EU Format (Modern Europass)",
+    shortLabel: "Lithuania",
+    pageSize: "A4",
+    photoGuidance: "Neutral professional headshot accepted (optional in Europass EU).",
+    maxPages: "2 pages",
+    atsTips: [
+      "Explicitly state CEFR language levels (A1-C2) for English and French.",
+      "Indicate immediate availability and eligibility for EU / MIGRIS work permits.",
+      "List European-recognized tools, licenses, and technical certifications.",
+    ],
+    headerOrder: "Identity · CEFR Languages · Profile · Work Experience · Education · Certifications",
+    dateNotice: "Format MM/YYYY",
+  },
+  portugal: {
+    label: "Portugal Format (Modern Europass A4)",
+    shortLabel: "Portugal",
+    pageSize: "A4",
+    photoGuidance: "Neutral professional photo accepted; clearly list spoken languages.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "State relocation availability and Portuguese NIF number if already issued.",
+      "Specify CEFR levels (English, French, Portuguese).",
+      "Highlight hospitality, construction, logistics, or software expertise.",
+    ],
+    headerOrder: "Identity · CEFR Languages · Summary · Work Experience · Education",
+    dateNotice: "Format MM/YYYY",
+  },
+  allemagne: {
+    label: "Germany Format (Structured Lebenslauf)",
+    shortLabel: "Germany",
+    pageSize: "A4",
+    photoGuidance: "Clean studio headshot strongly valued in German tabular Lebenslauf.",
+    maxPages: "2 pages",
+    atsTips: [
+      "Leave zero unexplained date gaps; use strict MM/YYYY tabular alignment.",
+      "Note Anabin (H+) or ZAB degree equivalence status if available.",
+      "Clearly state German (A2/B1/B2) and English proficiency.",
+    ],
+    headerOrder: "Personal Details · Profile · Work Experience (Dates left) · Education · Languages",
+    dateNotice: "Format MM/YYYY",
+  },
+  france: {
+    label: "France Format (Clean & Concise 1-2 Pages)",
+    shortLabel: "France",
+    pageSize: "A4",
+    photoGuidance: "Optional clean portrait; polished layout accepted on 1-2 pages.",
+    maxPages: "1 page (or 2 if 7+ years experience)",
+    atsTips: [
+      "Use a target job title matching the role exactly.",
+      "Specify degree equivalence (Bachelor / Master) for Passeport Talent eligibility.",
+      "Highlight autonomy, measurable deliverables, and industry tools.",
+    ],
+    headerOrder: "Job Title · Contact · Summary · Skills · Work Experience · Education",
+    dateNotice: "Format MMM YYYY",
+  },
+  chine: {
+    label: "China Format (International & Z-Visa)",
+    shortLabel: "China",
+    pageSize: "A4",
+    photoGuidance: "Professional portrait recommended; state nationality and post-grad dates.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Z-Visa requires Bachelor's + 2 years verifiable post-graduation experience: use exact dates.",
+      "Highlight international certifications (TEFL, PMP, AWS, Engineering) and English/HSK.",
+      "Emphasize measurable results, cross-border projects, and mobility.",
+    ],
+    headerOrder: "Photo & Identity · Z-Visa Eligibility · Summary · Experience · Education · Languages",
+    dateNotice: "Format YYYY.MM",
+  },
+  russie: {
+    label: "Russia Format (Specialist & HQS)",
+    shortLabel: "Russia",
+    pageSize: "A4",
+    photoGuidance: "Standard professional portrait recommended with relocation availability.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Detail exact technical specialty (Engineering, IT, Healthcare, Logistics, Trade).",
+      "List spoken languages and large-scale project experience.",
+      "Highlight readiness to relocate to Moscow, Saint Petersburg, or Kazan.",
+    ],
+    headerOrder: "Identity & Mobility · Target Role · Key Experience · Degrees · Languages",
+    dateNotice: "Format MM.YYYY",
+  },
+  emirats: {
+    label: "UAE / Dubai Format (International Gulf CV)",
+    shortLabel: "Dubai / UAE",
+    pageSize: "A4",
+    photoGuidance: "Polished portrait recommended; state availability and nationality.",
+    maxPages: "2 pages",
+    atsTips: [
+      "Emphasize multicultural teamwork and fluent business English.",
+      "Specify MOFAIC degree attestation readiness.",
+      "Mention international driving license for field or commercial roles.",
+    ],
+    headerOrder: "Photo & Contact · Executive Summary · Core Skills · Experience · Education · Languages",
+    dateNotice: "Format MMM YYYY",
+  },
+  cameroun: {
+    label: "Cameroon & Central Africa Format",
+    shortLabel: "Cameroon",
+    pageSize: "A4",
+    photoGuidance: "Professional headshot appreciated; multiple modern templates available.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Highlight official diplomas, vocational certificates (SYSCOHADA, HSE), and field missions.",
+      "Include clear Bilingual section (French / English), highly valued in Douala & Yaounde.",
+      "Include 'References available upon request' at the bottom.",
+    ],
+    headerOrder: "Contact · Profile · Skills · Experience · Education · Languages · References",
+    dateNotice: "Format MMM YYYY",
+  },
+  gabon: {
+    label: "Gabon & CEMAC Format",
+    shortLabel: "Gabon",
+    pageSize: "A4",
+    photoGuidance: "Professional portrait appreciated; modern and executive layouts available.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Highlight technical clearances (HSE, SYDONIA/GUCE customs transit, mining, industry).",
+      "Specify mobility across Libreville, Owendo, Port-Gentil, or Moanda.",
+      "Show quantified achievements, diplomas, and references.",
+    ],
+    headerOrder: "Contact · Profile · Skills & Clearances · Experience · Education · Languages",
+    dateNotice: "Format MMM YYYY",
+  },
+  "cote-divoire": {
+    label: "Ivory Coast (Abidjan & WAEMU) Format",
+    shortLabel: "Ivory Coast",
+    pageSize: "A4",
+    photoGuidance: "Polished portrait appreciated; modern results-focused layout for Abidjan.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Highlight KPIs, project delivery, and digital tools.",
+      "Specify domain certifications (SYSCOHADA, Cloud, PMO, Quality) and English.",
+      "Indicate availability and references upon request.",
+    ],
+    headerOrder: "Contact · Profile · Skills · Experience · Education · Languages",
+    dateNotice: "Format MMM YYYY",
+  },
+  senegal: {
+    label: "Senegal (Dakar, Diamniadio & WAEMU) Format",
+    shortLabel: "Senegal",
+    pageSize: "A4",
+    photoGuidance: "Clean portrait recommended; structured layout showcasing ISO/GMP and metrics.",
+    maxPages: "1 to 2 pages",
+    atsTips: [
+      "Highlight quality standards, industrial operations, finance, or tech skills.",
+      "State recent roles with action verbs and measurable deliverables.",
+      "Indicate French/English fluency and availability in Dakar or Diamniadio.",
+    ],
+    headerOrder: "Contact · Profile · Skills · Experience · Education · Languages",
+    dateNotice: "Format MMM YYYY",
+  },
+};
+
+export const CV_STANDARD_SPECS_EN: Record<CvCountryStandard, CvStandardSpec> = Object.fromEntries(
+  (Object.keys(CV_STANDARD_SPECS) as CvCountryStandard[]).map((code) => [
+    code,
+    {
+      ...CV_STANDARD_SPECS[code],
+      ...CV_STANDARD_EN_OVERRIDES[code],
+    },
+  ])
+) as Record<CvCountryStandard, CvStandardSpec>;
+
+export function getCvStandardSpecs(
+  locale: Locale = "fr"
+): Record<CvCountryStandard, CvStandardSpec> {
+  return locale === "en" ? CV_STANDARD_SPECS_EN : CV_STANDARD_SPECS;
 }

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { getNeonDb, isNeonConfigured } from "./index";
 import { ensureNeonBootstrap } from "./neon-bootstrap";
 import {
@@ -17,6 +17,7 @@ import {
 import { readLocalSnapshot, writeLocalSnapshot } from "./local-store";
 import type {
   BlogPostRecord,
+  ContentLocale,
   CountryRecord,
   CvProfileRecord,
   ImmigrationProgramRecord,
@@ -152,7 +153,12 @@ export async function getJobBySlugOrId(slugOrId: string): Promise<JobRecord | nu
 export async function createOrUpdateJob(job: JobRecord): Promise<JobRecord> {
   if (!isNeonConfigured()) {
     const snap = readLocalSnapshot();
-    const idx = snap.jobs.findIndex((j) => j.id === job.id || j.slug === job.slug);
+    const idx = snap.jobs.findIndex(
+      (j) =>
+        j.id === job.id ||
+        j.slug === job.slug ||
+        Boolean(job.externalId && j.externalId === job.externalId)
+    );
     if (idx >= 0) {
       snap.jobs[idx] = job;
     } else {
@@ -199,25 +205,79 @@ export async function createOrUpdateJob(job: JobRecord): Promise<JobRecord> {
   return job;
 }
 
-export async function listBlogPosts(includeDrafts = false): Promise<BlogPostRecord[]> {
+export async function deactivateJobsByIds(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const idSet = new Set(ids);
+
   if (!isNeonConfigured()) {
-    const posts = readLocalSnapshot().blogPosts;
-    return includeDrafts ? posts : posts.filter((p) => p.isPublished);
+    const snap = readLocalSnapshot();
+    let changed = 0;
+    snap.jobs = snap.jobs.map((j) => {
+      if (idSet.has(j.id) && j.isActive) {
+        changed += 1;
+        return { ...j, isActive: false };
+      }
+      return j;
+    });
+    if (changed > 0) {
+      writeLocalSnapshot(snap);
+    }
+    return changed;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db.update(jobs).set({ isActive: false }).where(inArray(jobs.id, ids));
+  return ids.length;
+}
+
+export async function listBlogPosts(
+  includeDrafts = false,
+  locale?: ContentLocale
+): Promise<BlogPostRecord[]> {
+  if (!isNeonConfigured()) {
+    const posts = readLocalSnapshot().blogPosts.map((p) => ({
+      ...p,
+      locale: (p.locale === "en" ? "en" : "fr") as ContentLocale,
+      translationGroup: p.translationGroup || p.slug,
+      secondaryKeywords: Array.isArray(p.secondaryKeywords) ? p.secondaryKeywords : [],
+    }));
+    return posts.filter(
+      (p) => (includeDrafts || p.isPublished) && (!locale || p.locale === locale)
+    );
   }
   await ensureNeonBootstrap();
   const db = getNeonDb();
   const rows = await db.select().from(blogPosts).orderBy(desc(blogPosts.publishedAt));
-  const mapped = rows.map((r) => ({
+  const mapped: BlogPostRecord[] = rows.map((r) => ({
     ...r,
+    locale: (r.locale === "en" ? "en" : "fr") as ContentLocale,
+    translationGroup: r.translationGroup || r.slug,
+    secondaryKeywords: Array.isArray(r.secondaryKeywords) ? r.secondaryKeywords : [],
     publishedAt: toIso(r.publishedAt),
     updatedAt: toIso(r.updatedAt),
   }));
-  return includeDrafts ? mapped : mapped.filter((p) => p.isPublished);
+  return mapped.filter(
+    (p) => (includeDrafts || p.isPublished) && (!locale || p.locale === locale)
+  );
 }
 
 export async function getBlogPostBySlug(slug: string): Promise<BlogPostRecord | null> {
   const posts = await listBlogPosts(true);
   return posts.find((p) => p.slug === slug) ?? null;
+}
+
+export async function getBlogPostTranslations(
+  translationGroup: string
+): Promise<Partial<Record<ContentLocale, BlogPostRecord>>> {
+  const posts = await listBlogPosts(false);
+  const pair: Partial<Record<ContentLocale, BlogPostRecord>> = {};
+  for (const post of posts) {
+    if (post.translationGroup === translationGroup) {
+      pair[post.locale] = post;
+    }
+  }
+  return pair;
 }
 
 export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostRecord> {
@@ -245,6 +305,8 @@ export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostReco
     .onConflictDoUpdate({
       target: blogPosts.slug,
       set: {
+        locale: post.locale,
+        translationGroup: post.translationGroup,
         title: post.title,
         excerpt: post.excerpt,
         aioSummary: post.aioSummary,
@@ -253,6 +315,7 @@ export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostReco
         countrySlug: post.countrySlug,
         readingTimeMinutes: post.readingTimeMinutes,
         primaryKeyword: post.primaryKeyword,
+        secondaryKeywords: post.secondaryKeywords,
         faq: post.faq,
         affiliateLinks: post.affiliateLinks,
         seoTitle: post.seoTitle,
@@ -262,6 +325,27 @@ export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostReco
       },
     });
   return post;
+}
+
+function toNullableIso(d: Date | string | null | undefined): string | null {
+  if (!d) return null;
+  return d instanceof Date ? d.toISOString() : d;
+}
+
+function mapNeonUserRow(row: typeof users.$inferSelect): UserRecord {
+  return {
+    ...row,
+    role: row.role as "user" | "admin",
+    emailVerified: Boolean(row.emailVerified),
+    emailVerifiedAt: toNullableIso(row.emailVerifiedAt),
+    verificationTokenHash: row.verificationTokenHash ?? null,
+    verificationTokenExpiresAt: toNullableIso(row.verificationTokenExpiresAt),
+    verificationSentAt: toNullableIso(row.verificationSentAt),
+    verificationAttempts: Number(row.verificationAttempts ?? 0),
+    verificationResendCount: Number(row.verificationResendCount ?? 0),
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
+  };
 }
 
 export async function getUserByEmail(email: string): Promise<UserRecord | null> {
@@ -276,12 +360,7 @@ export async function getUserByEmail(email: string): Promise<UserRecord | null> 
   const rows = await db.select().from(users).where(eq(users.email, cleanEmail));
   const row = rows[0];
   if (!row) return null;
-  return {
-    ...row,
-    role: row.role as "user" | "admin",
-    createdAt: toIso(row.createdAt),
-    updatedAt: toIso(row.updatedAt),
-  };
+  return mapNeonUserRow(row);
 }
 
 export async function getUserById(userId: string): Promise<UserRecord | null> {
@@ -293,12 +372,27 @@ export async function getUserById(userId: string): Promise<UserRecord | null> {
   const rows = await db.select().from(users).where(eq(users.id, userId));
   const row = rows[0];
   if (!row) return null;
-  return {
-    ...row,
-    role: row.role as "user" | "admin",
-    createdAt: toIso(row.createdAt),
-    updatedAt: toIso(row.updatedAt),
-  };
+  return mapNeonUserRow(row);
+}
+
+export async function getUserByVerificationTokenHash(
+  tokenHash: string
+): Promise<UserRecord | null> {
+  if (!tokenHash) return null;
+  if (!isNeonConfigured()) {
+    return (
+      readLocalSnapshot().users.find((u) => u.verificationTokenHash === tokenHash) ?? null
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.verificationTokenHash, tokenHash));
+  const row = rows[0];
+  if (!row) return null;
+  return mapNeonUserRow(row);
 }
 
 export async function createUser(user: UserRecord): Promise<UserRecord> {
@@ -313,10 +407,146 @@ export async function createUser(user: UserRecord): Promise<UserRecord> {
   await db.insert(users).values({
     ...user,
     email: user.email.toLowerCase(),
+    emailVerifiedAt: user.emailVerifiedAt ? new Date(user.emailVerifiedAt) : null,
+    verificationTokenExpiresAt: user.verificationTokenExpiresAt
+      ? new Date(user.verificationTokenExpiresAt)
+      : null,
+    verificationSentAt: user.verificationSentAt ? new Date(user.verificationSentAt) : null,
     createdAt: new Date(user.createdAt),
     updatedAt: new Date(user.updatedAt),
   });
   return user;
+}
+
+export async function markUserEmailVerified(userId: string): Promise<UserRecord | null> {
+  const nowIso = new Date().toISOString();
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx < 0) return null;
+    snap.users[idx] = {
+      ...snap.users[idx],
+      emailVerified: true,
+      emailVerifiedAt: snap.users[idx].emailVerifiedAt ?? nowIso,
+      verificationTokenHash: null,
+      verificationTokenExpiresAt: null,
+      verificationAttempts: 0,
+      verificationResendCount: 0,
+      updatedAt: nowIso,
+    };
+    writeLocalSnapshot(snap);
+    return snap.users[idx];
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const now = new Date(nowIso);
+  await db
+    .update(users)
+    .set({
+      emailVerified: true,
+      emailVerifiedAt: now,
+      verificationTokenHash: null,
+      verificationTokenExpiresAt: null,
+      verificationAttempts: 0,
+      verificationResendCount: 0,
+      updatedAt: now,
+    })
+    .where(eq(users.id, userId));
+  return getUserById(userId);
+}
+
+export async function setUserVerificationToken(
+  userId: string,
+  params: {
+    tokenHash: string | null;
+    expiresAt: string | null;
+    sentAt: string | null;
+    attempts?: number;
+    resendCount?: number;
+  }
+): Promise<UserRecord | null> {
+  const nowIso = new Date().toISOString();
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx < 0) return null;
+    snap.users[idx] = {
+      ...snap.users[idx],
+      verificationTokenHash: params.tokenHash,
+      verificationTokenExpiresAt: params.expiresAt,
+      verificationSentAt: params.sentAt,
+      ...(typeof params.attempts === "number" ? { verificationAttempts: params.attempts } : {}),
+      ...(typeof params.resendCount === "number"
+        ? { verificationResendCount: params.resendCount }
+        : {}),
+      updatedAt: nowIso,
+    };
+    writeLocalSnapshot(snap);
+    return snap.users[idx];
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .update(users)
+    .set({
+      verificationTokenHash: params.tokenHash,
+      verificationTokenExpiresAt: params.expiresAt ? new Date(params.expiresAt) : null,
+      verificationSentAt: params.sentAt ? new Date(params.sentAt) : null,
+      ...(typeof params.attempts === "number" ? { verificationAttempts: params.attempts } : {}),
+      ...(typeof params.resendCount === "number"
+        ? { verificationResendCount: params.resendCount }
+        : {}),
+      updatedAt: new Date(nowIso),
+    })
+    .where(eq(users.id, userId));
+  return getUserById(userId);
+}
+
+export async function incrementUserVerificationAttempts(
+  userId: string,
+  invalidateCode: boolean
+): Promise<UserRecord | null> {
+  const nowIso = new Date().toISOString();
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx < 0) return null;
+    snap.users[idx] = {
+      ...snap.users[idx],
+      verificationAttempts: (snap.users[idx].verificationAttempts ?? 0) + 1,
+      ...(invalidateCode
+        ? { verificationTokenHash: null, verificationTokenExpiresAt: null }
+        : {}),
+      updatedAt: nowIso,
+    };
+    writeLocalSnapshot(snap);
+    return snap.users[idx];
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .update(users)
+    .set({
+      verificationAttempts: sql`${users.verificationAttempts} + 1`,
+      ...(invalidateCode
+        ? { verificationTokenHash: null, verificationTokenExpiresAt: null }
+        : {}),
+      updatedAt: new Date(nowIso),
+    })
+    .where(eq(users.id, userId));
+  return getUserById(userId);
+}
+
+export async function deleteUserById(userId: string): Promise<void> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    snap.users = snap.users.filter((u) => u.id !== userId);
+    writeLocalSnapshot(snap);
+    return;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db.delete(users).where(eq(users.id, userId));
 }
 
 export async function updateUserProfile(

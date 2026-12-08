@@ -19,7 +19,7 @@ import {
 export interface CvSheetRendererProps {
   templateId: CvTemplateId;
   standardCountry: CvCountryStandard;
-  pageSize: "Lettre US" | "A4";
+  pageSize: "Lettre US" | "US Letter" | "A4";
   language: CvLanguageCode;
   accentColor: CvAccentColorId;
   density: CvDensityMode;

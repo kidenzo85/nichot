@@ -15,6 +15,13 @@ export async function GET() {
   if (!user) {
     return apiError("UNAUTHORIZED", "Session expirée.", 401);
   }
+  if (!user.emailVerified) {
+    return apiError(
+      "EMAIL_NOT_VERIFIED",
+      "Veuillez confirmer votre adresse e-mail avant d'accéder à votre espace.",
+      401
+    );
+  }
 
   const [cvs, orders] = await Promise.all([
     listCvProfilesByUser(user.id),
@@ -27,6 +34,7 @@ export async function GET() {
       email: user.email,
       fullName: user.fullName,
       role: user.role,
+      emailVerified: user.emailVerified,
       originCountry: user.originCountry,
       targetCountry: user.targetCountry,
       profession: user.profession,

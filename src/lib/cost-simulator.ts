@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/config";
 import type { ImmigrationProgramRecord } from "@/types/domain";
 
 export type FamilyProfileType = "solo" | "couple" | "famille";
@@ -98,9 +99,9 @@ const FLIGHT_ESTIMATE_BY_ZONE_AND_DEST: Record<
 };
 
 const PROOF_OF_FUNDS_BASE_EUR: Record<string, number> = {
-  "canada-entree-express": 9900,
+  "canada-entree-express": 10310,
   "canada-arrima-quebec": 2900,
-  "allemagne-chancenkarte": 12324,
+  "allemagne-chancenkarte": 13092,
   "portugal-visa-recherche-emploi": 2610,
   "royaume-uni-skilled-worker": 1480,
 };
@@ -110,8 +111,10 @@ const PROOF_OF_FUNDS_BASE_EUR: Record<string, number> = {
  */
 export function simulateImmigrationCost(
   program: ImmigrationProgramRecord,
-  input: CostSimulationInput
+  input: CostSimulationInput,
+  locale: Locale = "fr"
 ): CostSimulationResult {
+  const isEn = locale === "en";
   const adults = input.familyType === "solo" ? 1 : 2;
   const children = input.familyType === "famille" ? Math.max(1, input.childrenCount) : 0;
   const totalTravelers = adults + children;
@@ -168,36 +171,58 @@ export function simulateImmigrationCost(
 
   const lineItems: CostLineItem[] = [
     {
-      label: "Frais officiels de visa, dossier & biométrie",
+      label: isEn
+        ? "Official visa, filing & biometrics fees"
+        : "Frais officiels de visa, dossier & biométrie",
       amountEur: officialFeesEur,
-      note: `Pour ${totalTravelers} personne(s) selon le barème officiel.`,
+      note: isEn
+        ? `For ${totalTravelers} traveler(s) based on official government fees.`
+        : `Pour ${totalTravelers} personne(s) selon le barème officiel.`,
     },
     {
-      label: "Tests de langue (TEF / IELTS) & équivalence diplômes",
+      label: isEn
+        ? "Language tests (IELTS / TEF) & credential evaluation"
+        : "Tests de langue (TEF / IELTS) & équivalence diplômes",
       amountEur: languageTestEur + diplomaAndTranslationsEur,
       note:
         input.hasLanguageTest && input.hasDiplomaEval
-          ? "Déjà effectués : seuls les frais de traduction/copie sont comptés."
-          : "Tests agréés, WES/Anabin/apostilles et traductions certifiées.",
+          ? isEn
+            ? "Already completed: only certified translations/copies are estimated."
+            : "Déjà effectués : seuls les frais de traduction/copie sont comptés."
+          : isEn
+            ? "Approved tests, WES/Anabin/apostille evaluations & certified translations."
+            : "Tests agréés, WES/Anabin/apostilles et traductions certifiées.",
     },
     {
-      label: "Visite médicale réglementaire & casiers judiciaires",
+      label: isEn
+        ? "Panel physician medical exam & police clearance"
+        : "Visite médicale réglementaire & casiers judiciaires",
       amountEur: medicalAndPoliceEur,
-      note: "Centres médicaux désignés et légalisations.",
+      note: isEn
+        ? "Designated medical clinics and official criminal record certificates."
+        : "Centres médicaux désignés et légalisations.",
     },
   ];
 
   if (input.includeFlightAndHousing) {
     lineItems.push(
       {
-        label: "Billets d'avion & assurance visa initiale",
+        label: isEn
+          ? "One-way flights & initial travel medical insurance"
+          : "Billets d'avion & assurance visa initiale",
         amountEur: flightsEur + insuranceEur,
-        note: "Estimation aller simple selon votre zone de départ.",
+        note: isEn
+          ? "Estimated one-way airfare from your departure region."
+          : "Estimation aller simple selon votre zone de départ.",
       },
       {
-        label: "Fonds d'installation premier mois (logement & transport)",
+        label: isEn
+          ? "First-month settlement buffer (housing & local transit)"
+          : "Fonds d'installation premier mois (logement & transport)",
         amountEur: firstMonthBufferEur,
-        note: "Coussin de sécurité conseillé à l'arrivée.",
+        note: isEn
+          ? "Recommended arrival cushion before your first paycheck."
+          : "Coussin de sécurité conseillé à l'arrivée.",
       }
     );
   }

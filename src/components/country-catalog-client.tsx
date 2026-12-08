@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CountryRecord, ImmigrationProgramRecord, RegionCode } from "@/types/domain";
 import { CountryStatusBadge } from "./country-status-badge";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface CountryCatalogClientProps {
   countries: CountryRecord[];
@@ -11,21 +13,31 @@ interface CountryCatalogClientProps {
   visitorCountrySlug?: string;
 }
 
-const REGIONS: { value: "all" | RegionCode; label: string }[] = [
-  { value: "all", label: "Tous les pays" },
-  { value: "occident", label: "Occident & Océanie" },
-  { value: "asie", label: "Asie & Golfe (Dubaï, Chine)" },
-  { value: "nouveaux-horizons", label: "Nouveaux Horizons (Russie)" },
-  { value: "afrique", label: "Afrique (Marchés locaux)" },
-];
-
 export function CountryCatalogClient({
   countries,
   programs,
   visitorCountrySlug,
 }: CountryCatalogClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [region, setRegion] = useState<"all" | RegionCode>("all");
   const [search, setSearch] = useState("");
+
+  const regions: { value: "all" | RegionCode; label: string }[] = isEn
+    ? [
+        { value: "all", label: "All countries" },
+        { value: "occident", label: "Europe, Americas & Oceania" },
+        { value: "asie", label: "Asia & Gulf (Dubai, China)" },
+        { value: "nouveaux-horizons", label: "Eurasia (Russia)" },
+        { value: "afrique", label: "Africa (Local Hubs)" },
+      ]
+    : [
+        { value: "all", label: "Tous les pays" },
+        { value: "occident", label: "Occident & Océanie" },
+        { value: "asie", label: "Asie & Golfe (Dubaï, Chine)" },
+        { value: "nouveaux-horizons", label: "Nouveaux Horizons (Russie)" },
+        { value: "afrique", label: "Afrique (Marchés locaux)" },
+      ];
 
   const filtered = countries.filter((c) => {
     if (region !== "all" && c.region !== region) return false;
@@ -45,7 +57,7 @@ export function CountryCatalogClient({
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-            {REGIONS.map((item) => (
+            {regions.map((item) => (
               <button
                 key={item.value}
                 type="button"
@@ -65,8 +77,8 @@ export function CountryCatalogClient({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Chercher un pays..."
-            aria-label="Chercher un pays"
+            placeholder={isEn ? "Search a country..." : "Chercher un pays..."}
+            aria-label={isEn ? "Search a country" : "Chercher un pays"}
             className="min-h-[48px] w-full rounded-xl border border-slate-300 px-4 text-sm md:w-64"
           />
         </div>
@@ -94,9 +106,13 @@ export function CountryCatalogClient({
                       </h2>
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                         {country.slug === visitorCountrySlug
-                          ? "Votre pays · "
+                          ? isEn
+                            ? "Your country · "
+                            : "Votre pays · "
                           : ""}
-                        {countryPrograms.length} programme(s) structuré(s)
+                        {isEn
+                          ? `${countryPrograms.length} structured pathway(s)`
+                          : `${countryPrograms.length} programme(s) structuré(s)`}
                       </p>
                     </div>
                   </div>
@@ -106,20 +122,25 @@ export function CountryCatalogClient({
                 <p className="text-sm leading-relaxed text-slate-700">{country.summary}</p>
 
                 <div className="mt-4 rounded-xl bg-[#FAF9F6] p-3.5 text-xs text-slate-700">
-                  <p className="font-bold text-[#0F2A4A]">Point fort :</p>
+                  <p className="font-bold text-[#0F2A4A]">
+                    {isEn ? "Key advantage:" : "Point fort :"}
+                  </p>
                   <p className="mt-0.5">{country.heroHighlight}</p>
                 </div>
 
                 {countryPrograms.length > 0 && (
                   <div className="mt-4 space-y-1.5">
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                      Programmes disponibles :
+                      {isEn ? "Available visa pathways:" : "Programmes disponibles :"}
                     </p>
                     <ul className="space-y-1.5">
                       {countryPrograms.map((prog) => (
                         <li key={prog.id}>
                           <Link
-                            href={`/pays/${country.slug}/${prog.slug}`}
+                            href={localizedHref("programDetail", locale, {
+                              slug: country.slug,
+                              programSlug: prog.slug,
+                            })}
                             className="block rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0F2A4A] hover:border-[#0D9488] hover:bg-teal-50"
                           >
                             {prog.name} →
@@ -133,16 +154,16 @@ export function CountryCatalogClient({
 
               <div className="mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
                 <Link
-                  href={`/pays/${country.slug}`}
+                  href={localizedHref("countryDetail", locale, { slug: country.slug })}
                   className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#0F2A4A] px-3 py-2 text-center text-sm font-bold text-white hover:bg-[#1E3A5F]"
                 >
-                  Fiche Pays
+                  {isEn ? "Country Guide" : "Fiche Pays"}
                 </Link>
                 <Link
-                  href={`/emplois?country=${country.slug}`}
+                  href={`${localizedHref("jobs", locale)}?country=${country.slug}`}
                   className="flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-sm font-bold text-[#0F2A4A] hover:bg-slate-50"
                 >
-                  Voir les offres
+                  {isEn ? "View Jobs" : "Voir les offres"}
                 </Link>
               </div>
             </article>

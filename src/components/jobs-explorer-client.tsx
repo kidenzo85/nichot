@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { CountryRecord, JobRecord, JobScope } from "@/types/domain";
 import { JobCard } from "./job-card";
+import { useLocale } from "./locale-provider";
 
 interface JobsExplorerClientProps {
   initialJobs: JobRecord[];
@@ -17,6 +18,8 @@ export function JobsExplorerClient({
   initialCountry = "all",
   initialQuery = "",
 }: JobsExplorerClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [countrySlug, setCountrySlug] = useState(initialCountry);
   const [jobScope, setJobScope] = useState<"all" | JobScope>("all");
   const [visaOnly, setVisaOnly] = useState(false);
@@ -72,21 +75,25 @@ export function JobsExplorerClient({
         <div className="grid gap-4 md:grid-cols-12">
           <div className="md:col-span-4">
             <label htmlFor="job-search" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
-              Métier, compétence ou ville
+              {isEn ? "Job title, skill, or city" : "Métier, compétence ou ville"}
             </label>
             <input
               id="job-search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ex : Next.js, Logistique, Infirmier, Douala..."
+              placeholder={
+                isEn
+                  ? "E.g., Next.js, Logistics, Nurse, London, Toronto..."
+                  : "Ex : Next.js, Logistique, Infirmier, Douala..."
+              }
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
             />
           </div>
 
           <div className="md:col-span-3">
             <label htmlFor="job-country" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
-              Pays
+              {isEn ? "Country" : "Pays"}
             </label>
             <select
               id="job-country"
@@ -94,7 +101,7 @@ export function JobsExplorerClient({
               onChange={(e) => setCountrySlug(e.target.value)}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
-              <option value="all">Tous les pays</option>
+              <option value="all">{isEn ? "All countries" : "Tous les pays"}</option>
               {countries.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.flagEmoji} {c.name}
@@ -105,7 +112,7 @@ export function JobsExplorerClient({
 
           <div className="md:col-span-3">
             <label htmlFor="job-scope" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
-              Type d&apos;offre
+              {isEn ? "Opportunity scope" : "Type d'offre"}
             </label>
             <select
               id="job-scope"
@@ -113,9 +120,13 @@ export function JobsExplorerClient({
               onChange={(e) => setJobScope(e.target.value as "all" | JobScope)}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
-              <option value="all">International &amp; Local</option>
-              <option value="international">Recrutement International</option>
-              <option value="local">Emplois Locaux (sur place)</option>
+              <option value="all">{isEn ? "International & Local" : "International & Local"}</option>
+              <option value="international">
+                {isEn ? "International Relocation" : "Recrutement International"}
+              </option>
+              <option value="local">
+                {isEn ? "Local Roles (On-site)" : "Emplois Locaux (sur place)"}
+              </option>
             </select>
           </div>
 
@@ -127,7 +138,7 @@ export function JobsExplorerClient({
                 onChange={(e) => setVisaOnly(e.target.checked)}
                 className="h-4 w-4 accent-[#0D9488]"
               />
-              <span>Visa inclus</span>
+              <span>{isEn ? "Visa included" : "Visa inclus"}</span>
             </label>
           </div>
         </div>
@@ -138,31 +149,42 @@ export function JobsExplorerClient({
             htmlFor="job-profile-match"
             className="mb-1.5 block text-xs font-bold text-[#0F766E]"
           >
-            Classer selon mon profil (écris tes compétences ou langues pour voir les meilleures
-            offres en premier) :
+            {isEn
+              ? "Rank by my profile (enter skills or languages to surface your strongest matches first):"
+              : "Classer selon mon profil (écris tes compétences ou langues pour voir les meilleures offres en premier) :"}
           </label>
           <input
             id="job-profile-match"
             type="text"
             value={mySkills}
             onChange={(e) => setMySkills(e.target.value)}
-            placeholder="Ex : Français, Anglais, React, Comptabilité, Logistique, AutoCAD..."
+            placeholder={
+              isEn
+                ? "E.g., English, French, React, Accounting, Logistics, AutoCAD..."
+                : "Ex : Français, Anglais, React, Comptabilité, Logistique, AutoCAD..."
+            }
             className="min-h-[46px] w-full rounded-xl border border-teal-200 bg-teal-50/40 px-3.5 text-sm"
           />
         </div>
       </div>
 
       <p className="text-sm font-bold text-slate-700">
-        {filteredJobs.length} offre(s) trouvée(s)
+        {isEn
+          ? `${filteredJobs.length} opening(s) found`
+          : `${filteredJobs.length} offre(s) trouvée(s)`}
       </p>
 
       {filteredJobs.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <p className="font-display text-lg font-bold text-[#0F2A4A]">
-            Aucune offre ne correspond à ces filtres pour l&apos;instant.
+            {isEn
+              ? "No job openings match these filters yet."
+              : "Aucune offre ne correspond à ces filtres pour l'instant."}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            Essaie d&apos;élargir le pays ou de retirer le filtre Visa inclus.
+            {isEn
+              ? "Try broadening the destination country or unchecking the Visa included filter."
+              : "Essaie d'élargir le pays ou de retirer le filtre Visa inclus."}
           </p>
           <button
             type="button"
@@ -174,7 +196,7 @@ export function JobsExplorerClient({
             }}
             className="mt-4 min-h-[48px] rounded-xl bg-[#0F2A4A] px-5 py-2.5 text-sm font-bold text-white"
           >
-            Voir toutes les offres
+            {isEn ? "Show all jobs" : "Voir toutes les offres"}
           </button>
         </div>
       ) : (

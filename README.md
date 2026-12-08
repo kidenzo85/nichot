@@ -40,7 +40,22 @@ Plateforme Next.js (App Router + TypeScript strict + Tailwind CSS v4), hébergea
    - Header HTTP : `Authorization: Bearer <VOTRE_CRON_SECRET>` (ou paramètre `?secret=<VOTRE_CRON_SECRET>`)
    L'API respectera automatiquement l'intervalle en **« X minutes »** configuré dans `/admin`.
 
-4. Démarrer en local :
+4. **Confirmation de compte par code OTP & Anti-Spam (Gmail SMTP) :**
+   Pour activer l'envoi réel des codes de confirmation à 6 chiffres (`smtp.gmail.com:465`) :
+   - Activez la **Validation en 2 étapes** sur votre compte Google / Gmail.
+   - Créez un **Mot de passe d'application** dans `Compte Google > Sécurité > Mots de passe des applications`.
+   - Renseignez ces variables dans `.env.local` et dans les **Environment Variables** de Vercel :
+     ```bash
+     GMAIL_USER="votre.adresse@gmail.com"
+     GMAIL_APP_PASSWORD="xxxx xxxx xxxx xxxx"
+     MAIL_FROM="Nichot <votre.adresse@gmail.com>" # doit correspondre au même compte Gmail
+     MAIL_REPLY_TO="votre.adresse@gmail.com"      # optionnel
+     ENABLE_EMAIL_MX_CHECK="true"                 # optionnel en production
+     ```
+   - **Dispositifs anti-spam intégrés** : e-mail transactionnel pur sans aucun lien ni mot promotionnel, en-têtes RFC (`Auto-Submitted`, `X-Auto-Response-Suppress`), code OTP à 6 chiffres valide 10 min (max 5 tentatives), blocage des e-mails jetables, honeypot + contrôle de vitesse anti-bot, limitation IP par fenêtre glissante et quota de renvoi (60s / max 5 par heure).
+   *(En développement local sans `GMAIL_USER` / `GMAIL_APP_PASSWORD`, le code OTP est affiché dans l'interface et la console pour faciliter les tests.)*
+
+5. Démarrer en local :
    ```bash
    npm run dev
    ```

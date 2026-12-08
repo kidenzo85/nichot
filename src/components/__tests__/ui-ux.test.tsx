@@ -1,20 +1,31 @@
-import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { JobCard } from "@/components/job-card";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { SiteHeader } from "@/components/site-header";
 import { CvStudioClient } from "@/components/cv-studio-client";
+import { AccountPortalClient } from "@/components/account-portal-client";
+import { VerifyEmailClient } from "@/components/verify-email-client";
+import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
+
+const mockRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
-    refresh: vi.fn(),
+    refresh: mockRefresh,
   }),
   usePathname: () => "/",
 }));
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  mockRefresh.mockReset();
+});
 
 describe("Composants UI & Accessibilité UX", () => {
   it("affiche le badge d'ouverture pays en langage clair", () => {
@@ -60,6 +71,181 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(getByText("Emploi · Procédures · CV")).toBeInTheDocument();
     expect(getByText("Travail, Procédures & CV sur-mesure")).toBeInTheDocument();
     expect(queryByText(/Emploi · Visa|Travail, Visa/i)).not.toBeInTheDocument();
+  });
+
+  it("affiche la liste mondiale des pays dans la liste déroulante de l'en-tête", () => {
+    const { getByLabelText } = render(
+      <SiteHeader
+        syncIntervalMinutes={15}
+        lastSyncLabel="à l'instant"
+        userRole={null}
+        userName={null}
+      />
+    );
+    const select = getByLabelText("Pays du visiteur") as HTMLSelectElement;
+    const optionTexts = Array.from(select.options).map((o) => o.textContent || "");
+
+    expect(select.options.length).toBeGreaterThanOrEqual(195);
+    for (const expectedCountry of [
+      "Maroc",
+      "Belgique",
+      "États-Unis",
+      "Japon",
+      "Brésil",
+      "Australie",
+      "Cameroun",
+    ]) {
+      expect(optionTexts.some((txt) => txt.includes(expectedCountry))).toBe(true);
+    }
+  });
+
+  it("bascule vers la saisie du code OTP à 6 chiffres après inscription et appelle verify-email", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: "user-123",
+              email: "nouveau@exemple.com",
+              requiresEmailVerification: true,
+              verificationMethod: "otp",
+            },
+          }),
+          { status: 201 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: { message: "Code de confirmation incorrect." },
+          }),
+          { status: 400 }
+        )
+      );
+
+    const { getByRole, getByPlaceholderText, getByText } = render(
+      <AccountPortalClient
+        initialUser={null}
+        initialCvs={[]}
+        initialOrders={[]}
+        countries={INITIAL_COUNTRIES}
+        programs={[]}
+        jobs={[]}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: /Créer mon compte/i }));
+    fireEvent.change(getByPlaceholderText("Ex : Samuel Ndongo"), {
+      target: { value: "Nadine Tchoupo" },
+    });
+    fireEvent.change(getByPlaceholderText("nom@exemple.com"), {
+      target: { value: "nouveau@exemple.com" },
+    });
+    fireEvent.change(getByPlaceholderText("Minimum 8 caractères à l'inscription"), {
+      target: { value: "SecretPass2026!" },
+    });
+
+    fireEvent.click(getByRole("button", { name: /Créer mon compte gratuit/i }));
+
+    await waitFor(() => {
+      expect(getByText(/Saisis ton code de confirmation à 6 chiffres/i)).toBeInTheDocument();
+    });
+    expect(getByText("nouveau@exemple.com")).toBeInTheDocument();
+    expect(getByRole("button", { name: /Renvoyer un nouveau code/i })).toBeInTheDocument();
+
+    fireEvent.change(getByPlaceholderText("000000"), {
+      target: { value: "482913" },
+    });
+    fireEvent.click(getByRole("button", { name: /Confirmer mon compte/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/auth/verify-email",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ email: "nouveau@exemple.com", code: "482913" }),
+        })
+      );
+    });
+    expect(getByText("Code de confirmation incorrect.")).toBeInTheDocument();
+  });
+
+  it("valide le code OTP à 6 chiffres dans VerifyEmailClient et affiche l'état confirmé", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Adresse e-mail confirmée avec succès.",
+          data: { verified: true },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { getByPlaceholderText, getByRole, getByText } = render(
+      <VerifyEmailClient initialEmail="candidat@gmail.com" />
+    );
+
+    expect(getByPlaceholderText("nom@exemple.com")).toHaveValue("candidat@gmail.com");
+    fireEvent.change(getByPlaceholderText("000000"), {
+      target: { value: "654321" },
+    });
+    fireEvent.click(getByRole("button", { name: /Confirmer mon adresse e-mail/i }));
+
+    await waitFor(() => {
+      expect(getByText("Adresse e-mail confirmée")).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/auth/verify-email",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ email: "candidat@gmail.com", code: "654321" }),
+      })
+    );
+    expect(getByRole("link", { name: /Accéder à mon espace/i })).toHaveAttribute(
+      "href",
+      "/mon-espace"
+    );
+    expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it("affiche l'interface anglaise complète et le sélecteur FR / EN dans LocaleProvider locale='en'", () => {
+    const job = INITIAL_JOBS[0];
+    const { getByText, getByRole, getAllByRole } = render(
+      <LocaleProvider locale="en">
+        <div>
+          <SiteHeader
+            syncIntervalMinutes={15}
+            lastSyncLabel="just now"
+            userRole={null}
+            userName={null}
+          />
+          <CountryStatusBadge status="ouvert" />
+          <JobCard job={job} />
+        </div>
+      </LocaleProvider>
+    );
+
+    expect(getByText("Actively open")).toBeInTheDocument();
+    expect(getAllByRole("link", { name: /^FR$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(getAllByRole("link", { name: /^EN$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(getAllByRole("link", { name: /^Countries$/i })[0]).toHaveAttribute(
+      "href",
+      "/en/countries"
+    );
+    expect(getAllByRole("link", { name: /^Jobs$/i })[0]).toHaveAttribute(
+      "href",
+      "/en/jobs"
+    );
+
+    const enCvLink = getByRole("link", { name: /Resume for this job|Tailor CV/i });
+    expect(enCvLink).toHaveAttribute(
+      "href",
+      expect.stringContaining(`/en/cv-studio?jobId=${encodeURIComponent(job.id)}`)
+    );
   });
 });
 

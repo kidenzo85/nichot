@@ -1,58 +1,169 @@
 import type { MetadataRoute } from "next";
 import { listBlogPosts, listCountries, listJobs, listPrograms } from "@/db/repository";
+import { STATIC_ROUTE_PAIRS, getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import type { BlogPostRecord } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://nichot.vercel.app";
+  const siteUrl = getSiteUrl();
   const [countries, programs, jobs, posts] = await Promise.all([
     listCountries(),
     listPrograms(),
     listJobs(),
-    listBlogPosts(),
+    listBlogPosts(false),
   ]);
 
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${siteUrl}/`, lastModified: new Date(), changeFrequency: "hourly", priority: 1.0 },
-    { url: `${siteUrl}/pays`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${siteUrl}/procedures`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${siteUrl}/emplois`, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
-    { url: `${siteUrl}/simulateur`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
-    { url: `${siteUrl}/sans-visa`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
-    { url: `${siteUrl}/implantations`, lastModified: new Date(), changeFrequency: "daily", priority: 0.85 },
-    { url: `${siteUrl}/cv-studio`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.85 },
-    { url: `${siteUrl}/blog`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${siteUrl}/tarifs`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
-    { url: `${siteUrl}/a-propos`, lastModified: new Date("2026-12-06"), changeFrequency: "monthly", priority: 0.7 },
-  ];
+  const staticRoutes: MetadataRoute.Sitemap = [];
+  for (const pair of STATIC_ROUTE_PAIRS) {
+    if (!pair.indexable) continue;
+    const frUrl = `${siteUrl}${pair.fr}`;
+    const enUrl = `${siteUrl}${pair.en}`;
+    const lastModified = pair.key === "about" ? new Date("2026-12-06") : new Date();
+    const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
 
-  const countryRoutes: MetadataRoute.Sitemap = countries.map((c) => ({
-    url: `${siteUrl}/pays/${c.slug}`,
-    lastModified: new Date(c.updatedAt),
-    changeFrequency: "daily",
-    priority: 0.9,
-  }));
+    staticRoutes.push(
+      {
+        url: frUrl,
+        lastModified,
+        changeFrequency: pair.changeFrequency,
+        priority: pair.priority,
+        alternates: { languages },
+      },
+      {
+        url: enUrl,
+        lastModified,
+        changeFrequency: pair.changeFrequency,
+        priority: pair.priority,
+        alternates: { languages },
+      }
+    );
+  }
 
-  const programRoutes: MetadataRoute.Sitemap = programs.map((p) => ({
-    url: `${siteUrl}/pays/${p.countrySlug}/${p.slug}`,
-    lastModified: new Date(p.updatedAt),
-    changeFrequency: "daily",
-    priority: 0.85,
-  }));
+  const countryRoutes: MetadataRoute.Sitemap = [];
+  for (const c of countries) {
+    const frUrl = `${siteUrl}${localizedHref("countryDetail", "fr", { slug: c.slug })}`;
+    const enUrl = `${siteUrl}${localizedHref("countryDetail", "en", { slug: c.slug })}`;
+    const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
+    const lastModified = new Date(c.updatedAt);
 
-  const jobRoutes: MetadataRoute.Sitemap = jobs.map((j) => ({
-    url: `${siteUrl}/emplois/${j.slug}`,
-    lastModified: new Date(j.syncedAt),
-    changeFrequency: "hourly",
-    priority: 0.8,
-  }));
+    countryRoutes.push(
+      {
+        url: frUrl,
+        lastModified,
+        changeFrequency: "daily",
+        priority: 0.9,
+        alternates: { languages },
+      },
+      {
+        url: enUrl,
+        lastModified,
+        changeFrequency: "daily",
+        priority: 0.9,
+        alternates: { languages },
+      }
+    );
+  }
 
-  const blogRoutes: MetadataRoute.Sitemap = posts.map((post) => ({
-    url: `${siteUrl}/blog/${post.slug}`,
-    lastModified: new Date(post.updatedAt),
-    changeFrequency: "weekly",
-    priority: 0.85,
-  }));
+  const programRoutes: MetadataRoute.Sitemap = [];
+  for (const p of programs) {
+    const frUrl = `${siteUrl}${localizedHref("programDetail", "fr", {
+      slug: p.countrySlug,
+      programSlug: p.slug,
+    })}`;
+    const enUrl = `${siteUrl}${localizedHref("programDetail", "en", {
+      slug: p.countrySlug,
+      programSlug: p.slug,
+    })}`;
+    const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
+    const lastModified = new Date(p.updatedAt);
+
+    programRoutes.push(
+      {
+        url: frUrl,
+        lastModified,
+        changeFrequency: "daily",
+        priority: 0.85,
+        alternates: { languages },
+      },
+      {
+        url: enUrl,
+        lastModified,
+        changeFrequency: "daily",
+        priority: 0.85,
+        alternates: { languages },
+      }
+    );
+  }
+
+  const jobRoutes: MetadataRoute.Sitemap = [];
+  for (const j of jobs) {
+    const frUrl = `${siteUrl}${localizedHref("jobDetail", "fr", { slug: j.slug })}`;
+    const enUrl = `${siteUrl}${localizedHref("jobDetail", "en", { slug: j.slug })}`;
+    const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
+    const lastModified = new Date(j.syncedAt);
+
+    jobRoutes.push(
+      {
+        url: frUrl,
+        lastModified,
+        changeFrequency: "hourly",
+        priority: 0.8,
+        alternates: { languages },
+      },
+      {
+        url: enUrl,
+        lastModified,
+        changeFrequency: "hourly",
+        priority: 0.8,
+        alternates: { languages },
+      }
+    );
+  }
+
+  const postsByGroup = new Map<string, BlogPostRecord[]>();
+  for (const post of posts) {
+    const groupKey = post.translationGroup || post.slug;
+    const list = postsByGroup.get(groupKey) ?? [];
+    list.push(post);
+    postsByGroup.set(groupKey, list);
+  }
+
+  const blogRoutes: MetadataRoute.Sitemap = [];
+  for (const groupPosts of postsByGroup.values()) {
+    const frPost = groupPosts.find((p) => p.locale === "fr");
+    const enPost = groupPosts.find((p) => p.locale === "en");
+
+    const frUrl = frPost
+      ? `${siteUrl}${localizedHref("blogDetail", "fr", { slug: frPost.slug })}`
+      : `${siteUrl}/blog`;
+    const enUrl = enPost
+      ? `${siteUrl}${localizedHref("blogDetail", "en", { slug: enPost.slug })}`
+      : `${siteUrl}/en/blog`;
+
+    const languages: Record<string, string> = {};
+    if (frPost) {
+      languages.fr = frUrl;
+      languages["x-default"] = frUrl;
+    }
+    if (enPost) {
+      languages.en = enUrl;
+      languages["x-default"] = enUrl;
+    }
+
+    for (const post of groupPosts) {
+      const canonicalUrl = `${siteUrl}${localizedHref("blogDetail", post.locale, {
+        slug: post.slug,
+      })}`;
+      blogRoutes.push({
+        url: canonicalUrl,
+        lastModified: new Date(post.updatedAt),
+        changeFrequency: "weekly",
+        priority: 0.85,
+        alternates: { languages },
+      });
+    }
+  }
 
   return [
     ...staticRoutes,

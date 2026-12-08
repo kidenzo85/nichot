@@ -200,9 +200,13 @@ export interface PassportMobilityProfile {
   destinations: VisaFreeDestination[];
 }
 
+export type ContentLocale = "fr" | "en";
+
 export interface BlogPostRecord {
   id: string;
   slug: string;
+  locale: ContentLocale;
+  translationGroup: string;
   title: string;
   excerpt: string;
   aioSummary: string[];
@@ -213,6 +217,7 @@ export interface BlogPostRecord {
   authorRole: string;
   readingTimeMinutes: number;
   primaryKeyword: string;
+  secondaryKeywords: string[];
   faq: FaqItem[];
   affiliateLinks: AffiliateLinkItem[];
   seoTitle: string;
@@ -280,9 +285,25 @@ export interface UserRecord {
   cvCredits: number;
   hasAllAccessPass: boolean;
   unlockedProgramSlugs: string[];
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
+  verificationTokenHash: string | null;
+  verificationTokenExpiresAt: string | null;
+  verificationSentAt: string | null;
+  verificationAttempts: number;
+  verificationResendCount: number;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PublicUser = Omit<
+  UserRecord,
+  | "passwordHash"
+  | "verificationTokenHash"
+  | "verificationTokenExpiresAt"
+  | "verificationAttempts"
+  | "verificationResendCount"
+>;
 
 export interface OrderRecord {
   id: string;

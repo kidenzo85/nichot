@@ -5,7 +5,10 @@ import { usePathname } from "next/navigation";
 import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, Route, ShieldCheck, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
+import { useLocale } from "./locale-provider";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
+import { localizedHref, switchLocalePathname } from "@/lib/i18n/routes";
+import { getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import type { CurrencyCode } from "@/types/domain";
 
 interface SiteHeaderProps {
@@ -15,73 +18,119 @@ interface SiteHeaderProps {
   userName: string | null;
 }
 
-const NAV_ITEMS = [
-  { href: "/", label: "Accueil", icon: Home },
-  { href: "/pays", label: "Pays", icon: Globe2 },
-  { href: "/emplois", label: "Emplois", icon: Briefcase },
-  { href: "/procedures", label: "Je suis ma procédure", icon: Route },
-  { href: "/cv-studio", label: "Faire mon CV", icon: FileText },
-  { href: "/blog", label: "Guides", icon: Newspaper },
-];
-
 export function SiteHeader({
   syncIntervalMinutes,
   lastSyncLabel,
   userRole,
   userName,
 }: SiteHeaderProps) {
-  const pathname = usePathname();
+  const pathname = usePathname() || "/";
+  const { locale, alternatePath } = useLocale();
+  const isEn = locale === "en";
   const { currency, setCurrency } = useCurrency();
   const { visitorCountry, setVisitorCountry } = useVisitorCountry();
 
+  const homeHref = localizedHref("home", locale);
+  const frSwitchHref = switchLocalePathname(pathname, "fr", alternatePath);
+  const enSwitchHref = switchLocalePathname(pathname, "en", alternatePath);
+
+  const navItems = [
+    { href: localizedHref("home", locale), label: isEn ? "Home" : "Accueil", icon: Home },
+    { href: localizedHref("countries", locale), label: isEn ? "Countries" : "Pays", icon: Globe2 },
+    { href: localizedHref("jobs", locale), label: isEn ? "Jobs" : "Emplois", icon: Briefcase },
+    {
+      href: localizedHref("procedures", locale),
+      label: isEn ? "My Visa Guide" : "Je suis ma procédure",
+      icon: Route,
+    },
+    {
+      href: localizedHref("cvStudio", locale),
+      label: isEn ? "Resume Studio" : "Faire mon CV",
+      icon: FileText,
+    },
+    { href: localizedHref("blog", locale), label: isEn ? "Guides" : "Guides", icon: Newspaper },
+  ];
+
   return (
     <header className="no-print sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-      {/* Bandeau de confiance, géolocalisation visiteur & devise */}
+      {/* Bandeau de confiance, géolocalisation visiteur, devise & sélecteur FR/EN */}
       <div className="bg-[#0F2A4A] px-3 py-1.5 text-xs text-slate-100 sm:px-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 font-medium">
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="sm:hidden">
-              À jour {lastSyncLabel} · {syncIntervalMinutes}m
+              {isEn
+                ? `Updated ${lastSyncLabel} · ${syncIntervalMinutes}m`
+                : `À jour ${lastSyncLabel} · ${syncIntervalMinutes}m`}
             </span>
             <span className="hidden sm:inline">
-              Données vérifiées · Mis à jour {lastSyncLabel} (cycle auto toutes les{" "}
-              {syncIntervalMinutes} min)
+              {isEn
+                ? `Verified data · Updated ${lastSyncLabel} (auto sync every ${syncIntervalMinutes} min)`
+                : `Données vérifiées · Mis à jour ${lastSyncLabel} (cycle auto toutes les ${syncIntervalMinutes} min)`}
             </span>
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="visitor-country-select" className="hidden text-slate-300 md:inline">
-              Votre pays :
+              {isEn ? "Your country:" : "Votre pays :"}
             </label>
             <select
               id="visitor-country-select"
-              aria-label="Pays du visiteur"
+              aria-label={isEn ? "Visitor country" : "Pays du visiteur"}
               value={visitorCountry}
               onChange={(e) => setVisitorCountry(e.target.value)}
-              className="min-h-[30px] max-w-[130px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white"
+              className="min-h-[30px] max-w-[140px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white sm:max-w-[190px]"
             >
               {VISITOR_COUNTRY_OPTIONS.map((opt) => (
                 <option key={opt.slug} value={opt.slug}>
-                  {opt.flagEmoji} {opt.name}
+                  {opt.flagEmoji} {getLocalizedCountryLabel(opt, locale)}
                 </option>
               ))}
             </select>
 
             <label htmlFor="currency-select" className="hidden text-slate-300 lg:inline">
-              Devise :
+              {isEn ? "Currency:" : "Devise :"}
             </label>
             <select
               id="currency-select"
-              aria-label="Devise d'affichage"
+              aria-label={isEn ? "Display currency" : "Devise d'affichage"}
               value={currency}
               onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
               className="min-h-[30px] rounded-md border border-slate-600 bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white"
             >
-              <option value="XAF">FCFA</option>
+              <option value="XAF">{isEn ? "XAF (FCFA)" : "FCFA"}</option>
               <option value="EUR">Euro (€)</option>
-              <option value="CAD">Dollar CA ($)</option>
-              <option value="USD">Dollar US ($)</option>
+              <option value="CAD">{isEn ? "CAD ($)" : "Dollar CA ($)"}</option>
+              <option value="USD">{isEn ? "USD ($)" : "Dollar US ($)"}</option>
             </select>
+
+            <div
+              role="group"
+              aria-label={isEn ? "Switch language" : "Choisir la langue"}
+              className="inline-flex items-center overflow-hidden rounded-md border border-slate-500 bg-[#1E3A5F] text-[11px] font-bold"
+            >
+              <Link
+                href={frSwitchHref}
+                hrefLang="fr"
+                className={`px-2 py-1 transition ${
+                  locale === "fr"
+                    ? "bg-white text-[#0F2A4A]"
+                    : "text-slate-200 hover:bg-slate-700"
+                }`}
+              >
+                FR
+              </Link>
+              <Link
+                href={enSwitchHref}
+                hrefLang="en"
+                className={`px-2 py-1 transition ${
+                  locale === "en"
+                    ? "bg-white text-[#0F2A4A]"
+                    : "text-slate-200 hover:bg-slate-700"
+                }`}
+              >
+                EN
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -89,7 +138,7 @@ export function SiteHeader({
       {/* Navigation principale */}
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5">
         <Link
-          href="/"
+          href={homeHref}
           className="flex shrink-0 items-center gap-2 rounded-xl px-1 py-0.5 text-left transition hover:opacity-90 sm:gap-2.5"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F2A4A] to-[#0D9488] text-white shadow-sm sm:h-11 sm:w-11">
@@ -100,20 +149,25 @@ export function SiteHeader({
               Nichot
             </span>
             <span className="block whitespace-nowrap text-[11px] font-medium text-slate-600 sm:hidden">
-              Emploi · Procédures · CV
+              {isEn ? "Jobs · Visas · Resumes" : "Emploi · Procédures · CV"}
             </span>
             <span className="hidden whitespace-nowrap text-[11px] font-medium text-slate-600 sm:block">
-              Travail, Procédures &amp; CV sur-mesure
+              {isEn
+                ? "Jobs, Official Visas & ATS Resumes"
+                : "Travail, Procédures & CV sur-mesure"}
             </span>
           </div>
         </Link>
 
         {/* Liens Desktop */}
-        <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
-          {NAV_ITEMS.map((item) => {
+        <nav
+          aria-label={isEn ? "Main navigation" : "Navigation principale"}
+          className="hidden items-center gap-1 lg:flex"
+        >
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              item.href === homeHref ? pathname === homeHref : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
@@ -134,15 +188,15 @@ export function SiteHeader({
         {/* Actions droite */}
         <div className="flex shrink-0 items-center gap-2">
           <Link
-            href="/tarifs"
+            href={localizedHref("pricing", locale)}
             className="hidden whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-100 sm:inline-flex"
           >
-            Packs &amp; Tarifs
+            {isEn ? "Packs & Pricing" : "Packs & Tarifs"}
           </Link>
 
           {userRole === "admin" && (
             <Link
-              href="/admin"
+              href={localizedHref("admin", locale)}
               className="hidden items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900 transition hover:bg-emerald-100 md:inline-flex"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -151,11 +205,11 @@ export function SiteHeader({
           )}
 
           <Link
-            href="/mon-espace"
+            href={localizedHref("account", locale)}
             className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0D9488] px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#0F766E] sm:px-4"
           >
             <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{userName ? userName.split(" ")[0] : "Mon espace"}</span>
+            <span>{userName ? userName.split(" ")[0] : isEn ? "My Account" : "Mon espace"}</span>
           </Link>
         </div>
       </div>

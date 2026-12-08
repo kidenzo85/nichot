@@ -8,11 +8,17 @@ import { evaluateProgramEligibility } from "@/lib/eligibility";
 import { formatPriceFromEur } from "@/lib/currency";
 import { INITIAL_BLOG_POSTS } from "@/db/seed-blog";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
-import { INITIAL_PROGRAMS } from "@/db/seed-countries";
+import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 import { INITIAL_MULTINATIONAL_ALERTS } from "@/db/seed-multinationals";
 import { PASSPORT_MOBILITY_PROFILES } from "@/db/seed-passports";
 import { simulateImmigrationCost } from "@/lib/cost-simulator";
-import { mapIsoToVisitorCountry, prioritizeByVisitorCountry } from "@/lib/geo-shared";
+import {
+  VISITOR_COUNTRY_OPTIONS,
+  getVisitorCountryOption,
+  isValidVisitorCountrySlug,
+  mapIsoToVisitorCountry,
+  prioritizeByVisitorCountry,
+} from "@/lib/geo-shared";
 
 describe("Moteur Markdown SEO / AIO / GEO", () => {
   it("compile les titres, tableaux et listes sans laisser de balises brutes ** ou ###", () => {
@@ -158,11 +164,35 @@ describe("Simulateur de coûts, Géolocalisation & Nouveaux Modules", () => {
     expect(familyWithOfferResult.proofOfFundsEur).toBe(0);
   });
 
-  it("détecte le pays du visiteur et priorise les éléments locaux", () => {
+  it("détecte le pays du visiteur sur la liste mondiale et priorise les éléments locaux", () => {
+    expect(VISITOR_COUNTRY_OPTIONS.length).toBeGreaterThanOrEqual(195);
+
+    const slugs = VISITOR_COUNTRY_OPTIONS.map((c) => c.slug);
+    const isos = VISITOR_COUNTRY_OPTIONS.map((c) => c.isoCode);
+    expect(new Set(slugs).size).toBe(VISITOR_COUNTRY_OPTIONS.length);
+    expect(new Set(isos).size).toBe(VISITOR_COUNTRY_OPTIONS.length);
+
+    for (const seeded of INITIAL_COUNTRIES) {
+      expect(isValidVisitorCountrySlug(seeded.slug), `Slug manquant: ${seeded.slug}`).toBe(true);
+    }
+
     expect(mapIsoToVisitorCountry("GA")).toBe("gabon");
     expect(mapIsoToVisitorCountry("cm")).toBe("cameroun");
     expect(mapIsoToVisitorCountry("CI")).toBe("cote-divoire");
     expect(mapIsoToVisitorCountry("SN")).toBe("senegal");
+    expect(mapIsoToVisitorCountry("MA")).toBe("maroc");
+    expect(mapIsoToVisitorCountry("BE")).toBe("belgique");
+    expect(mapIsoToVisitorCountry("CH")).toBe("suisse");
+    expect(mapIsoToVisitorCountry("US")).toBe("usa");
+    expect(mapIsoToVisitorCountry("JP")).toBe("japon");
+    expect(mapIsoToVisitorCountry("BR")).toBe("bresil");
+    expect(mapIsoToVisitorCountry("AE")).toBe("emirats");
+    expect(mapIsoToVisitorCountry("ZA")).toBe("afrique-du-sud");
+    expect(mapIsoToVisitorCountry("IN")).toBe("inde");
+    expect(mapIsoToVisitorCountry("AU")).toBe("australie");
+    expect(mapIsoToVisitorCountry("ZZ")).toBeNull();
+
+    expect(getVisitorCountryOption("slug-inconnu").slug).toBe("gabon");
 
     const ordered = prioritizeByVisitorCountry(
       [

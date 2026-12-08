@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/config";
 import type {
   CvComplianceCheck,
   CvCountryStandard,
@@ -17,8 +18,10 @@ import {
   CV_ACCENT_COLORS,
   CV_PROGRAM_SPECS,
   CV_STANDARD_SPECS,
+  CV_STANDARD_SPECS_EN,
   CV_TEMPLATES,
   getAvailableTemplatesForContext,
+  getCvStandardSpecs,
   resolveCountryStandard,
   type CvAccentPalette,
   type CvProgramSpec,
@@ -44,8 +47,10 @@ export {
   CV_ACCENT_COLORS,
   CV_PROGRAM_SPECS,
   CV_STANDARD_SPECS,
+  CV_STANDARD_SPECS_EN,
   CV_TEMPLATES,
   getAvailableTemplatesForContext,
+  getCvStandardSpecs,
   resolveCountryStandard,
   getCountryStarterProfile,
   getSectorAchievementSuggestions,
@@ -82,6 +87,7 @@ export interface CvGenerationInput {
   photoDataUrl?: string | null;
   autoOptimize?: boolean;
   mode?: CvMode;
+  locale?: Locale;
 }
 
 export interface GeneratedCvOutput {
@@ -98,7 +104,7 @@ export interface GeneratedCvOutput {
   complianceChecks: CvComplianceCheck[];
   appliedTemplateId: CvTemplateId;
   effectivePhotoAllowed: boolean;
-  pageSize: "Lettre US" | "A4";
+  pageSize: "Lettre US" | "US Letter" | "A4";
   language: CvLanguageCode;
 }
 
@@ -128,7 +134,6 @@ function matchesKeywordSemantically(corpus: string, keyword: string): boolean {
   if (!normKw) return false;
   if (corpus.includes(normKw)) return true;
 
-  // Vérification par racine sur les mots significatifs >= 5 caractères
   const words = normKw.split(/[\s/&,-]+/).filter((w) => w.length >= 5);
   if (words.length > 0 && words.every((w) => corpus.includes(w.slice(0, Math.max(5, w.length - 2))))) {
     return true;
@@ -185,7 +190,7 @@ function buildCoverLetter(params: {
  */
 export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
   const standardCountry = resolveCountryStandard(input.standardCountry);
-  const spec = CV_STANDARD_SPECS[standardCountry];
+  const spec = getCvStandardSpecs(input.locale ?? "fr")[standardCountry];
   const job = input.targetJob ?? null;
   const programSlug = input.targetProgramSlug ?? input.targetProgram?.slug ?? null;
   const programSpec = programSlug ? CV_PROGRAM_SPECS[programSlug] : undefined;
@@ -196,9 +201,11 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
 
   const language: CvLanguageCode =
     input.cvLanguage ??
-    (inferredMode === "program" && programSpec
-      ? programSpec.recommendedLanguage
-      : spec.defaultLanguage);
+    (input.locale === "en"
+      ? "en"
+      : inferredMode === "program" && programSpec
+        ? programSpec.recommendedLanguage
+        : spec.defaultLanguage);
 
   const templateContext = getAvailableTemplatesForContext({
     mode: inferredMode,
@@ -216,7 +223,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
   const effectivePhotoAllowed =
     spec.photoAllowed && CV_TEMPLATES[appliedTemplateId].supportsPhoto;
 
-  // 1. Optimisation et polissage des compétences
   let skillsPolishedCount = 0;
   const polishedSkillsRaw: string[] = [];
   const seenSkillKeys = new Set<string>();
@@ -240,7 +246,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     }
   }
 
-  // 2. Structuration et nettoyage des expériences
   const expResult = optimizeExperienceAchievements(input.experiences, {
     lang: language,
     autoOptimize,
@@ -258,7 +263,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     ].join(" ")
   );
 
-  // 3. Calcul ATS et détection des mots-clés
   let atsScore = 68;
   const matchedKeywords: string[] = [];
   const missingKeywords: string[] = [];
@@ -302,15 +306,16 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     atsScore = Math.min(96, 62 + completenessBonus);
   }
 
-  // Réordonner les compétences pour placer les mots-clés de l'offre en premier
   const prioritizedSkills = [...polishedSkillsRaw].sort((a, b) => {
-    const aMatched = matchedKeywords.some((k) =>
-      normalizeToken(a).includes(normalizeToken(k)) ||
-      normalizeToken(k).includes(normalizeToken(a))
+    const aMatched = matchedKeywords.some(
+      (k) =>
+        normalizeToken(a).includes(normalizeToken(k)) ||
+        normalizeToken(k).includes(normalizeToken(a))
     );
-    const bMatched = matchedKeywords.some((k) =>
-      normalizeToken(b).includes(normalizeToken(k)) ||
-      normalizeToken(k).includes(normalizeToken(b))
+    const bMatched = matchedKeywords.some(
+      (k) =>
+        normalizeToken(b).includes(normalizeToken(k)) ||
+        normalizeToken(k).includes(normalizeToken(b))
     );
     if (aMatched && !bMatched) return -1;
     if (!aMatched && bMatched) return 1;
@@ -320,7 +325,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
   const reorderedSkillsCount =
     prioritizedSkills.join("|") !== polishedSkillsRaw.join("|") ? 1 : 0;
 
-  // 4. Titre et Résumé intelligents
   const optimizedHeadline = buildSmartHeadline({
     rawHeadline: input.headline,
     targetJob: job,
@@ -346,7 +350,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     autoOptimize,
   });
 
-  // 5. Lettre d'accompagnement
   const coverLetter = buildCoverLetter({
     fullName: input.fullName,
     email: input.email,
@@ -360,7 +363,6 @@ export function buildTailoredCv(input: CvGenerationInput): GeneratedCvOutput {
     lang: language,
   });
 
-  // 6. Contrôle de conformité pays/programme
   const complianceChecks = evaluateComplianceChecks({
     spec,
     programSpec,

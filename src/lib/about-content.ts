@@ -74,15 +74,90 @@ export const ABOUT_STEPS: AboutStep[] = [
   },
 ];
 
+import type { Locale } from "@/lib/i18n/config";
+
+export const ABOUT_FAQ_EN: AboutFaqItem[] = [
+  {
+    question: "What is Nichot?",
+    answer:
+      "Nichot is an international career and work-visa guidance platform. It brings together local and sponsored international jobs, verified country immigration guides, step-by-step official visa checklists, and a country-compliant ATS resume builder.",
+  },
+  {
+    question: "Is Nichot free to use?",
+    answer:
+      "Browsing jobs, country profiles, immigration guides, and taking the 60-second eligibility test are 100% free. Optional packs unlock full official checklists (Horizon Pass, €39 for 3 months), extra resumes (Resume Pro Pass, from €8), or human review (€79).",
+  },
+  {
+    question: "Which countries does Nichot cover?",
+    answer:
+      "Nichot covers 16 key corridors including Canada, Lithuania, France, Germany, the United Kingdom, the United States, Australia, New Zealand, Portugal, UAE, China, Russia, Cameroon, Morocco, Senegal, and Ivory Coast with official programs and pay benchmarks.",
+  },
+  {
+    question: "Does Nichot guarantee a visa or job offer?",
+    answer:
+      "No. No legitimate platform can guarantee a visa, as only national immigration authorities decide outcomes. Nichot helps you follow official steps accurately, verify legitimate employers, and prepare strong documents without middlemen or fake job offers.",
+  },
+  {
+    question: "How does Nichot verify its information?",
+    answer:
+      "Country profiles and visa checklists cross-reference official government portals such as IRCC Canada, Make it in Germany, MIGRIS Lithuania, GOV.UK, and Service-Public. Automated sync checks keep jobs and program statuses current with timestamps shown on every page.",
+  },
+  {
+    question: "How does the Resume Studio work?",
+    answer:
+      "You select a destination standard (for instance Canada US-Letter with no headshot, Lithuania/EU Europass, Germany Lebenslauf, or UK CV) or a target job. The studio adapts keywords, scores ATS compatibility, drafts a cover letter, and exports PDF.",
+  },
+  {
+    question: "Can I use Nichot on my mobile phone?",
+    answer:
+      "Yes. Nichot is built mobile-first with large touch targets and clear language, scaling smoothly to tablets and desktop browsers without requiring any app installation.",
+  },
+  {
+    question: "How can I avoid fake overseas job scams?",
+    answer:
+      "Never pay an employer or broker for a job contract. Verify company registration on official government portals and confirm that any visa sponsorship request matches official ministry channels before sharing identity documents.",
+  },
+];
+
+export const ABOUT_STEPS_EN: AboutStep[] = [
+  {
+    name: "Run the free eligibility check",
+    text: "Answer simple profile questions and see which destination countries and official visa pathways match your background in 60 seconds.",
+  },
+  {
+    name: "Prepare a compliant file",
+    text: "Follow the official step-by-step checklist for your chosen program and format your resume to exact local ATS standards.",
+  },
+  {
+    name: "Apply and track milestones",
+    text: "Apply directly to verified employers, track your procedure progress in My Account, and manage every document in one hub.",
+  },
+];
+
+export function getAboutContent(locale: Locale = "fr") {
+  return locale === "en"
+    ? { faq: ABOUT_FAQ_EN, steps: ABOUT_STEPS_EN }
+    : { faq: ABOUT_FAQ, steps: ABOUT_STEPS };
+}
+
 interface AboutJsonLdInput {
   siteUrl: string;
   countriesCount: number;
   programsCount: number;
+  locale?: Locale;
 }
 
-export function buildAboutJsonLd({ siteUrl, countriesCount, programsCount }: AboutJsonLdInput) {
+export function buildAboutJsonLd({
+  siteUrl,
+  countriesCount,
+  programsCount,
+  locale = "fr",
+}: AboutJsonLdInput) {
+  const isEn = locale === "en";
   const orgId = `${siteUrl}/#organization`;
-  const pageUrl = `${siteUrl}/a-propos`;
+  const pageUrl = isEn ? `${siteUrl}/en/about` : `${siteUrl}/a-propos`;
+  const homeUrl = isEn ? `${siteUrl}/en` : siteUrl;
+  const { faq, steps } = getAboutContent(locale);
 
   return {
     "@context": "https://schema.org",
@@ -92,24 +167,70 @@ export function buildAboutJsonLd({ siteUrl, countriesCount, programsCount }: Abo
         "@id": orgId,
         name: "Nichot",
         url: siteUrl,
-        slogan: "Travail, visa et CV sur-mesure, sans intermédiaire",
-        description:
-          "Plateforme gratuite d'orientation professionnelle internationale : offres d'emploi locales et internationales, procédures officielles d'immigration guidées et générateur de CV par pays.",
-        areaServed: ["CM", "CA", "LT", "FR", "DE", "CN", "RU", "US"],
-        availableLanguage: "fr",
-        knowsAbout: [
-          "Immigration professionnelle",
-          "Visa de travail",
-          "Entrée Express Canada",
-          "Passeport Talent France",
-          "Carte Bleue européenne",
-          "CV ATS",
-          "Offres d'emploi internationales",
+        slogan: isEn
+          ? "Jobs, official work visas, and ATS resumes without middlemen"
+          : "Travail, visa et CV sur-mesure, sans intermédiaire",
+        description: isEn
+          ? "International career and work-visa orientation platform: local and sponsored international jobs, verified government visa checklists, cost calculator, and country-standard ATS resume builder."
+          : "Plateforme gratuite d'orientation professionnelle internationale : offres d'emploi locales et internationales, procédures officielles d'immigration guidées et générateur de CV par pays.",
+        areaServed: [
+          "CM",
+          "CA",
+          "LT",
+          "FR",
+          "DE",
+          "CN",
+          "RU",
+          "US",
+          "AU",
+          "NZ",
+          "GB",
+          "PT",
+          "AE",
+          "MA",
+          "SN",
+          "CI",
         ],
+        availableLanguage: ["fr", "en"],
+        knowsAbout: isEn
+          ? [
+              "Work visa immigration",
+              "Canada Express Entry",
+              "Germany Opportunity Card (Chancenkarte)",
+              "UK Skilled Worker Visa",
+              "France Talent Passport",
+              "EU Blue Card Lithuania",
+              "ATS Resume formatting",
+              "Sponsored international jobs",
+            ]
+          : [
+              "Immigration professionnelle",
+              "Visa de travail",
+              "Entrée Express Canada",
+              "Passeport Talent France",
+              "Carte Bleue européenne",
+              "CV ATS",
+              "Offres d'emploi internationales",
+            ],
         makesOffer: [
-          { "@type": "Offer", name: "Pass CV Pro", price: "8", priceCurrency: "EUR" },
-          { "@type": "Offer", name: "Pass Horizon Tout-Accès (3 mois)", price: "39", priceCurrency: "EUR" },
-          { "@type": "Offer", name: "Vérification Express Conseiller", price: "79", priceCurrency: "EUR" },
+          {
+            "@type": "Offer",
+            name: isEn ? "Resume Pro Pass" : "Pass CV Pro",
+            price: "8",
+            priceCurrency: "EUR",
+          },
+          {
+            "@type": "Offer",
+            name: isEn ? "Horizon All-Access Pass (3 months)" : "Pass Horizon Tout-Accès (3 mois)",
+            price: "39",
+            priceCurrency: "EUR",
+          },
+          {
+            "@type": "Offer",
+            name: isEn ? "Advisor Express File Review" : "Vérification Express Conseiller",
+            price: "79",
+            priceCurrency: "EUR",
+          },
         ],
       },
       {
@@ -117,16 +238,20 @@ export function buildAboutJsonLd({ siteUrl, countriesCount, programsCount }: Abo
         "@id": `${siteUrl}/#website`,
         name: "Nichot",
         url: siteUrl,
-        inLanguage: "fr",
+        inLanguage: ["fr", "en"],
         publisher: { "@id": orgId },
       },
       {
         "@type": "AboutPage",
         "@id": `${pageUrl}#webpage`,
         url: pageUrl,
-        name: "À propos de Nichot : emploi à l'étranger, visa et CV sans intermédiaire",
-        description: `Nichot analyse ${countriesCount} pays et ${programsCount} programmes officiels d'immigration, rassemble des offres d'emploi et génère des CV adaptés à chaque pays.`,
-        inLanguage: "fr",
+        name: isEn
+          ? "About Nichot: international jobs, work visas, and ATS resumes"
+          : "À propos de Nichot : emploi à l'étranger, visa et CV sans intermédiaire",
+        description: isEn
+          ? `Nichot tracks ${countriesCount} destination countries and ${programsCount} official work-visa pathways, curates multi-country jobs, and formats country-compliant ATS resumes.`
+          : `Nichot analyse ${countriesCount} pays et ${programsCount} programmes officiels d'immigration, rassemble des offres d'emploi et génère des CV adaptés à chaque pays.`,
+        inLanguage: locale,
         dateModified: ABOUT_LAST_REVIEWED,
         isPartOf: { "@id": `${siteUrl}/#website` },
         about: { "@id": orgId },
@@ -141,15 +266,27 @@ export function buildAboutJsonLd({ siteUrl, countriesCount, programsCount }: Abo
         "@type": "BreadcrumbList",
         "@id": `${pageUrl}#breadcrumb`,
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Accueil", item: siteUrl },
-          { "@type": "ListItem", position: 2, name: "À propos", item: pageUrl },
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: homeUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "About" : "À propos",
+            item: pageUrl,
+          },
         ],
       },
       {
         "@type": "HowTo",
         "@id": `${pageUrl}#howto`,
-        name: "Comment utiliser Nichot pour préparer son projet de travail à l'étranger",
-        step: ABOUT_STEPS.map((step, index) => ({
+        name: isEn
+          ? "How to use Nichot to plan your international move and work visa"
+          : "Comment utiliser Nichot pour préparer son projet de travail à l'étranger",
+        step: steps.map((step, index) => ({
           "@type": "HowToStep",
           position: index + 1,
           name: step.name,
@@ -159,7 +296,7 @@ export function buildAboutJsonLd({ siteUrl, countriesCount, programsCount }: Abo
       {
         "@type": "FAQPage",
         "@id": `${pageUrl}#faq`,
-        mainEntity: ABOUT_FAQ.map((item) => ({
+        mainEntity: faq.map((item) => ({
           "@type": "Question",
           name: item.question,
           acceptedAnswer: { "@type": "Answer", text: item.answer },

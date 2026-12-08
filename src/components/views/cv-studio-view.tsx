@@ -1,0 +1,129 @@
+import {
+  getUserById,
+  listCountries,
+  listJobs,
+  listPrograms,
+} from "@/db/repository";
+import { getCurrentSession } from "@/lib/auth";
+import { detectVisitorCountryFromServer } from "@/lib/geo";
+import { resolveCountryStandard } from "@/lib/cv-standards";
+import type { Locale } from "@/lib/i18n/config";
+import {
+  localizeCountries,
+  localizeJobs,
+  localizePrograms,
+} from "@/lib/i18n/data-en";
+import { localizedHref } from "@/lib/i18n/routes";
+import { PageBreadcrumb } from "@/components/page-breadcrumb";
+import { CvStudioClient } from "@/components/cv-studio-client";
+import type { CvCountryStandard, CvMode } from "@/types/domain";
+
+export async function CvStudioView({
+  locale,
+  standard,
+  country,
+  jobId,
+  program,
+  profession,
+  mode,
+}: {
+  locale: Locale;
+  standard?: string;
+  country?: string;
+  jobId?: string;
+  program?: string;
+  profession?: string;
+  mode?: string;
+}) {
+  const isEn = locale === "en";
+
+  const [rawJobs, rawPrograms, rawCountries, session, detectedVisitor] = await Promise.all([
+    listJobs(),
+    listPrograms(),
+    listCountries(),
+    getCurrentSession().catch(() => null),
+    detectVisitorCountryFromServer().catch(() => ({
+      slug: "cameroun",
+      source: "default" as const,
+    })),
+  ]);
+
+  const jobs = localizeJobs(rawJobs, locale);
+  const programs = localizePrograms(rawPrograms, locale);
+  const countries = localizeCountries(rawCountries, locale);
+
+  const userRecord = session ? await getUserById(session.userId).catch(() => null) : null;
+  const initialUser = userRecord
+    ? {
+        fullName: userRecord.fullName,
+        email: userRecord.email,
+        profession: userRecord.profession,
+        targetCountry: userRecord.targetCountry,
+        originCountry: userRecord.originCountry,
+        languages: userRecord.languages,
+      }
+    : null;
+
+  const matchedJob = jobId
+    ? jobs.find((j) => j.id === jobId || j.slug === jobId) ?? null
+    : null;
+  const matchedProgram = program
+    ? programs.find((p) => p.slug === program || p.id === program) ?? null
+    : null;
+
+  let initialMode: CvMode = "free";
+  if (matchedJob || mode === "job") {
+    initialMode = "job";
+  } else if (matchedProgram || mode === "program") {
+    initialMode = "program";
+  }
+
+  let initialStandard: CvCountryStandard = resolveCountryStandard(detectedVisitor.slug);
+  if (matchedJob) {
+    initialStandard = resolveCountryStandard(matchedJob.countrySlug);
+  } else if (matchedProgram) {
+    initialStandard = resolveCountryStandard(matchedProgram.countrySlug);
+  } else if (standard || country) {
+    initialStandard = resolveCountryStandard(standard || country);
+  }
+
+  return (
+    <div>
+      <div className="no-print">
+        <PageBreadcrumb
+          backHref={localizedHref("home", locale)}
+          backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}
+          items={[
+            { label: isEn ? "Home" : "Accueil", href: localizedHref("home", locale) },
+            { label: isEn ? "Resume Studio" : "Studio CV" },
+          ]}
+        />
+
+        <header className="mb-8">
+          <h1 className="font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
+            {isEn
+              ? "Build a winning resume, free-style or targeted"
+              : "Créer un CV parfait, libre ou ciblé"}
+          </h1>
+          <p className="mt-2 max-w-3xl text-base text-slate-600">
+            {isEn
+              ? "Pick a modern template for open applications, or switch to Job / Immigration Program mode to enforce official destination rules and ATS keywords."
+              : "Choisis un modèle moderne pour une candidature libre, ou active le mode Offre / Programme pour appliquer automatiquement le format officiel et les mots-clés attendus."}
+          </p>
+        </header>
+      </div>
+
+      <CvStudioClient
+        jobs={jobs}
+        programs={programs}
+        countries={countries}
+        initialMode={initialMode}
+        initialStandard={initialStandard}
+        initialJobId={matchedJob?.id ?? jobId ?? null}
+        initialProgramSlug={matchedProgram?.slug ?? program ?? null}
+        initialProfession={profession ?? null}
+        initialUser={initialUser}
+      />
+    </div>
+  );
+}

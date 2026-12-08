@@ -2,12 +2,18 @@ import { revalidatePath } from "next/cache";
 import {
   appendSyncLog,
   createOrUpdateJob,
+  deactivateJobsByIds,
   getSyncSettings,
   listJobs,
   touchProgramsAndCountriesSyncTimestamp,
   updateSyncSettings,
 } from "@/db/repository";
-import type { JobRecord, SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
+import {
+  fetchAllMultiCountryJobFeeds,
+  isExcludedEarlyCareerOrRestrictedTitle,
+} from "@/lib/job-feeds";
+import { STATIC_ROUTE_PAIRS } from "@/lib/i18n/routes";
+import type { SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
 
 export interface SyncExecutionResult {
   executed: boolean;
@@ -16,136 +22,20 @@ export interface SyncExecutionResult {
   log?: SyncLogRecord;
 }
 
-interface ArbeitnowApiJob {
-  slug?: string;
-  company_name?: string;
-  title?: string;
-  description?: string;
-  remote?: boolean;
-  url?: string;
-  tags?: string[];
-  job_types?: string[];
-  location?: string;
-  created_at?: number;
-}
-
-function mapLocationToCountrySlug(location: string): string {
-  const lower = location.toLowerCase();
-  if (lower.includes("germany") || lower.includes("berlin") || lower.includes("munich")) {
-    return "allemagne";
-  }
-  if (lower.includes("france") || lower.includes("paris") || lower.includes("lyon")) {
-    return "france";
-  }
-  if (lower.includes("canada") || lower.includes("toronto") || lower.includes("montreal")) {
-    return "canada";
-  }
-  if (lower.includes("lithuania") || lower.includes("vilnius") || lower.includes("kaunas")) {
-    return "lituanie";
-  }
-  if (lower.includes("china") || lower.includes("shanghai") || lower.includes("shenzhen")) {
-    return "chine";
-  }
-  if (lower.includes("russia") || lower.includes("moscow")) {
-    return "russie";
-  }
-  if (lower.includes("cameroon") || lower.includes("douala") || lower.includes("yaounde")) {
-    return "cameroun";
-  }
-  if (lower.includes("united states") || lower.includes("usa") || lower.includes("austin")) {
-    return "usa";
-  }
-  return "allemagne";
-}
-
-function stripHtmlTags(raw: string): string {
-  return raw
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 420);
-}
-
-async function fetchExternalArbeitnowJobs(): Promise<JobRecord[]> {
-  try {
-    const response = await fetch("https://www.arbeitnow.com/api/job-board-api", {
-      signal: AbortSignal.timeout(5000),
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return [];
-    const payload = (await response.json()) as { data?: ArbeitnowApiJob[] };
-    const items = payload.data ?? [];
-    const nowIso = new Date().toISOString();
-
-    return items.slice(0, 6).map((item, idx) => {
-      const slugBase = (item.slug || `ext-arbeitnow-${idx}`)
-        .toLowerCase()
-        .replace(/[^a-z0-9-]/g, "-")
-        .slice(0, 72);
-      const location = item.location || "Europe";
-      const countrySlug = mapLocationToCountrySlug(location);
-      const tags = (item.tags ?? []).slice(0, 5);
-      const descriptionText = stripHtmlTags(item.description || "");
-      const hasVisaKeyword =
-        descriptionText.toLowerCase().includes("visa") ||
-        tags.some((t) => t.toLowerCase().includes("visa"));
-
-      return {
-        id: `ext-an-${slugBase}`,
-        slug: `ext-${slugBase}`,
-        externalId: `arbeitnow:${item.slug || idx}`,
-        title: item.title || "Poste International Tech & Opérations",
-        company: item.company_name || "Entreprise Partenaire Europe",
-        countrySlug,
-        city: location,
-        jobScope: "international",
-        visaSponsorship: hasVisaKeyword || Boolean(item.remote),
-        remoteAllowed: Boolean(item.remote),
-        sector: tags[0] || "Informatique & Tech",
-        contractType: item.job_types?.[0] || "CDI",
-        salaryLabel: "Selon profil et barème local",
-        experienceLevel: "2+ ans",
-        languages: ["Anglais"],
-        description:
-          descriptionText ||
-          "Opportunité internationale synchronisée automatiquement via flux partenaire.",
-        requirements: tags.length > 0 ? tags : ["Expérience confirmée", "Anglais B2"],
-        keywords: tags.length > 0 ? tags : ["International", "Europe"],
-        applyUrl: item.url || "https://www.arbeitnow.com/",
-        sourceName: "Arbeitnow Live Feed",
-        isFeatured: false,
-        isActive: true,
-        publishedAt: item.created_at
-          ? new Date(item.created_at * 1000).toISOString()
-          : nowIso,
-        syncedAt: nowIso,
-      } satisfies JobRecord;
-    });
-  } catch {
-    return [];
-  }
-}
+const EXTERNAL_JOB_MAX_AGE_MS = 14 * 86_400_000;
 
 function safeRevalidatePaths(): void {
   const paths = [
-    "/",
-    "/pays",
-    "/emplois",
-    "/blog",
-    "/procedures",
-    "/simulateur",
-    "/sans-visa",
-    "/implantations",
-    "/a-propos",
+    ...STATIC_ROUTE_PAIRS.filter((p) => p.indexable).flatMap((p) => [p.fr, p.en]),
     "/sitemap.xml",
     "/llms.txt",
+    "/llms-full.txt",
   ];
   for (const p of paths) {
     try {
       revalidatePath(p);
     } catch {
-      // Ignoré hors contexte serveur Next.js (ex: tests unitaires Vitest)
+      // Ignored outside Next.js server request context (e.g. Vitest unit tests)
     }
   }
 }
@@ -171,6 +61,7 @@ export async function runScheduledSync(options: {
 
   let itemsAdded = 0;
   let itemsUpdated = 0;
+  let syncedCountriesCount = 0;
   const details: Record<string, unknown> = {
     intervalMinutes: settings.intervalMinutes,
   };
@@ -182,16 +73,45 @@ export async function runScheduledSync(options: {
       const existingExternalIds = new Set(
         existingBefore.map((j) => j.externalId).filter(Boolean)
       );
-      const fetchedJobs = await fetchExternalArbeitnowJobs();
-      for (const job of fetchedJobs) {
-        if (job.externalId && !existingExternalIds.has(job.externalId)) {
+      const existingSlugs = new Set(existingBefore.map((j) => j.slug));
+
+      const feedResult = await fetchAllMultiCountryJobFeeds();
+      const refreshedIds = new Set(feedResult.jobs.map((j) => j.id));
+
+      for (const job of feedResult.jobs) {
+        const isNew =
+          (!job.externalId || !existingExternalIds.has(job.externalId)) &&
+          !existingSlugs.has(job.slug);
+        if (isNew) {
           itemsAdded += 1;
         } else {
           itemsUpdated += 1;
         }
         await createOrUpdateJob(job);
       }
-      details.externalJobsFetched = fetchedJobs.length;
+
+      const staleIds = existingBefore
+        .filter((j) => {
+          if (!j.id.startsWith("ext-") || refreshedIds.has(j.id)) return false;
+          if (isExcludedEarlyCareerOrRestrictedTitle(j.title)) return true;
+          const ageMs = Date.now() - new Date(j.syncedAt).getTime();
+          return Number.isFinite(ageMs) && ageMs > EXTERNAL_JOB_MAX_AGE_MS;
+        })
+        .map((j) => j.id);
+
+      const deactivatedCount = await deactivateJobsByIds(staleIds);
+
+      syncedCountriesCount = Object.keys(feedResult.countryBreakdown).length;
+      details.externalJobsFetched = feedResult.jobs.length;
+      details.sources = feedResult.sourceBreakdown;
+      details.countries = feedResult.countryBreakdown;
+      details.deactivatedStaleJobs = deactivatedCount;
+      if (feedResult.errors.length > 0) {
+        details.feedErrors = feedResult.errors;
+        if (feedResult.jobs.length === 0) {
+          status = "partial";
+        }
+      }
     }
 
     if (settings.syncProgramsEnabled) {
@@ -221,6 +141,8 @@ export async function runScheduledSync(options: {
   });
 
   const durationMs = Date.now() - startedAt;
+  const countriesSuffix =
+    syncedCountriesCount > 0 ? ` sur ${syncedCountriesCount} pays` : "";
   const log: SyncLogRecord = {
     id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     triggerType: options.triggerType,
@@ -228,7 +150,7 @@ export async function runScheduledSync(options: {
     itemsAdded,
     itemsUpdated,
     durationMs,
-    summary: `Synchro ${options.triggerType} : +${itemsAdded} ajout(s), ${itemsUpdated} mise(s) à jour en ${durationMs} ms (prochain cycle dans ${updatedSettings.intervalMinutes} min).`,
+    summary: `Synchro ${options.triggerType} : +${itemsAdded} ajout(s), ${itemsUpdated} mise(s) à jour${countriesSuffix} en ${durationMs} ms (prochain cycle dans ${updatedSettings.intervalMinutes} min).`,
     details,
     createdAt: nowIso,
   };

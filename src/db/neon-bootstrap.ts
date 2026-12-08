@@ -125,6 +125,8 @@ export async function ensureNeonBootstrap(): Promise<void> {
     CREATE TABLE IF NOT EXISTS blog_posts (
       id TEXT PRIMARY KEY,
       slug TEXT NOT NULL UNIQUE,
+      locale TEXT NOT NULL DEFAULT 'fr',
+      translation_group TEXT NOT NULL DEFAULT 'default',
       title TEXT NOT NULL,
       excerpt TEXT NOT NULL,
       aio_summary JSONB NOT NULL,
@@ -135,6 +137,7 @@ export async function ensureNeonBootstrap(): Promise<void> {
       author_role TEXT NOT NULL,
       reading_time_minutes INTEGER NOT NULL DEFAULT 6,
       primary_keyword TEXT NOT NULL,
+      secondary_keywords JSONB NOT NULL DEFAULT '[]'::jsonb,
       faq JSONB NOT NULL,
       affiliate_links JSONB NOT NULL,
       seo_title TEXT NOT NULL,
@@ -144,6 +147,11 @@ export async function ensureNeonBootstrap(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'fr'`;
+  await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS translation_group TEXT NOT NULL DEFAULT 'default'`;
+  await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS secondary_keywords JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`CREATE INDEX IF NOT EXISTS blog_posts_locale_group_idx ON blog_posts (locale, translation_group)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS users (
@@ -160,10 +168,27 @@ export async function ensureNeonBootstrap(): Promise<void> {
       cv_credits INTEGER NOT NULL DEFAULT 1,
       has_all_access_pass BOOLEAN NOT NULL DEFAULT FALSE,
       unlocked_program_slugs JSONB NOT NULL,
+      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      email_verified_at TIMESTAMPTZ,
+      verification_token_hash TEXT,
+      verification_token_expires_at TIMESTAMPTZ,
+      verification_sent_at TIMESTAMPTZ,
+      verification_attempts INTEGER NOT NULL DEFAULT 0,
+      verification_resend_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_attempts INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_resend_count INTEGER NOT NULL DEFAULT 0`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_users_verification_token_hash ON users (verification_token_hash)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cv_profiles (
@@ -320,23 +345,43 @@ export async function ensureNeonBootstrap(): Promise<void> {
     `;
   }
 
-  if (count === 0) {
-    for (const b of INITIAL_BLOG_POSTS) {
-      await sql`
-        INSERT INTO blog_posts (
-          id, slug, title, excerpt, aio_summary, content_markdown, category, country_slug,
-          author_name, author_role, reading_time_minutes, primary_keyword, faq,
-          affiliate_links, seo_title, seo_description, is_published
-        ) VALUES (
-          ${b.id}, ${b.slug}, ${b.title}, ${b.excerpt}, ${JSON.stringify(b.aioSummary)}::jsonb,
-          ${b.contentMarkdown}, ${b.category}, ${b.countrySlug}, ${b.authorName},
-          ${b.authorRole}, ${b.readingTimeMinutes}, ${b.primaryKeyword},
-          ${JSON.stringify(b.faq)}::jsonb, ${JSON.stringify(b.affiliateLinks)}::jsonb,
-          ${b.seoTitle}, ${b.seoDescription}, ${b.isPublished}
-        ) ON CONFLICT (slug) DO NOTHING
-      `;
-    }
+  for (const b of INITIAL_BLOG_POSTS) {
+    await sql`
+      INSERT INTO blog_posts (
+        id, slug, locale, translation_group, title, excerpt, aio_summary, content_markdown, category, country_slug,
+        author_name, author_role, reading_time_minutes, primary_keyword, secondary_keywords, faq,
+        affiliate_links, seo_title, seo_description, is_published
+      ) VALUES (
+        ${b.id}, ${b.slug}, ${b.locale}, ${b.translationGroup}, ${b.title}, ${b.excerpt}, ${JSON.stringify(b.aioSummary)}::jsonb,
+        ${b.contentMarkdown}, ${b.category}, ${b.countrySlug}, ${b.authorName},
+        ${b.authorRole}, ${b.readingTimeMinutes}, ${b.primaryKeyword}, ${JSON.stringify(b.secondaryKeywords)}::jsonb,
+        ${JSON.stringify(b.faq)}::jsonb, ${JSON.stringify(b.affiliateLinks)}::jsonb,
+        ${b.seoTitle}, ${b.seoDescription}, ${b.isPublished}
+      ) ON CONFLICT (slug) DO UPDATE SET
+        locale = EXCLUDED.locale,
+        translation_group = EXCLUDED.translation_group,
+        title = EXCLUDED.title,
+        excerpt = EXCLUDED.excerpt,
+        aio_summary = EXCLUDED.aio_summary,
+        content_markdown = EXCLUDED.content_markdown,
+        category = EXCLUDED.category,
+        country_slug = EXCLUDED.country_slug,
+        author_name = EXCLUDED.author_name,
+        author_role = EXCLUDED.author_role,
+        reading_time_minutes = EXCLUDED.reading_time_minutes,
+        primary_keyword = EXCLUDED.primary_keyword,
+        secondary_keywords = EXCLUDED.secondary_keywords,
+        faq = EXCLUDED.faq,
+        affiliate_links = EXCLUDED.affiliate_links,
+        seo_title = EXCLUDED.seo_title,
+        seo_description = EXCLUDED.seo_description,
+        is_published = EXCLUDED.is_published,
+        updated_at = NOW()
+      WHERE blog_posts.id !~ '^blog-[0-9]{10,}$'
+    `;
+  }
 
+  if (count === 0) {
     const adminEmail = (process.env.ADMIN_EMAIL || "admin@nichot.com").toLowerCase();
     const adminPass = process.env.ADMIN_PASSWORD || "ChangeMe2026!";
     const adminHash = bcrypt.hashSync(adminPass, 10);
@@ -346,12 +391,12 @@ export async function ensureNeonBootstrap(): Promise<void> {
       INSERT INTO users (
         id, email, password_hash, full_name, role, origin_country, target_country,
         profession, experience_years, languages, cv_credits, has_all_access_pass,
-        unlocked_program_slugs
+        unlocked_program_slugs, email_verified, email_verified_at
       ) VALUES (
         'user-admin-1', ${adminEmail}, ${adminHash}, 'Administrateur Nichot', 'admin',
         'cameroun', 'canada', 'Gestionnaire Plateforme', 6,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 99, TRUE,
-        ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb
+        ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb, TRUE, NOW()
       ) ON CONFLICT (email) DO NOTHING
     `;
 
@@ -359,12 +404,12 @@ export async function ensureNeonBootstrap(): Promise<void> {
       INSERT INTO users (
         id, email, password_hash, full_name, role, origin_country, target_country,
         profession, experience_years, languages, cv_credits, has_all_access_pass,
-        unlocked_program_slugs
+        unlocked_program_slugs, email_verified, email_verified_at
       ) VALUES (
         'user-demo-1', 'candidat@nichot.com', ${demoHash}, 'Samuel Ndongo', 'user',
         'cameroun', 'canada', 'Développeur Full-Stack & Logistique', 4,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 2, FALSE,
-        ${JSON.stringify(["canada-entree-express"])}::jsonb
+        ${JSON.stringify(["canada-entree-express"])}::jsonb, TRUE, NOW()
       ) ON CONFLICT (email) DO NOTHING
     `;
 

@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Database, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
+import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
+import { useLocale } from "./locale-provider";
 import type { OrderRecord, SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
 
 interface AdminPanelClientProps {
@@ -14,6 +17,11 @@ interface AdminPanelClientProps {
     mode: string;
     latencyMs: number | null;
     message: string;
+  } | null;
+  initialEmailStatus?: {
+    configured: boolean;
+    mode: string;
+    provider: string;
   } | null;
   initialStats: {
     countriesCount: number;
@@ -34,10 +42,14 @@ export function AdminPanelClient({
   initialSettings,
   initialLogs,
   initialDbHealth,
+  initialEmailStatus,
   initialStats,
   initialOrders,
 }: AdminPanelClientProps) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -64,9 +76,13 @@ export function AdminPanelClient({
   const [syncBusy, setSyncBusy] = useState(false);
   const [countdownLabel, setCountdownLabel] = useState("");
 
-  // Publication rapide offre / article / multinationale
+  // Quick publish state (job / blog / multinational)
   const [activeTab, setActiveTab] = useState<"sync" | "publish" | "orders">("sync");
   const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
+  const [pubLocale, setPubLocale] = useState<"fr" | "en">(locale);
+  const [pubTranslationGroup, setPubTranslationGroup] = useState("");
+  const [pubPrimaryKeyword, setPubPrimaryKeyword] = useState("");
+  const [pubSecondaryKeywords, setPubSecondaryKeywords] = useState("");
   const [pubTitle, setPubTitle] = useState("");
   const [pubSubtitle, setPubSubtitle] = useState("");
   const [pubCountry, setPubCountry] = useState("gabon");
@@ -78,7 +94,9 @@ export function AdminPanelClient({
     if (!settings) return;
     const updateCountdown = () => {
       if (!settings.autoSyncEnabled) {
-        setCountdownLabel("Synchro automatique en pause");
+        setCountdownLabel(
+          isEn ? "Automatic sync paused" : "Synchro automatique en pause"
+        );
         return;
       }
       const diffSec = Math.max(
@@ -88,13 +106,19 @@ export function AdminPanelClient({
       const min = Math.floor(diffSec / 60);
       const sec = diffSec % 60;
       setCountdownLabel(
-        diffSec === 0 ? "Prête à exécuter" : `Prochaine mise à jour dans ${min}m ${sec}s`
+        diffSec === 0
+          ? isEn
+            ? "Ready to run"
+            : "Prête à exécuter"
+          : isEn
+            ? `Next update in ${min}m ${sec}s`
+            : `Prochaine mise à jour dans ${min}m ${sec}s`
       );
     };
     updateCountdown();
     const timer = setInterval(updateCountdown, 1000);
     return () => clearInterval(timer);
-  }, [settings]);
+  }, [settings, isEn]);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,11 +130,17 @@ export function AdminPanelClient({
     });
     const json = await res.json();
     if (!json.success) {
-      setLoginError(json.error?.message || "Identifiants invalides.");
+      setLoginError(
+        json.error?.message || (isEn ? "Invalid credentials." : "Identifiants invalides.")
+      );
       return;
     }
     if (json.data.role !== "admin") {
-      setLoginError("Ce compte n'a pas les droits administrateur.");
+      setLoginError(
+        isEn
+          ? "This account does not have administrator privileges."
+          : "Ce compte n'a pas les droits administrateur."
+      );
       return;
     }
     router.refresh();
@@ -136,9 +166,13 @@ export function AdminPanelClient({
       const json = await res.json();
       if (json.success) {
         setSettings(json.data);
-        setSyncNotice(json.message);
+        setSyncNotice(
+          isEn ? "Sync schedule saved." : json.message
+        );
       } else {
-        setSyncNotice(json.error?.message || "Erreur lors de l'enregistrement.");
+        setSyncNotice(
+          json.error?.message || (isEn ? "Error saving configuration." : "Erreur lors de l'enregistrement.")
+        );
       }
     } finally {
       setSyncBusy(false);
@@ -156,7 +190,10 @@ export function AdminPanelClient({
         if (json.data.log) {
           setLogs((prev) => [json.data.log, ...prev]);
         }
-        setSyncNotice(json.data.log?.summary || "Synchronisation exécutée.");
+        setSyncNotice(
+          json.data.log?.summary ||
+            (isEn ? "Synchronization completed." : "Synchronisation exécutée.")
+        );
       }
     } finally {
       setSyncBusy(false);
@@ -168,22 +205,30 @@ export function AdminPanelClient({
     setPubNotice(null);
 
     const localMarkets = new Set(["cameroun", "gabon", "cote-divoire", "senegal"]);
+    const countryLabel = isEn
+      ? COUNTRY_NAME_EN_BY_SLUG[pubCountry] ?? pubCountry.toUpperCase()
+      : pubCountry.toUpperCase();
+
     const payload =
       pubType === "job"
         ? {
             type: "job",
             title: pubTitle,
-            company: pubSubtitle || "Employeur Partenaire Vérifié",
+            company:
+              pubSubtitle ||
+              (isEn ? "Verified Partner Employer" : "Employeur Partenaire Vérifié"),
             countrySlug: pubCountry,
-            city: pubCountry.toUpperCase(),
+            city: countryLabel,
             jobScope: localMarkets.has(pubCountry) ? "local" : "international",
             visaSponsorship: !localMarkets.has(pubCountry),
-            sector: "Mobilité Internationale",
-            contractType: "CDI",
-            salaryLabel: "Selon profil",
+            sector: isEn ? "International Mobility" : "Mobilité Internationale",
+            contractType: isEn ? "Permanent Full-Time" : "CDI",
+            salaryLabel: isEn ? "Competitive based on experience" : "Selon profil",
             description: pubBody,
-            keywords: [pubCountry, "Recrutement"],
-            applyUrl: "https://nichot.vercel.app/emplois",
+            keywords: [pubCountry, isEn ? "Hiring" : "Recrutement"],
+            applyUrl: isEn
+              ? "https://nichot.vercel.app/en/jobs"
+              : "https://nichot.vercel.app/emplois",
           }
         : pubType === "multinational"
           ? {
@@ -191,25 +236,39 @@ export function AdminPanelClient({
               companyName: pubTitle,
               originCountry: "International",
               targetCountrySlug: pubCountry,
-              city: pubSubtitle || pubCountry.toUpperCase(),
-              sector: "Industrie, Tech & Infrastructures",
+              city: pubSubtitle || countryLabel,
+              sector: isEn
+                ? "Industry, Tech & Infrastructure"
+                : "Industrie, Tech & Infrastructures",
               investmentSummary: pubBody,
               estimatedJobsCount: Number(pubJobsCount) || 100,
-              hiringTimeline: "Recrutement ouvert",
-              targetProfiles: [
-                "Ingénieurs & Techniciens qualifiés",
-                "Logistique & Supply Chain",
-                "Gestion & Finance",
-              ],
+              hiringTimeline: isEn ? "Actively hiring" : "Recrutement ouvert",
+              targetProfiles: isEn
+                ? [
+                    "Qualified Engineers & Technicians",
+                    "Logistics & Supply Chain",
+                    "Finance & Operations",
+                  ]
+                : [
+                    "Ingénieurs & Techniciens qualifiés",
+                    "Logistique & Supply Chain",
+                    "Gestion & Finance",
+                  ],
             }
           : {
               type: "blog",
+              locale: pubLocale,
+              translationGroup: pubTranslationGroup.trim() || undefined,
               title: pubTitle,
               excerpt: pubSubtitle,
               contentMarkdown: pubBody,
-              category: "Guides Pays",
+              category: pubLocale === "en" ? "Country Guides" : "Guides Pays",
               countrySlug: pubCountry,
-              primaryKeyword: pubTitle,
+              primaryKeyword: pubPrimaryKeyword.trim() || pubTitle,
+              secondaryKeywords: pubSecondaryKeywords
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean),
             };
 
     const res = await fetch("/api/v1/admin/content", {
@@ -219,12 +278,17 @@ export function AdminPanelClient({
     });
     const json = await res.json();
     if (json.success) {
-      setPubNotice(`✓ ${json.message}`);
+      setPubNotice(isEn ? `✓ Published (${json.message})` : `✓ ${json.message}`);
       setPubTitle("");
       setPubSubtitle("");
       setPubBody("");
+      setPubTranslationGroup("");
+      setPubPrimaryKeyword("");
+      setPubSecondaryKeywords("");
     } else {
-      setPubNotice(json.error?.message || "Erreur de publication.");
+      setPubNotice(
+        json.error?.message || (isEn ? "Publishing error." : "Erreur de publication.")
+      );
     }
   };
 
@@ -233,14 +297,17 @@ export function AdminPanelClient({
       <div className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-xs">
         <div className="mb-4 flex items-center gap-2 text-sm font-bold text-[#0F766E]">
           <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          <span>Accès Administrateur Protégé</span>
+          <span>
+            {isEn ? "Protected Administrator Access" : "Accès Administrateur Protégé"}
+          </span>
         </div>
         <h1 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-          Connexion Panneau Admin
+          {isEn ? "Admin Panel Sign In" : "Connexion Panneau Admin"}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Connectez-vous avec un compte administrateur pour régler la synchronisation toutes les
-          « X minutes » et gérer le contenu.
+          {isEn
+            ? "Sign in with an administrator account to adjust the sync schedule (every X minutes) and publish bilingual content."
+            : "Connectez-vous avec un compte administrateur pour régler la synchronisation toutes les « X minutes » et gérer le contenu."}
         </p>
 
         {loginError && (
@@ -251,7 +318,9 @@ export function AdminPanelClient({
 
         <form onSubmit={handleAdminLogin} className="mt-5 space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">E-mail Admin</label>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+              {isEn ? "Admin Email" : "E-mail Admin"}
+            </label>
             <input
               type="email"
               required
@@ -262,7 +331,9 @@ export function AdminPanelClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Mot de passe</label>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+              {isEn ? "Password" : "Mot de passe"}
+            </label>
             <input
               type="password"
               required
@@ -275,7 +346,7 @@ export function AdminPanelClient({
             type="submit"
             className="min-h-[52px] w-full rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#1E3A5F]"
           >
-            Ouvrir l&apos;administration
+            {isEn ? "Open Administration" : "Ouvrir l'administration"}
           </button>
         </form>
       </div>
@@ -284,50 +355,75 @@ export function AdminPanelClient({
 
   return (
     <div className="space-y-8">
-      {/* KPI & Santé Neon PostgreSQL */}
+      {/* KPI & Neon PostgreSQL health */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex items-center gap-2 text-xs font-bold uppercase text-slate-500">
             <Database className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
-            <span>Backend Neon PostgreSQL</span>
+            <span>{isEn ? "Neon PostgreSQL Backend" : "Backend Neon PostgreSQL"}</span>
           </div>
           <p className="mt-2 font-display text-lg font-extrabold text-[#0F2A4A]">
-            {initialDbHealth?.connected ? "Connecté (Cloud)" : "Aperçu Local"}
+            {initialDbHealth?.connected
+              ? isEn
+                ? "Connected (Cloud)"
+                : "Connecté (Cloud)"
+              : isEn
+                ? "Local Preview"
+                : "Aperçu Local"}
           </p>
           <p className="mt-1 text-xs text-slate-600">{initialDbHealth?.message}</p>
+          <p className="mt-2 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-700">
+            {isEn ? "Gmail Email: " : "E-mails Gmail : "}
+            {initialEmailStatus?.configured
+              ? isEn
+                ? "Active (Gmail SMTP)"
+                : "Actif (SMTP Gmail)"
+              : isEn
+                ? "Not configured (GMAIL_USER / GMAIL_APP_PASSWORD)"
+                : "Non configuré (GMAIL_USER / GMAIL_APP_PASSWORD)"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-bold uppercase text-slate-500">Offres &amp; Pays</p>
+          <p className="text-xs font-bold uppercase text-slate-500">
+            {isEn ? "Jobs & Countries" : "Offres & Pays"}
+          </p>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
-            {initialStats?.jobsCount ?? 0} offres
+            {initialStats?.jobsCount ?? 0} {isEn ? "jobs" : "offres"}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {initialStats?.countriesCount ?? 0} pays · {initialStats?.programsCount ?? 0}{" "}
-            programmes
+            {initialStats?.countriesCount ?? 0} {isEn ? "countries" : "pays"} ·{" "}
+            {initialStats?.programsCount ?? 0} {isEn ? "programs" : "programmes"}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-bold uppercase text-slate-500">Articles &amp; guides</p>
+          <p className="text-xs font-bold uppercase text-slate-500">
+            {isEn ? "Articles & Guides" : "Articles & guides"}
+          </p>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
-            {initialStats?.blogPostsCount ?? 0} articles
+            {initialStats?.blogPostsCount ?? 0} {isEn ? "articles" : "articles"}
           </p>
-          <p className="mt-1 text-xs text-slate-600">Articles publiés &amp; indexés</p>
+          <p className="mt-1 text-xs text-slate-600">
+            {isEn ? "Published & indexed articles" : "Articles publiés & indexés"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-bold uppercase text-slate-500">Revenus encaissés</p>
+          <p className="text-xs font-bold uppercase text-slate-500">
+            {isEn ? "Revenue Collected" : "Revenus encaissés"}
+          </p>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#0F766E]">
-            {(initialStats?.totalRevenueXaf ?? 0).toLocaleString("fr-FR")} FCFA
+            {(initialStats?.totalRevenueXaf ?? 0).toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {initialStats?.ordersCount ?? 0} commande(s) ({initialStats?.totalRevenueEur ?? 0} €)
+            {initialStats?.ordersCount ?? 0}{" "}
+            {isEn ? "order(s)" : "commande(s)"} ({initialStats?.totalRevenueEur ?? 0} €)
           </p>
         </div>
       </section>
 
-      {/* Onglets Admin */}
+      {/* Admin Tabs */}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -338,7 +434,7 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          Synchro toutes les X minutes
+          {isEn ? "Sync every X minutes" : "Synchro toutes les X minutes"}
         </button>
         <button
           type="button"
@@ -349,7 +445,7 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          Publier une offre ou un article
+          {isEn ? "Publish job or article" : "Publier une offre ou un article"}
         </button>
         <button
           type="button"
@@ -360,17 +456,19 @@ export function AdminPanelClient({
               : "border border-slate-200 bg-white text-slate-700"
           }`}
         >
-          Commandes &amp; revenus
+          {isEn ? "Orders & revenue" : "Commandes & revenus"}
         </button>
       </div>
 
-      {/* Onglet 1 : Configuration X minutes */}
+      {/* Tab 1: Sync configuration */}
       {activeTab === "sync" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-extrabold text-[#0F2A4A]">
-                Planification automatique (toutes les X minutes)
+                {isEn
+                  ? "Automatic schedule (every X minutes)"
+                  : "Planification automatique (toutes les X minutes)"}
               </h2>
               <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
                 {countdownLabel}
@@ -389,7 +487,9 @@ export function AdminPanelClient({
                   htmlFor="sync-interval-input"
                   className="mb-2 block text-sm font-bold text-[#0F2A4A]"
                 >
-                  Fréquence de mise à jour (en minutes) :
+                  {isEn
+                    ? "Update interval (in minutes):"
+                    : "Fréquence de mise à jour (en minutes) :"}
                 </label>
                 <div className="mb-2 flex flex-wrap gap-2">
                   {PRESET_MINUTES.map((m) => (
@@ -403,7 +503,7 @@ export function AdminPanelClient({
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                       }`}
                     >
-                      Toutes les {m} min
+                      {isEn ? `Every ${m} min` : `Toutes les ${m} min`}
                     </button>
                   ))}
                 </div>
@@ -426,7 +526,11 @@ export function AdminPanelClient({
                     onChange={(e) => setAutoSyncEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Activer la mise à jour automatique (via cron-job.org → /api/v1/cron/sync)</span>
+                  <span>
+                    {isEn
+                      ? "Enable automatic updates (via cron-job.org -> /api/v1/cron/sync)"
+                      : "Activer la mise à jour automatique (via cron-job.org -> /api/v1/cron/sync)"}
+                  </span>
                 </label>
                 <label className="flex items-center gap-3">
                   <input
@@ -435,7 +539,11 @@ export function AdminPanelClient({
                     onChange={(e) => setSyncJobsEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Synchroniser les flux d&apos;offres d&apos;emploi internationales</span>
+                  <span>
+                    {isEn
+                      ? "Sync international and multi-country job feeds"
+                      : "Synchroniser les flux d'offres d'emploi internationales"}
+                  </span>
                 </label>
                 <label className="flex items-center gap-3">
                   <input
@@ -444,7 +552,11 @@ export function AdminPanelClient({
                     onChange={(e) => setSyncProgramsEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Actualiser les statuts et horodatages des programmes pays</span>
+                  <span>
+                    {isEn
+                      ? "Refresh country program statuses and timestamps"
+                      : "Actualiser les statuts et horodatages des programmes pays"}
+                  </span>
                 </label>
                 <label className="flex items-center gap-3">
                   <input
@@ -453,7 +565,11 @@ export function AdminPanelClient({
                     onChange={(e) => setSyncBlogCacheEnabled(e.target.checked)}
                     className="h-5 w-5 accent-[#0D9488]"
                   />
-                  <span>Actualiser le cache des pages et du sitemap</span>
+                  <span>
+                    {isEn
+                      ? "Refresh bilingual pages, llms.txt, and sitemap cache"
+                      : "Actualiser le cache des pages bilingues, llms.txt et sitemap"}
+                  </span>
                 </label>
               </div>
 
@@ -464,7 +580,9 @@ export function AdminPanelClient({
                   className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" aria-hidden="true" />
-                  <span>Enregistrer ({intervalMinutes} min)</span>
+                  <span>
+                    {isEn ? `Save (${intervalMinutes} min)` : `Enregistrer (${intervalMinutes} min)`}
+                  </span>
                 </button>
 
                 <button
@@ -474,7 +592,7 @@ export function AdminPanelClient({
                   className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
                 >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span>Mettre à jour maintenant</span>
+                  <span>{isEn ? "Sync now" : "Mettre à jour maintenant"}</span>
                 </button>
               </div>
             </form>
@@ -482,7 +600,7 @@ export function AdminPanelClient({
 
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-6">
             <h2 className="mb-4 font-display text-xl font-extrabold text-[#0F2A4A]">
-              Journal des mises à jour ({logs.length})
+              {isEn ? `Sync execution logs (${logs.length})` : `Journal des mises à jour (${logs.length})`}
             </h2>
             <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
               {logs.map((log) => (
@@ -495,7 +613,7 @@ export function AdminPanelClient({
                       {log.triggerType} · {log.status}
                     </span>
                     <span className="text-slate-500">
-                      {new Date(log.createdAt).toLocaleString("fr-FR")}
+                      {new Date(log.createdAt).toLocaleString(isEn ? "en-US" : "fr-FR")}
                     </span>
                   </div>
                   <p className="mt-1 font-medium text-slate-800">{log.summary}</p>
@@ -506,11 +624,13 @@ export function AdminPanelClient({
         </div>
       )}
 
-      {/* Onglet 2 : Publication rapide */}
+      {/* Tab 2: Quick publish */}
       {activeTab === "publish" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="mb-4 font-display text-xl font-extrabold text-[#0F2A4A]">
-            Publier immédiatement une nouvelle offre ou un article de blog
+            {isEn
+              ? "Publish a new job, multinational project, or bilingual guide article"
+              : "Publier immédiatement une nouvelle offre ou un article de blog"}
           </h2>
 
           {pubNotice && (
@@ -523,7 +643,7 @@ export function AdminPanelClient({
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                  Type de contenu
+                  {isEn ? "Content type" : "Type de contenu"}
                 </label>
                 <select
                   value={pubType}
@@ -532,40 +652,112 @@ export function AdminPanelClient({
                   }
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
-                  <option value="job">Nouvelle offre d&apos;emploi</option>
-                  <option value="multinational">Alerte multinationale / grand projet</option>
-                  <option value="blog">Nouvel article du guide</option>
+                  <option value="job">
+                    {isEn ? "New job offer" : "Nouvelle offre d'emploi"}
+                  </option>
+                  <option value="multinational">
+                    {isEn
+                      ? "Multinational project / expansion alert"
+                      : "Alerte multinationale / grand projet"}
+                  </option>
+                  <option value="blog">
+                    {isEn ? "New guide article (FR or EN)" : "Nouvel article du guide (FR ou EN)"}
+                  </option>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Pays associé</label>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  {isEn ? "Associated country" : "Pays associé"}
+                </label>
                 <select
                   value={pubCountry}
                   onChange={(e) => setPubCountry(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
                 >
-                  <option value="gabon">🇬🇦 Gabon</option>
-                  <option value="cameroun">🇨🇲 Cameroun</option>
-                  <option value="cote-divoire">🇨🇮 Côte d&apos;Ivoire</option>
-                  <option value="senegal">🇸🇳 Sénégal</option>
-                  <option value="canada">🇨🇦 Canada</option>
-                  <option value="australie">🇦🇺 Australie</option>
-                  <option value="royaume-uni">🇬🇧 Royaume-Uni</option>
-                  <option value="portugal">🇵🇹 Portugal</option>
-                  <option value="emirats">🇦🇪 Émirats / Dubaï</option>
-                  <option value="lituanie">🇱🇹 Lituanie</option>
-                  <option value="france">🇫🇷 France</option>
-                  <option value="allemagne">🇩🇪 Allemagne</option>
-                  <option value="chine">🇨🇳 Chine</option>
-                  <option value="russie">🇷🇺 Russie</option>
-                  <option value="usa">🇺🇸 États-Unis</option>
+                  {VISITOR_COUNTRY_OPTIONS.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.flagEmoji} {getLocalizedCountryLabel(c, locale)}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
+            {pubType === "blog" && (
+              <div className="grid gap-4 rounded-2xl border border-teal-200 bg-teal-50/60 p-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    {isEn ? "Article language route" : "Langue & route de l'article"}
+                  </label>
+                  <select
+                    value={pubLocale}
+                    onChange={(e) => setPubLocale(e.target.value as "fr" | "en")}
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+                  >
+                    <option value="fr">Français (/blog/*)</option>
+                    <option value="en">English (/en/blog/*)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    {isEn
+                      ? "Translation Group ID (links FR + EN hreflang)"
+                      : "Identifiant de paire translationGroup (lien FR + EN)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={pubTranslationGroup}
+                    onChange={(e) => setPubTranslationGroup(e.target.value)}
+                    placeholder="e.g. canada-express-entry-2026"
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    {isEn ? "Primary Google keyword" : "Mot-clé principal sourcé Google"}
+                  </label>
+                  <input
+                    type="text"
+                    value={pubPrimaryKeyword}
+                    onChange={(e) => setPubPrimaryKeyword(e.target.value)}
+                    placeholder={
+                      pubLocale === "en"
+                        ? "e.g. canada express entry 2026 proof of funds"
+                        : "Ex : entree express canada 2026 preuve fonds"
+                    }
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                    {isEn
+                      ? "Long-tail secondary keywords (comma-separated)"
+                      : "Mots-clés longue traîne (séparés par des virgules)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={pubSecondaryKeywords}
+                    onChange={(e) => setPubSecondaryKeywords(e.target.value)}
+                    placeholder={
+                      pubLocale === "en"
+                        ? "francophone mobility c16, canadian resume no photo"
+                        : "mobilite francophone c16, cv canadien sans photo"
+                    }
+                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                {pubType === "multinational" ? "Nom de la multinationale / projet" : "Titre"}
+                {pubType === "multinational"
+                  ? isEn
+                    ? "Multinational or project name"
+                    : "Nom de la multinationale / projet"
+                  : isEn
+                    ? "Title (42 to 64 chars for SEO)"
+                    : "Titre (42 à 64 caractères pour le SEO)"}
               </label>
               <input
                 type="text"
@@ -574,10 +766,16 @@ export function AdminPanelClient({
                 onChange={(e) => setPubTitle(e.target.value)}
                 placeholder={
                   pubType === "job"
-                    ? "Ex : Soudeur Industriel Qualifié (Visa MIGRIS)"
+                    ? isEn
+                      ? "e.g. Industrial Welder (MIGRIS Work Permit)"
+                      : "Ex : Soudeur Industriel Qualifié (Visa MIGRIS)"
                     : pubType === "multinational"
-                      ? "Ex : Extension Terminaux Portuaires d'Owendo"
-                      : "Ex : Mobilité Francophone Canada 2026 : comment partir sans EIMT"
+                      ? isEn
+                        ? "e.g. Owendo Port Terminal Expansion"
+                        : "Ex : Extension Terminaux Portuaires d'Owendo"
+                      : pubLocale === "en"
+                        ? "e.g. Canada Express Entry 2026: Official Funds & CRS Guide"
+                        : "Ex : Mobilité Francophone Canada 2026 : partir sans EIMT"
                 }
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
               />
@@ -586,7 +784,9 @@ export function AdminPanelClient({
             {pubType === "multinational" && (
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                  Nombre estimé de recrutements prévus
+                  {isEn
+                    ? "Estimated planned hires"
+                    : "Nombre estimé de recrutements prévus"}
                 </label>
                 <input
                   type="number"
@@ -601,10 +801,16 @@ export function AdminPanelClient({
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
                 {pubType === "job"
-                  ? "Nom de l'entreprise"
+                  ? isEn
+                    ? "Company name"
+                    : "Nom de l'entreprise"
                   : pubType === "multinational"
-                    ? "Ville(s) d'implantation"
-                    : "Résumé court (Meta Description)"}
+                    ? isEn
+                      ? "Deployment city / region"
+                      : "Ville(s) d'implantation"
+                    : isEn
+                      ? "Meta Description summary (120 to 160 chars)"
+                      : "Résumé court / Meta Description (120 à 160 caractères)"}
               </label>
               <input
                 type="text"
@@ -618,10 +824,16 @@ export function AdminPanelClient({
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
                 {pubType === "job"
-                  ? "Description détaillée du poste"
+                  ? isEn
+                    ? "Detailed role description"
+                    : "Description détaillée du poste"
                   : pubType === "multinational"
-                    ? "Résumé du projet d'implantation & spécialités recherchées"
-                    : "Contenu Markdown structuré (titres ##, tableaux |, listes)"}
+                    ? isEn
+                      ? "Expansion summary & priority roles"
+                      : "Résumé du projet d'implantation & spécialités recherchées"
+                    : isEn
+                      ? "Structured Markdown content (## headings, | tables |, numbered steps)"
+                      : "Contenu Markdown structuré (titres ##, tableaux |, listes)"}
               </label>
               <textarea
                 rows={6}
@@ -636,20 +848,22 @@ export function AdminPanelClient({
               type="submit"
               className="min-h-[52px] rounded-xl bg-[#0D9488] px-6 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
             >
-              Publier maintenant
+              {isEn ? "Publish now" : "Publier maintenant"}
             </button>
           </form>
         </section>
       )}
 
-      {/* Onglet 3 : Commandes */}
+      {/* Tab 3: Orders */}
       {activeTab === "orders" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="mb-4 font-display text-xl font-extrabold text-[#0F2A4A]">
-            Dernières commandes ({initialOrders.length})
+            {isEn
+              ? `Recent orders (${initialOrders.length})`
+              : `Dernières commandes (${initialOrders.length})`}
           </h2>
 
-          {/* Vue cartes lisible sur smartphone */}
+          {/* Mobile cards */}
           <div className="space-y-3 sm:hidden">
             {initialOrders.map((o) => (
               <div
@@ -659,13 +873,13 @@ export function AdminPanelClient({
                 <div className="flex items-center justify-between font-bold">
                   <span className="text-[#0F2A4A]">{o.referenceCode}</span>
                   <span className="text-[#0F766E]">
-                    {o.amountXaf.toLocaleString("fr-FR")} FCFA
+                    {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA
                   </span>
                 </div>
                 <p className="mt-1 truncate text-slate-700">{o.email}</p>
                 <p className="mt-0.5 text-slate-500">
                   {o.productRef} · {o.paymentMethod} ·{" "}
-                  {new Date(o.createdAt).toLocaleDateString("fr-FR")}
+                  {new Date(o.createdAt).toLocaleDateString(isEn ? "en-US" : "fr-FR")}
                 </p>
               </div>
             ))}
@@ -675,12 +889,12 @@ export function AdminPanelClient({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="py-3 pr-4">Référence</th>
-                  <th className="py-3 pr-4">Client</th>
-                  <th className="py-3 pr-4">Produit</th>
-                  <th className="py-3 pr-4">Montant</th>
-                  <th className="py-3 pr-4">Moyen</th>
-                  <th className="py-3">Date</th>
+                  <th className="py-3 pr-4">{isEn ? "Reference" : "Référence"}</th>
+                  <th className="py-3 pr-4">{isEn ? "Customer" : "Client"}</th>
+                  <th className="py-3 pr-4">{isEn ? "Product" : "Produit"}</th>
+                  <th className="py-3 pr-4">{isEn ? "Amount" : "Montant"}</th>
+                  <th className="py-3 pr-4">{isEn ? "Method" : "Moyen"}</th>
+                  <th className="py-3">{isEn ? "Date" : "Date"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -690,11 +904,11 @@ export function AdminPanelClient({
                     <td className="py-3 pr-4">{o.email}</td>
                     <td className="py-3 pr-4">{o.productRef}</td>
                     <td className="py-3 pr-4 font-bold text-[#0F766E]">
-                      {o.amountXaf.toLocaleString("fr-FR")} FCFA ({o.amountEur} €)
+                      {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA ({o.amountEur} €)
                     </td>
                     <td className="py-3 pr-4">{o.paymentMethod}</td>
                     <td className="py-3 text-xs text-slate-500">
-                      {new Date(o.createdAt).toLocaleDateString("fr-FR")}
+                      {new Date(o.createdAt).toLocaleDateString(isEn ? "en-US" : "fr-FR")}
                     </td>
                   </tr>
                 ))}

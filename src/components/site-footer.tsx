@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface SiteFooterProps {
   syncIntervalMinutes: number;
@@ -6,128 +10,152 @@ interface SiteFooterProps {
 }
 
 export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+
+  const scamGuideHref = localizedHref("blogDetail", locale, {
+    slug: isEn
+      ? "how-to-check-foreign-job-offer-legit-2026"
+      : "verifier-contrat-travail-canada-eviter-arnaques-2026",
+  });
+
   return (
     <footer className="no-print mt-20 border-t border-slate-200 bg-[#0F2A4A] pb-24 pt-14 text-slate-200 lg:pb-12">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         <div>
           <h2 className="font-display text-xl font-extrabold text-white">Nichot</h2>
           <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Plateforme claire pour trouver un emploi local ou international, comprendre les
-            programmes d&apos;immigration officiels et créer un CV adapté à chaque pays.
+            {isEn
+              ? "Clear platform to find local or sponsored international jobs, follow verified government immigration checklists, and generate country-standard ATS resumes."
+              : "Plateforme claire pour trouver un emploi local ou international, comprendre les programmes d'immigration officiels et créer un CV adapté à chaque pays."}
           </p>
           <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-3 py-1.5 text-xs font-medium text-emerald-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-            Synchro auto : toutes les {syncIntervalMinutes} min ({lastSyncLabel})
+            {isEn
+              ? `Auto sync: every ${syncIntervalMinutes} min (${lastSyncLabel})`
+              : `Synchro auto : toutes les ${syncIntervalMinutes} min (${lastSyncLabel})`}
           </p>
         </div>
 
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-            Destinations populaires
+            {isEn ? "Top Destinations" : "Destinations populaires"}
           </h3>
           <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
             <li>
-              <Link href="/pays/canada" className="hover:text-white hover:underline">
-                🇨🇦 Travailler au Canada
-              </Link>
-            </li>
-            <li>
-              <Link href="/pays/lituanie" className="hover:text-white hover:underline">
-                🇱🇹 Emploi &amp; Visa Lituanie
-              </Link>
-            </li>
-            <li>
-              <Link href="/pays/france" className="hover:text-white hover:underline">
-                🇫🇷 Passeport Talent France
-              </Link>
-            </li>
-            <li>
-              <Link href="/pays/chine" className="hover:text-white hover:underline">
-                🇨🇳 Travailler en Chine (Visa Z)
-              </Link>
-            </li>
-            <li>
-              <Link href="/pays/russie" className="hover:text-white hover:underline">
-                🇷🇺 Permis HQS Russie
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-            Outils gratuits &amp; Services
-          </h3>
-          <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
-            <li>
-              <Link href="/procedures" className="hover:text-white hover:underline">
-                Je suis ma procédure
-              </Link>
-            </li>
-            <li>
-              <Link href="/simulateur" className="hover:text-white hover:underline">
-                Simulateur de coûts
-              </Link>
-            </li>
-            <li>
-              <Link href="/sans-visa" className="hover:text-white hover:underline">
-                Pays sans visa (par passeport)
-              </Link>
-            </li>
-            <li>
-              <Link href="/implantations" className="hover:text-white hover:underline">
-                Multinationales qui recrutent
-              </Link>
-            </li>
-            <li>
-              <Link href="/emplois" className="hover:text-white hover:underline">
-                Offres locales &amp; internationales
-              </Link>
-            </li>
-            <li>
-              <Link href="/cv-studio" className="hover:text-white hover:underline">
-                Générateur de CV multi-pays
-              </Link>
-            </li>
-            <li>
-              <Link href="/tarifs" className="hover:text-white hover:underline">
-                Packs procédures &amp; Pass CV Pro
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-            Ressources &amp; Transparence
-          </h3>
-          <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
-            <li>
-              <Link href="/blog" className="hover:text-white hover:underline">
-                Guides pratiques &amp; Articles
+              <Link
+                href={localizedHref("countryDetail", locale, { slug: "canada" })}
+                className="hover:text-white hover:underline"
+              >
+                {isEn ? "🇨🇦 Work & Move to Canada" : "🇨🇦 Travailler au Canada"}
               </Link>
             </li>
             <li>
               <Link
-                href="/blog/eviter-arnaques-offres-emploi-etranger-verifier-contrat"
+                href={localizedHref("countryDetail", locale, { slug: "lituanie" })}
                 className="hover:text-white hover:underline"
               >
-                Vérifier une offre d&apos;emploi
+                {isEn ? "🇱🇹 Lithuania MIGRIS & Jobs" : "🇱🇹 Emploi & Visa Lituanie"}
               </Link>
             </li>
             <li>
-              <Link href="/a-propos" className="hover:text-white hover:underline">
-                À propos de Nichot
+              <Link
+                href={localizedHref("countryDetail", locale, { slug: "france" })}
+                className="hover:text-white hover:underline"
+              >
+                {isEn ? "🇫🇷 France Talent Passport" : "🇫🇷 Passeport Talent France"}
               </Link>
             </li>
             <li>
-              <Link href="/mon-espace" className="hover:text-white hover:underline">
-                Mon espace candidat
+              <Link
+                href={localizedHref("countryDetail", locale, { slug: "allemagne" })}
+                className="hover:text-white hover:underline"
+              >
+                {isEn ? "🇩🇪 Germany Chancenkarte" : "🇩🇪 Chancenkarte Allemagne"}
               </Link>
             </li>
             <li>
-              <Link href="/admin" className="hover:text-white hover:underline">
-                Administration &amp; Synchro
+              <Link
+                href={localizedHref("countryDetail", locale, { slug: "royaume-uni" })}
+                className="hover:text-white hover:underline"
+              >
+                {isEn ? "🇬🇧 UK Skilled Worker & Jobs" : "🇬🇧 Royaume-Uni Skilled Worker"}
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+            {isEn ? "Free Tools & Services" : "Outils gratuits & Services"}
+          </h3>
+          <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
+            <li>
+              <Link href={localizedHref("procedures", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Step-by-step Visa Guides" : "Je suis ma procédure"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("simulator", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Immigration Cost Calculator" : "Simulateur de coûts"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("visaFree", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Visa-Free Countries List" : "Pays sans visa (par passeport)"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("multinationals", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Multinational Hiring Projects" : "Multinationales qui recrutent"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("jobs", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Sponsored & Local Jobs" : "Offres locales & internationales"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("cvStudio", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Multi-Country ATS Resume Studio" : "Générateur de CV multi-pays"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("pricing", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Packs & Resume Pro Credits" : "Packs procédures & Pass CV Pro"}
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+            {isEn ? "Resources & Transparency" : "Ressources & Transparence"}
+          </h3>
+          <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
+            <li>
+              <Link href={localizedHref("blog", locale)} className="hover:text-white hover:underline">
+                {isEn ? "2026 Guides & Articles" : "Guides pratiques & Articles"}
+              </Link>
+            </li>
+            <li>
+              <Link href={scamGuideHref} className="hover:text-white hover:underline">
+                {isEn ? "Verify a Foreign Job Offer" : "Vérifier une offre d'emploi"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("about", locale)} className="hover:text-white hover:underline">
+                {isEn ? "About Nichot" : "À propos de Nichot"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("account", locale)} className="hover:text-white hover:underline">
+                {isEn ? "My Applicant Account" : "Mon espace candidat"}
+              </Link>
+            </li>
+            <li>
+              <Link href={localizedHref("admin", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Admin & Sync Monitor" : "Administration & Synchro"}
               </Link>
             </li>
           </ul>
@@ -136,10 +164,16 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
 
       <div className="mx-auto mt-10 flex max-w-7xl flex-col items-start justify-between gap-4 border-t border-slate-700/80 px-4 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6">
         <p>
-          © {new Date().getFullYear()} Nichot. Informations basées sur les portails officiels
-          gouvernementaux : nous ne vendons jamais de visa ni de contrat fictif.
+          © {new Date().getFullYear()} Nichot.{" "}
+          {isEn
+            ? "Structured from official government immigration portals: we never sell visas or fake job contracts."
+            : "Informations basées sur les portails officiels gouvernementaux : nous ne vendons jamais de visa ni de contrat fictif."}
         </p>
-        <p>Nichot · Mobilité professionnelle &amp; procédures officielles</p>
+        <p>
+          {isEn
+            ? "Nichot · Global careers & official procedures"
+            : "Nichot · Mobilité professionnelle & procédures officielles"}
+        </p>
       </div>
     </footer>
   );

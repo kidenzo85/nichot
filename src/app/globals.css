@@ -201,11 +201,13 @@
     min-height: 293mm !important;
   }
 
-  .cv-print-sheet[data-page-size="Lettre US"] {
+  .cv-print-sheet[data-page-size="Lettre US"],
+  .cv-print-sheet[data-page-size="US Letter"] {
     min-height: 274mm !important;
   }
 
-  .cv-print-sheet[data-single-page="true"][data-page-size="Lettre US"] {
+  .cv-print-sheet[data-single-page="true"][data-page-size="Lettre US"],
+  .cv-print-sheet[data-single-page="true"][data-page-size="US Letter"] {
     max-height: 278mm !important;
     overflow: hidden !important;
   }

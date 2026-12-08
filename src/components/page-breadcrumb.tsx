@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
+import { useLocale } from "./locale-provider";
 
 export interface BreadcrumbSegment {
   label: string;
@@ -14,9 +17,12 @@ interface PageBreadcrumbProps {
 
 export function PageBreadcrumb({
   backHref,
-  backLabel = "← Retour",
+  backLabel,
   items,
 }: PageBreadcrumbProps) {
+  const { locale } = useLocale();
+  const resolvedBackLabel = backLabel ?? (locale === "en" ? "Back" : "Retour");
+
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <Link
@@ -24,10 +30,13 @@ export function PageBreadcrumb({
         className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#0F2A4A] shadow-xs transition hover:border-[#0F2A4A] hover:bg-slate-50"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        <span>{backLabel.replace(/^←\s*/, "")}</span>
+        <span>{resolvedBackLabel.replace(/^←\s*/, "")}</span>
       </Link>
 
-      <nav aria-label="Fil d'Ariane" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+      <nav
+        aria-label={locale === "en" ? "Breadcrumb" : "Fil d'Ariane"}
+        className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600"
+      >
         {items.map((item, idx) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
             {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}

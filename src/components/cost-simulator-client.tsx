@@ -10,6 +10,8 @@ import {
   type FamilyProfileType,
 } from "@/lib/cost-simulator";
 import { useCurrency } from "./currency-provider";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface CostSimulatorClientProps {
   countries: CountryRecord[];
@@ -24,6 +26,8 @@ export function CostSimulatorClient({
   initialProgramSlug,
   initialDepartureZone,
 }: CostSimulatorClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const { formatEur } = useCurrency();
   const [selectedProgramSlug, setSelectedProgramSlug] = useState(
     initialProgramSlug && programs.some((p) => p.slug === initialProgramSlug)
@@ -51,15 +55,19 @@ export function CostSimulatorClient({
 
   const result = useMemo(
     () =>
-      simulateImmigrationCost(selectedProgram, {
-        familyType,
-        childrenCount,
-        departureZone,
-        hasLanguageTest,
-        hasDiplomaEval,
-        hasJobOffer,
-        includeFlightAndHousing,
-      }),
+      simulateImmigrationCost(
+        selectedProgram,
+        {
+          familyType,
+          childrenCount,
+          departureZone,
+          hasLanguageTest,
+          hasDiplomaEval,
+          hasJobOffer,
+          includeFlightAndHousing,
+        },
+        locale
+      ),
     [
       selectedProgram,
       familyType,
@@ -69,6 +77,7 @@ export function CostSimulatorClient({
       hasDiplomaEval,
       hasJobOffer,
       includeFlightAndHousing,
+      locale,
     ]
   );
 
@@ -80,7 +89,9 @@ export function CostSimulatorClient({
       <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7 lg:col-span-5">
         <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#0F766E]">
           <Calculator className="h-4 w-4" aria-hidden="true" />
-          <span>Calcul en direct dans ta devise</span>
+          <span>
+            {isEn ? "Live calculation in your currency" : "Calcul en direct dans ta devise"}
+          </span>
         </div>
 
         <div>
@@ -88,7 +99,9 @@ export function CostSimulatorClient({
             htmlFor="sim-program"
             className="mb-1.5 block text-sm font-bold text-[#0F2A4A]"
           >
-            1. Choisis le pays et le programme
+            {isEn
+              ? "1. Choose destination country and visa program"
+              : "1. Choisis le pays et le programme"}
           </label>
           <select
             id="sim-program"
@@ -100,7 +113,8 @@ export function CostSimulatorClient({
               const c = countryBySlug.get(p.countrySlug);
               return (
                 <option key={p.slug} value={p.slug}>
-                  {c?.flagEmoji ? `${c.flagEmoji} ` : ""}{c?.name || p.countrySlug} - {p.name}
+                  {c?.flagEmoji ? `${c.flagEmoji} ` : ""}
+                  {c?.name || p.countrySlug} - {p.name}
                 </option>
               );
             })}
@@ -108,13 +122,15 @@ export function CostSimulatorClient({
         </div>
 
         <div>
-          <p className="mb-2 text-sm font-bold text-[#0F2A4A]">2. Qui voyage ?</p>
+          <p className="mb-2 text-sm font-bold text-[#0F2A4A]">
+            {isEn ? "2. Household size" : "2. Qui voyage ?"}
+          </p>
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                { value: "solo", label: "Seul(e)" },
-                { value: "couple", label: "En couple" },
-                { value: "famille", label: "En famille" },
+                { value: "solo", label: isEn ? "Single" : "Seul(e)" },
+                { value: "couple", label: isEn ? "Couple" : "En couple" },
+                { value: "famille", label: isEn ? "Family" : "En famille" },
               ] as const
             ).map((opt) => (
               <button
@@ -137,7 +153,7 @@ export function CostSimulatorClient({
                 htmlFor="sim-children"
                 className="mb-1 block text-xs font-bold text-slate-700"
               >
-                Nombre d&apos;enfants
+                {isEn ? "Number of children" : "Nombre d'enfants"}
               </label>
               <input
                 id="sim-children"
@@ -157,7 +173,7 @@ export function CostSimulatorClient({
             htmlFor="sim-departure"
             className="mb-1.5 block text-sm font-bold text-[#0F2A4A]"
           >
-            3. D&apos;où pars-tu ?
+            {isEn ? "3. Departure region" : "3. D'où pars-tu ?"}
           </label>
           <select
             id="sim-departure"
@@ -165,16 +181,28 @@ export function CostSimulatorClient({
             onChange={(e) => setDepartureZone(e.target.value as DepartureZoneType)}
             className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
           >
-            <option value="afrique_centrale">Afrique Centrale (Gabon, Cameroun, Congo...)</option>
-            <option value="afrique_ouest">Afrique de l&apos;Ouest (Côte d&apos;Ivoire, Sénégal, Bénin...)</option>
+            <option value="afrique_centrale">
+              {isEn
+                ? "Central Africa (Cameroon, Gabon, Congo...)"
+                : "Afrique Centrale (Gabon, Cameroun, Congo...)"}
+            </option>
+            <option value="afrique_ouest">
+              {isEn
+                ? "West Africa (Ivory Coast, Senegal, Benin...)"
+                : "Afrique de l'Ouest (Côte d'Ivoire, Sénégal, Bénin...)"}
+            </option>
             <option value="europe">🇪🇺 Europe</option>
-            <option value="international">Autre zone internationale</option>
+            <option value="international">
+              {isEn ? "Other international region" : "Autre zone internationale"}
+            </option>
           </select>
         </div>
 
         <div className="space-y-2.5 rounded-2xl bg-[#FAF9F6] p-4 text-sm">
           <p className="text-xs font-bold uppercase text-slate-500">
-            4. Ce que tu as déjà ou veux inclure :
+            {isEn
+              ? "4. Items already completed or to include:"
+              : "4. Ce que tu as déjà ou veux inclure :"}
           </p>
           <label className="flex items-center gap-3">
             <input
@@ -183,7 +211,11 @@ export function CostSimulatorClient({
               onChange={(e) => setHasLanguageTest(e.target.checked)}
               className="h-5 w-5 accent-[#0D9488]"
             />
-            <span>J&apos;ai déjà passé mon test de langue (TEF / IELTS)</span>
+            <span>
+              {isEn
+                ? "Language exam already passed (IELTS / TEF)"
+                : "J'ai déjà passé mon test de langue (TEF / IELTS)"}
+            </span>
           </label>
           <label className="flex items-center gap-3">
             <input
@@ -192,7 +224,11 @@ export function CostSimulatorClient({
               onChange={(e) => setHasDiplomaEval(e.target.checked)}
               className="h-5 w-5 accent-[#0D9488]"
             />
-            <span>J&apos;ai déjà mon équivalence diplôme (WES / Anabin)</span>
+            <span>
+              {isEn
+                ? "Credential assessment already done (WES / Anabin)"
+                : "J'ai déjà mon équivalence diplôme (WES / Anabin)"}
+            </span>
           </label>
           <label className="flex items-center gap-3">
             <input
@@ -201,7 +237,11 @@ export function CostSimulatorClient({
               onChange={(e) => setHasJobOffer(e.target.checked)}
               className="h-5 w-5 accent-[#0D9488]"
             />
-            <span>J&apos;ai une offre d&apos;emploi ou promesse d&apos;embauche</span>
+            <span>
+              {isEn
+                ? "I hold a valid written job offer"
+                : "J'ai une offre d'emploi ou promesse d'embauche"}
+            </span>
           </label>
           <label className="flex items-center gap-3">
             <input
@@ -210,7 +250,11 @@ export function CostSimulatorClient({
               onChange={(e) => setIncludeFlightAndHousing(e.target.checked)}
               className="h-5 w-5 accent-[#0D9488]"
             />
-            <span>Inclure le billet d&apos;avion et le 1er mois sur place</span>
+            <span>
+              {isEn
+                ? "Include one-way airfare and 1st-month housing buffer"
+                : "Inclure le billet d'avion et le 1er mois sur place"}
+            </span>
           </label>
         </div>
       </section>
@@ -223,12 +267,15 @@ export function CostSimulatorClient({
               {destCountry?.flagEmoji} {destCountry?.name} · {selectedProgram.category}
             </span>
             <span className="text-xs font-semibold text-slate-300">
-              Délai estimé : {selectedProgram.processingTimeLabel}
+              {isEn ? "Estimated speed: " : "Délai estimé : "}
+              {selectedProgram.processingTimeLabel}
             </span>
           </div>
 
           <h2 className="mt-3 font-display text-2xl font-extrabold text-white">
-            Budget réel estimé (hors preuve de fonds bloquée)
+            {isEn
+              ? "Estimated out-of-pocket budget (excluding proof of funds)"
+              : "Budget réel estimé (hors preuve de fonds bloquée)"}
           </h2>
 
           <p className="mt-2 font-display text-4xl font-extrabold text-emerald-300">
@@ -237,24 +284,35 @@ export function CostSimulatorClient({
 
           {result.proofOfFundsEur > 0 ? (
             <p className="mt-2 text-sm text-amber-200">
-              + Preuve de fonds à montrer sur ton compte bancaire :{" "}
-              <strong>{formatEur(result.proofOfFundsEur)}</strong> (argent qui reste le tien,
-              non dépensé). Total avec preuve de fonds :{" "}
+              {isEn
+                ? "+ Proof of settlement funds required in bank account: "
+                : "+ Preuve de fonds à montrer sur ton compte bancaire : "}
+              <strong>{formatEur(result.proofOfFundsEur)}</strong>{" "}
+              {isEn
+                ? "(stays yours, not spent on fees). Total including proof of funds: "
+                : "(argent qui reste le tien, non dépensé). Total avec preuve de fonds : "}
               <strong>{formatEur(result.totalWithProofOfFundsEur)}</strong>.
             </p>
           ) : (
             <p className="mt-2 text-sm text-emerald-200">
-              ✓ Aucune grosse preuve de fonds bloquée exigée pour ce cas de figure.
+              {isEn
+                ? "✓ No major blocked proof of settlement funds required for this configuration."
+                : "✓ Aucune grosse preuve de fonds bloquée exigée pour ce cas de figure."}
             </p>
           )}
 
           <div className="mt-5 rounded-2xl border border-emerald-400/30 bg-white/10 p-4 text-sm">
             <p className="font-bold text-white">
-              Économie estimée en faisant la démarche seul avec Nichot :
+              {isEn
+                ? "Estimated savings by applying directly with Nichot:"
+                : "Économie estimée en faisant la démarche seul avec Nichot :"}
             </p>
             <p className="mt-1 text-emerald-200">
-              Jusqu&apos;à <strong>{formatEur(result.savingsWithNichotEur)}</strong> économisés par
-              rapport aux honoraires moyens d&apos;une agence classique (
+              {isEn ? "Up to " : "Jusqu'à "}
+              <strong>{formatEur(result.savingsWithNichotEur)}</strong>{" "}
+              {isEn
+                ? "saved compared with average traditional agency retainers ("
+                : "économisés par rapport aux honoraires moyens d'une agence classique ("}
               {formatEur(result.estimatedAgencyFeeEur)}).
             </p>
           </div>
@@ -263,7 +321,7 @@ export function CostSimulatorClient({
         {/* Détail ligne par ligne */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <h3 className="font-display text-xl font-extrabold text-[#0F2A4A]">
-            Détail poste par poste
+            {isEn ? "Line-by-line breakdown" : "Détail poste par poste"}
           </h3>
           <div className="mt-4 divide-y divide-slate-100">
             {result.lineItems.map((item) => (
@@ -284,26 +342,36 @@ export function CostSimulatorClient({
 
           <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
             <Link
-              href={`/pays/${selectedProgram.countrySlug}/${selectedProgram.slug}`}
+              href={localizedHref("programDetail", locale, {
+                slug: selectedProgram.countrySlug,
+                programSlug: selectedProgram.slug,
+              })}
               className="flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>Je suis ma procédure →</span>
+              <span>{isEn ? "Open step-by-step checklist →" : "Je suis ma procédure →"}</span>
             </Link>
             <Link
-              href={`/cv-studio?standard=${destCountry?.cvStandardCode || "canada"}`}
+              href={`${localizedHref("cvStudio", locale)}?standard=${
+                destCountry?.cvStandardCode || "canada"
+              }`}
               className="flex min-h-[54px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-[#0F2A4A] hover:bg-slate-50"
             >
               <FileText className="h-4 w-4" aria-hidden="true" />
-              <span>Préparer mon CV {destCountry?.name}</span>
+              <span>
+                {isEn
+                  ? `Prepare ${destCountry?.name || ""} Resume`
+                  : `Préparer mon CV ${destCountry?.name}`}
+              </span>
             </Link>
           </div>
 
           <p className="mt-4 flex items-center gap-2 text-xs text-slate-500">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9488]" aria-hidden="true" />
             <span>
-              Estimations basées sur les tarifs officiels publics 2026. Change la devise en haut de
-              page pour voir en FCFA, Euro, Dollar CA ou Dollar US.
+              {isEn
+                ? "Estimates grounded in 2026 official ministry fee schedules. Switch display currency in the top bar anytime."
+                : "Estimations basées sur les tarifs officiels publics 2026. Change la devise en haut de page pour voir en FCFA, Euro, Dollar CA ou Dollar US."}
             </span>
           </p>
         </div>

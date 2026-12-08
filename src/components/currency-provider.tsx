@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useSyncExternalStore } from "react";
 import type { CurrencyCode } from "@/types/domain";
 import { formatPriceFromEur } from "@/lib/currency";
+import { useLocale } from "./locale-provider";
 
 interface CurrencyContextValue {
   currency: CurrencyCode;
@@ -46,10 +47,11 @@ function getCurrencyServerSnapshot(): CurrencyCode {
 const CurrencyContext = createContext<CurrencyContextValue>({
   currency: "XAF",
   setCurrency: () => undefined,
-  formatEur: (amountEur) => formatPriceFromEur(amountEur, "XAF"),
+  formatEur: (amountEur) => formatPriceFromEur(amountEur, "XAF", "fr"),
 });
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+  const { locale } = useLocale();
   const currency = useSyncExternalStore(
     subscribeCurrency,
     getCurrencySnapshot,
@@ -70,7 +72,7 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       value={{
         currency,
         setCurrency,
-        formatEur: (amountEur) => formatPriceFromEur(amountEur, currency),
+        formatEur: (amountEur) => formatPriceFromEur(amountEur, currency, locale),
       }}
     >
       {children}

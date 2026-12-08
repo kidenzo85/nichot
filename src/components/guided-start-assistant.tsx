@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Briefcase, FileText, Globe2 } from "lucide-react";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 import type { CountryRecord } from "@/types/domain";
 
 interface GuidedStartAssistantProps {
@@ -11,6 +13,8 @@ interface GuidedStartAssistantProps {
 
 export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [selectedCountry, setSelectedCountry] = useState<string>("canada");
   const [profession, setProfession] = useState<string>("");
   const [goal, setGoal] = useState<"jobs" | "programs" | "cv">("jobs");
@@ -18,7 +22,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
   const handleGo = (e: React.FormEvent) => {
     e.preventDefault();
     if (goal === "programs") {
-      router.push(`/pays/${selectedCountry}`);
+      router.push(localizedHref("countryDetail", locale, { slug: selectedCountry }));
       return;
     }
     if (goal === "cv") {
@@ -28,13 +32,13 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
       if (profession.trim()) {
         cvParams.set("profession", profession.trim());
       }
-      router.push(`/cv-studio?${cvParams.toString()}`);
+      router.push(`${localizedHref("cvStudio", locale)}?${cvParams.toString()}`);
       return;
     }
     const params = new URLSearchParams();
     params.set("country", selectedCountry);
     if (profession.trim()) params.set("q", profession.trim());
-    router.push(`/emplois?${params.toString()}`);
+    router.push(`${localizedHref("jobs", locale)}?${params.toString()}`);
   };
 
   return (
@@ -44,15 +48,19 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
     >
       <div className="mb-4 flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
-          Guide rapide en 3 clics
+          {isEn ? "Quick 3-click setup" : "Guide rapide en 3 clics"}
         </span>
-        <span className="text-xs font-medium text-slate-500">Simple &amp; gratuit</span>
+        <span className="text-xs font-medium text-slate-500">
+          {isEn ? "Simple & free" : "Simple & gratuit"}
+        </span>
       </div>
 
       {/* Étape 1 : Choix visuel du pays */}
       <div className="mb-5">
         <p className="mb-2.5 text-sm font-bold text-[#0F2A4A]">
-          1. Où veux-tu travailler ou t&apos;installer ?
+          {isEn
+            ? "1. Where do you want to work or relocate?"
+            : "1. Où veux-tu travailler ou t'installer ?"}
         </p>
         <div className="grid grid-cols-2 gap-2.5">
           {countries.slice(0, 8).map((c) => {
@@ -84,14 +92,20 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
           htmlFor="quick-profession"
           className="mb-2 block text-sm font-bold text-[#0F2A4A]"
         >
-          2. Quel est ton métier ou domaine ? (facultatif)
+          {isEn
+            ? "2. What is your occupation or field? (optional)"
+            : "2. Quel est ton métier ou domaine ? (facultatif)"}
         </label>
         <input
           id="quick-profession"
           type="text"
           value={profession}
           onChange={(e) => setProfession(e.target.value)}
-          placeholder="Ex : Développeur, Infirmier, Logistique, Comptable, BTP..."
+          placeholder={
+            isEn
+              ? "E.g., Software Engineer, Nurse, Logistics, Accountant..."
+              : "Ex : Développeur, Infirmier, Logistique, Comptable, BTP..."
+          }
           className="min-h-[54px] w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 placeholder:text-slate-400"
         />
       </div>
@@ -99,7 +113,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
       {/* Étape 3 : Que veux-tu faire ? */}
       <div className="mb-6">
         <p className="mb-2.5 text-sm font-bold text-[#0F2A4A]">
-          3. Que veux-tu voir en premier ?
+          {isEn ? "3. What do you want to see first?" : "3. Que veux-tu voir en premier ?"}
         </p>
         <div className="grid gap-2 sm:grid-cols-3">
           <button
@@ -112,7 +126,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
             }`}
           >
             <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Offres d&apos;emploi</span>
+            <span>{isEn ? "Job openings" : "Offres d'emploi"}</span>
           </button>
           <button
             type="button"
@@ -124,7 +138,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
             }`}
           >
             <Globe2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Je suis ma procédure</span>
+            <span>{isEn ? "Work visa guide" : "Je suis ma procédure"}</span>
           </button>
           <button
             type="button"
@@ -136,7 +150,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
             }`}
           >
             <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Faire mon CV</span>
+            <span>{isEn ? "Build my resume" : "Faire mon CV"}</span>
           </button>
         </div>
       </div>
@@ -145,7 +159,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
         type="submit"
         className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-md transition hover:bg-amber-700"
       >
-        <span>Voir les résultats maintenant</span>
+        <span>{isEn ? "See results now" : "Voir les résultats maintenant"}</span>
         <ArrowRight className="h-5 w-5" aria-hidden="true" />
       </button>
     </form>
