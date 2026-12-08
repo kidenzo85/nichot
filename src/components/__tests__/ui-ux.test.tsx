@@ -6,6 +6,7 @@ import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { SiteHeader } from "@/components/site-header";
 import { AccountPortalClient } from "@/components/account-portal-client";
 import { VerifyEmailClient } from "@/components/verify-email-client";
+import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES } from "@/db/seed-countries";
 
@@ -208,5 +209,41 @@ describe("Composants UI & Accessibilité UX", () => {
       "/mon-espace"
     );
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it("affiche l'interface anglaise complète et le sélecteur FR / EN dans LocaleProvider locale='en'", () => {
+    const job = INITIAL_JOBS[0];
+    const { getByText, getByRole, getAllByRole } = render(
+      <LocaleProvider locale="en">
+        <div>
+          <SiteHeader
+            syncIntervalMinutes={15}
+            lastSyncLabel="just now"
+            userRole={null}
+            userName={null}
+          />
+          <CountryStatusBadge status="ouvert" />
+          <JobCard job={job} />
+        </div>
+      </LocaleProvider>
+    );
+
+    expect(getByText("Actively open")).toBeInTheDocument();
+    expect(getAllByRole("link", { name: /^FR$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(getAllByRole("link", { name: /^EN$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(getAllByRole("link", { name: /^Countries$/i })[0]).toHaveAttribute(
+      "href",
+      "/en/countries"
+    );
+    expect(getAllByRole("link", { name: /^Jobs$/i })[0]).toHaveAttribute(
+      "href",
+      "/en/jobs"
+    );
+
+    const enCvLink = getByRole("link", { name: /Resume for this job|Tailor CV/i });
+    expect(enCvLink).toHaveAttribute(
+      "href",
+      expect.stringContaining(`/en/cv-studio?jobId=${encodeURIComponent(job.id)}`)
+    );
   });
 });

@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/i18n/keywords";
+import { CvStudioView } from "@/components/views/cv-studio-view";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPageMetadata(
+  "cvStudio",
+  "en",
+  "/cv-studio",
+  "/en/cv-studio"
+);
+
+export default async function EnglishCvStudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ standard?: string; jobId?: string }>;
+}) {
+  const sp = await searchParams;
+  return (
+    <CvStudioView
+      locale="en"
+      standard={sp.standard}
+      jobId={sp.jobId}
+    />
+  );
+}

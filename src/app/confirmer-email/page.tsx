@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
-import { PageBreadcrumb } from "@/components/page-breadcrumb";
-import { VerifyEmailClient } from "@/components/verify-email-client";
+import { buildLanguageAlternates, getSiteUrl } from "@/lib/i18n/routes";
+import { VerifyEmailView } from "@/components/views/verify-email-view";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Confirmation d'adresse e-mail",
   robots: { index: false, follow: false },
+  alternates: buildLanguageAlternates(
+    "/confirmer-email",
+    "/en/verify-email",
+    "fr",
+    getSiteUrl()
+  ),
 };
 
 export default async function ConfirmEmailPage({
@@ -16,20 +22,5 @@ export default async function ConfirmEmailPage({
 }) {
   const sp = await searchParams;
   const initialEmail = typeof sp.email === "string" ? sp.email : "";
-
-  return (
-    <div>
-      <PageBreadcrumb
-        backHref="/mon-espace"
-        backLabel="← Retour à mon espace"
-        items={[
-          { label: "Accueil", href: "/" },
-          { label: "Mon espace", href: "/mon-espace" },
-          { label: "Confirmation e-mail" },
-        ]}
-      />
-
-      <VerifyEmailClient initialEmail={initialEmail} />
-    </div>
-  );
+  return <VerifyEmailView locale="fr" email={initialEmail} />;
 }

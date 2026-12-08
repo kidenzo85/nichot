@@ -14,7 +14,13 @@ vi.mock("next/headers", () => ({
   })),
 }));
 import { resetMemorySnapshotForTests } from "@/db/local-store";
-import { getSyncSettings, listSyncLogs, updateSyncSettings } from "@/db/repository";
+import {
+  createOrUpdateJob,
+  getSyncSettings,
+  listJobs,
+  listSyncLogs,
+  updateSyncSettings,
+} from "@/db/repository";
 import { runScheduledSync } from "@/lib/sync-engine";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth";
 import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
@@ -26,7 +32,7 @@ describe("Moteur de synchronisation configurable (toutes les X minutes)", () => 
     vi.restoreAllMocks();
   });
 
-  it("ignore la synchro non forcée avant l'échéance puis l'exécute quand l'intervalle X minutes est écoulé", async () => {
+  it("ignore la synchro non forcée avant l'échéance puis exécute les flux multi-pays quand X minutes sont écoulées", async () => {
     const updatedSettings = await updateSyncSettings({
       intervalMinutes: 10,
       autoSyncEnabled: true,
@@ -34,6 +40,34 @@ describe("Moteur de synchronisation configurable (toutes les X minutes)", () => 
       nextSyncAt: new Date(Date.now() + 10 * 60_000).toISOString(),
     });
     expect(updatedSettings.intervalMinutes).toBe(10);
+
+    // Ajoute une vieille offre étudiante externe pour vérifier le nettoyage automatique
+    await createOrUpdateJob({
+      id: "ext-an-werkstudent-test",
+      slug: "ext-werkstudent-test",
+      externalId: "arbeitnow:werkstudent-test",
+      title: "Werkstudent Recruiting (m/w/d)",
+      company: "Test GmbH",
+      countrySlug: "allemagne",
+      city: "Berlin",
+      jobScope: "international",
+      visaSponsorship: false,
+      remoteAllowed: false,
+      sector: "Commerce & Support",
+      contractType: "Temps partiel",
+      salaryLabel: "Selon profil",
+      experienceLevel: "Étudiant",
+      languages: ["Allemand"],
+      description: "Ancien poste étudiant.",
+      requirements: [],
+      keywords: [],
+      applyUrl: "https://example.com/old",
+      sourceName: "Arbeitnow Live Feed",
+      isFeatured: false,
+      isActive: true,
+      publishedAt: new Date().toISOString(),
+      syncedAt: new Date().toISOString(),
+    });
 
     // Trop tôt -> ignoré
     const earlyRun = await runScheduledSync({ triggerType: "cron", force: false });
@@ -45,28 +79,116 @@ describe("Moteur de synchronisation configurable (toutes les X minutes)", () => 
       nextSyncAt: new Date(Date.now() - 5_000).toISOString(),
     });
 
-    vi.spyOn(global, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          data: [
-            {
-              slug: "test-job-berlin",
-              title: "Cloud Engineer (Visa Sponsorship)",
-              company_name: "Berlin Cloud GmbH",
-              location: "Berlin, Germany",
-              remote: true,
-              tags: ["TypeScript", "Visa"],
-              url: "https://example.com/job",
-            },
-          ],
-        }),
-        { status: 200 }
-      )
-    );
+    vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.includes("arbeitnow.com")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                slug: "test-job-berlin",
+                title: "Cloud Engineer (Visa Sponsorship)",
+                company_name: "Berlin Cloud GmbH",
+                location: "Berlin, Germany",
+                remote: true,
+                tags: ["TypeScript", "Visa"],
+                url: "https://example.com/berlin-job",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("jobicy.com") && url.includes("geo=canada")) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 991001,
+                url: "https://jobicy.com/jobs/991001",
+                jobTitle: "Senior Backend Engineer",
+                companyName: "MapleTech Inc",
+                jobIndustry: ["Software Engineering"],
+                jobType: ["Full-Time"],
+                jobGeo: "Canada",
+                jobExcerpt: "Remote role open across Canada.",
+                salaryMin: 110000,
+                salaryMax: 135000,
+                salaryCurrency: "CAD",
+                salaryPeriod: "yearly",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("jobs.nhs.uk")) {
+        return new Response(
+          `<?xml version='1.0' encoding='UTF-8'?><nhsJobs><vacancyDetails><id>778899</id><title>Registered Nurse Band 5</title><description>Hospital nursing role eligible for Health and Care Visa.</description><employer>Manchester NHS Trust</employer><type>Permanent</type><salary>£30000 to £36000</salary><postDate>2026-12-07T10:00:00Z</postDate><url>https://beta.jobs.nhs.uk/candidate/jobadvert/778899</url><locations><location>Manchester, M13 9WL</location></locations></vacancyDetails></nhsJobs>`,
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("boards-api.greenhouse.io/v1/boards/transfergo")) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 554433,
+                title: "Platform Engineer",
+                location: { name: "Vilnius, Lithuania" },
+                absolute_url: "https://job-boards.greenhouse.io/transfergo/jobs/554433",
+                content: "&lt;p&gt;Relocation support and MIGRIS visa assistance.&lt;/p&gt;",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("smartrecruiters.com/v1/companies/Accor")) {
+        return new Response(
+          JSON.stringify({
+            content: [
+              {
+                id: "900112233",
+                name: "Responsable Réception Hôtel 4* (H/F)",
+                location: { city: "Paris", region: "Île-de-France", country: "fr" },
+                industry: { label: "Hospitality" },
+                typeOfEmployment: { label: "Full-time" },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify({ jobs: [], content: [] }), { status: 200 });
+    });
 
     const dueRun = await runScheduledSync({ triggerType: "cron", force: false });
     expect(dueRun.executed).toBe(true);
-    expect(dueRun.log?.itemsAdded).toBe(1);
+    expect(dueRun.log?.itemsAdded).toBe(5);
+    expect(dueRun.log?.details.deactivatedStaleJobs).toBe(1);
+    expect(dueRun.log?.details.countries).toMatchObject({
+      allemagne: 1,
+      canada: 1,
+      "royaume-uni": 1,
+      lituanie: 1,
+      france: 1,
+    });
+
+    const activeJobs = await listJobs();
+    expect(activeJobs.some((j) => j.id === "ext-an-werkstudent-test")).toBe(false);
+    expect(activeJobs.some((j) => j.countrySlug === "canada" && j.sourceName === "Jobicy")).toBe(
+      true
+    );
+    expect(activeJobs.some((j) => j.countrySlug === "lituanie" && j.company === "TransferGo")).toBe(
+      true
+    );
 
     const latestSettings = await getSyncSettings();
     const diffMinutes = Math.round(

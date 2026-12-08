@@ -97,6 +97,8 @@ export const jobs = pgTable("jobs", {
 export const blogPosts = pgTable("blog_posts", {
   id: text("id").primaryKey(),
   slug: text("slug").notNull().unique(),
+  locale: text("locale").$type<"fr" | "en">().notNull().default("fr"),
+  translationGroup: text("translation_group").notNull().default("default"),
   title: text("title").notNull(),
   excerpt: text("excerpt").notNull(),
   aioSummary: jsonb("aio_summary").$type<string[]>().notNull(),
@@ -107,6 +109,7 @@ export const blogPosts = pgTable("blog_posts", {
   authorRole: text("author_role").notNull(),
   readingTimeMinutes: integer("reading_time_minutes").notNull().default(6),
   primaryKeyword: text("primary_keyword").notNull(),
+  secondaryKeywords: jsonb("secondary_keywords").$type<string[]>().notNull().default([]),
   faq: jsonb("faq").$type<FaqItem[]>().notNull(),
   affiliateLinks: jsonb("affiliate_links").$type<AffiliateLinkItem[]>().notNull(),
   seoTitle: text("seo_title").notNull(),

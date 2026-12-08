@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Building2, FileText, MapPin, Users } from "lucide-react";
 import type { CountryRecord, MultinationalAlertRecord } from "@/types/domain";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface MultinationalsExplorerClientProps {
   alerts: MultinationalAlertRecord[];
@@ -16,6 +18,8 @@ export function MultinationalsExplorerClient({
   countries,
   visitorCountrySlug,
 }: MultinationalsExplorerClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [countryFilter, setCountryFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
 
@@ -69,7 +73,7 @@ export function MultinationalsExplorerClient({
                   : "border border-slate-200 bg-slate-50 text-slate-700"
               }`}
             >
-              Tous les projets ({alerts.length})
+              {isEn ? `All projects (${alerts.length})` : `Tous les projets (${alerts.length})`}
             </button>
             {availableCountries.map((c) => (
               <button
@@ -83,7 +87,11 @@ export function MultinationalsExplorerClient({
                 }`}
               >
                 {c.flag} {c.label}
-                {c.slug === visitorCountrySlug ? " (Votre pays)" : ""}
+                {c.slug === visitorCountrySlug
+                  ? isEn
+                    ? " (Your country)"
+                    : " (Votre pays)"
+                  : ""}
               </button>
             ))}
           </div>
@@ -92,8 +100,12 @@ export function MultinationalsExplorerClient({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Chercher un métier, secteur, ville..."
-            aria-label="Chercher une implantation"
+            placeholder={
+              isEn
+                ? "Search role, sector, or city..."
+                : "Chercher un métier, secteur, ville..."
+            }
+            aria-label={isEn ? "Search project" : "Chercher une implantation"}
             className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-sm md:w-64"
           />
         </div>
@@ -105,10 +117,19 @@ export function MultinationalsExplorerClient({
           const isVisitorCountry = alert.targetCountrySlug === visitorCountrySlug;
           const statusBadge =
             alert.status === "recrutement_ouvert"
-              ? { label: "Recrutement ouvert", cls: "bg-emerald-100 text-emerald-900" }
+              ? {
+                  label: isEn ? "Hiring open" : "Recrutement ouvert",
+                  cls: "bg-emerald-100 text-emerald-900",
+                }
               : alert.status === "lancement_imminent"
-                ? { label: "Lancement imminent", cls: "bg-amber-100 text-amber-900" }
-                : { label: "Implantation annoncée", cls: "bg-blue-100 text-blue-900" };
+                ? {
+                    label: isEn ? "Upcoming launch" : "Lancement imminent",
+                    cls: "bg-amber-100 text-amber-900",
+                  }
+                : {
+                    label: isEn ? "Announced project" : "Implantation annoncée",
+                    cls: "bg-blue-100 text-blue-900",
+                  };
 
           return (
             <article
@@ -122,7 +143,7 @@ export function MultinationalsExplorerClient({
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-[#0F2A4A]">
                     <span>{country?.flagEmoji || "🌍"}</span>
                     <span>{country?.name || alert.targetCountrySlug}</span>
-                    {isVisitorCountry && " · Près de chez toi"}
+                    {isVisitorCountry && (isEn ? " · Near you" : " · Près de chez toi")}
                   </span>
 
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusBadge.cls}`}>
@@ -145,7 +166,9 @@ export function MultinationalsExplorerClient({
                   </span>
                   <span className="inline-flex items-center gap-1 text-[#0F766E]">
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    ~{alert.estimatedJobsCount} postes prévus
+                    {isEn
+                      ? `~${alert.estimatedJobsCount} projected hires`
+                      : `~${alert.estimatedJobsCount} postes prévus`}
                   </span>
                 </div>
 
@@ -159,7 +182,7 @@ export function MultinationalsExplorerClient({
 
                 <div className="mt-4 rounded-2xl bg-[#FAF9F6] p-4">
                   <p className="text-xs font-bold uppercase text-[#0F2A4A]">
-                    Profils et spécialités recherchés :
+                    {isEn ? "In-demand roles & profiles:" : "Profils et spécialités recherchés :"}
                   </p>
                   <ul className="mt-2 space-y-1 text-xs text-slate-700">
                     {alert.targetProfiles.map((prof) => (
@@ -171,17 +194,21 @@ export function MultinationalsExplorerClient({
 
               <div className="mt-5 grid gap-2 border-t border-slate-100 pt-4 sm:grid-cols-2">
                 <Link
-                  href={`/cv-studio?standard=${country?.cvStandardCode || "cameroun"}`}
+                  href={`${localizedHref("cvStudio", locale)}?standard=${
+                    country?.cvStandardCode || "cameroun"
+                  }`}
                   className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#0F2A4A] px-3 py-2 text-xs font-bold text-white hover:bg-[#1E3A5F]"
                 >
                   <FileText className="h-4 w-4" aria-hidden="true" />
-                  <span>Préparer mon CV adapté</span>
+                  <span>{isEn ? "Tailor my ATS resume" : "Préparer mon CV adapté"}</span>
                 </Link>
                 <Link
-                  href={`/emplois?country=${alert.targetCountrySlug}`}
+                  href={`${localizedHref("jobs", locale)}?country=${alert.targetCountrySlug}`}
                   className="flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-50"
                 >
-                  Voir les offres ({country?.name || alert.targetCountrySlug})
+                  {isEn
+                    ? `View jobs (${country?.name || alert.targetCountrySlug})`
+                    : `Voir les offres (${country?.name || alert.targetCountrySlug})`}
                 </Link>
               </div>
             </article>

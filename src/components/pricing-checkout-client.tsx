@@ -4,8 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCurrency } from "./currency-provider";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
-const PLANS = [
+const PLANS_FR = [
   {
     id: "cv_pro" as const,
     name: "Pass CV Pro",
@@ -50,13 +52,63 @@ const PLANS = [
   },
 ];
 
+const PLANS_EN = [
+  {
+    id: "cv_pro" as const,
+    name: "Resume Pro Pass",
+    badge: "Best for rapid applications",
+    priceEur: 8,
+    summary: "10 country-standard ATS resume generations and tailored cover letters.",
+    features: [
+      "10 multi-country resume credits (Canada, UK, USA, EU, Australia, Dubai)",
+      "Automatic ATS keyword matching to any live posting",
+      "Custom recruiter outreach and cover letters",
+      "Clean, watermark-free PDF export",
+    ],
+  },
+  {
+    id: "horizon_pass" as const,
+    name: "Horizon All-Access Pass (3 months)",
+    badge: "Best value",
+    priceEur: 39,
+    highlighted: true,
+    summary:
+      "Unlocks ALL countries and ALL guided visa checklists plus 20 tailored resume credits.",
+    features: [
+      "Unlimited access to every program (Express Entry, MIGRIS, Skilled Worker, Chancenkarte, 482)",
+      "Interactive step checklists saved inside My Account",
+      "Official reference letter templates & cost calculators",
+      "20 Resume Pro credits included",
+    ],
+  },
+  {
+    id: "expert_review" as const,
+    name: "Advisor Express File Review",
+    badge: "Human specialist check",
+    priceEur: 79,
+    summary:
+      "Comprehensive resume overhaul plus document consistency audit before embassy filing.",
+    features: [
+      "Detailed human review within 48 business hours",
+      "Verification of work reference letters and NOC / ANZSCO code",
+      "5 Resume Pro credits included",
+      "Personal action plan delivered via WhatsApp / Email",
+    ],
+  },
+];
+
 export function PricingCheckoutClient({
   defaultEmail = "",
 }: {
   defaultEmail?: string;
 }) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+  const plans = isEn ? PLANS_EN : PLANS_FR;
   const { currency, formatEur } = useCurrency();
-  const [selectedPlan, setSelectedPlan] = useState<(typeof PLANS)[number]["id"]>("horizon_pass");
+  const [selectedPlan, setSelectedPlan] = useState<"cv_pro" | "horizon_pass" | "expert_review">(
+    "horizon_pass"
+  );
   const [email, setEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [loading, setLoading] = useState(false);
@@ -91,19 +143,22 @@ export function PricingCheckoutClient({
           message: json.message,
         });
       } else {
-        setErrorMsg(json.error?.message || "Impossible de valider la commande.");
+        setErrorMsg(
+          json.error?.message ||
+            (isEn ? "Unable to complete checkout." : "Impossible de valider la commande.")
+        );
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const activePlan = PLANS.find((p) => p.id === selectedPlan) || PLANS[1];
+  const activePlan = plans.find((p) => p.id === selectedPlan) || plans[1];
 
   return (
     <div className="space-y-10">
       <div className="grid gap-6 lg:grid-cols-3">
-        {PLANS.map((plan) => {
+        {plans.map((plan) => {
           const isSelected = selectedPlan === plan.id;
           return (
             <div
@@ -151,7 +206,13 @@ export function PricingCheckoutClient({
                     : "bg-[#0F2A4A] text-white hover:bg-[#1E3A5F]"
                 }`}
               >
-                {isSelected ? "Formule sélectionnée ✓" : "Choisir cette formule"}
+                {isSelected
+                  ? isEn
+                    ? "Selected plan ✓"
+                    : "Formule sélectionnée ✓"
+                  : isEn
+                    ? "Choose this plan"
+                    : "Choisir cette formule"}
               </button>
             </div>
           );
@@ -163,30 +224,35 @@ export function PricingCheckoutClient({
         <div className="mx-auto max-w-2xl">
           <div className="mb-5 flex items-center gap-2 text-sm font-bold text-[#0F766E]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            <span>Activation immédiate après validation</span>
+            <span>
+              {isEn
+                ? "Instant activation upon confirmation"
+                : "Activation immédiate après validation"}
+            </span>
           </div>
 
           <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-            Finaliser : {activePlan.name} ({formatEur(activePlan.priceEur)})
+            {isEn ? "Complete order: " : "Finaliser : "}
+            {activePlan.name} ({formatEur(activePlan.priceEur)})
           </h2>
 
           {confirmation && (
             <div className="mt-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-sm text-emerald-950">
               <p className="font-extrabold">
-                ✓ {confirmation.message} (Réf : {confirmation.referenceCode})
+                ✓ {confirmation.message} ({isEn ? "Ref" : "Réf"} : {confirmation.referenceCode})
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
                 <Link
-                  href="/pays"
+                  href={localizedHref("countries", locale)}
                   className="rounded-xl bg-[#0F2A4A] px-4 py-2 text-xs font-bold text-white"
                 >
-                  Ouvrir mes procédures →
+                  {isEn ? "Open my visa checklists →" : "Ouvrir mes procédures →"}
                 </Link>
                 <Link
-                  href="/cv-studio"
+                  href={localizedHref("cvStudio", locale)}
                   className="rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-bold text-white"
                 >
-                  Aller au Studio CV →
+                  {isEn ? "Go to Resume Studio →" : "Aller au Studio CV →"}
                 </Link>
               </div>
             </div>
@@ -201,7 +267,7 @@ export function PricingCheckoutClient({
           <form onSubmit={handleCheckout} className="mt-5 space-y-4">
             <div>
               <label htmlFor="checkout-email" className="mb-1.5 block text-sm font-bold text-[#0F2A4A]">
-                Adresse e-mail de votre compte
+                {isEn ? "Your account email address" : "Adresse e-mail de votre compte"}
               </label>
               <input
                 id="checkout-email"
@@ -209,13 +275,15 @@ export function PricingCheckoutClient({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ex : nom@exemple.com"
+                placeholder={isEn ? "e.g. name@example.com" : "ex : nom@exemple.com"}
                 className="min-h-[52px] w-full rounded-xl border border-slate-300 px-4 text-base"
               />
             </div>
 
             <div>
-              <p className="mb-2 text-sm font-bold text-[#0F2A4A]">Moyen de paiement</p>
+              <p className="mb-2 text-sm font-bold text-[#0F2A4A]">
+                {isEn ? "Payment method" : "Moyen de paiement"}
+              </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
@@ -237,7 +305,7 @@ export function PricingCheckoutClient({
                       : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  Carte Bancaire (Visa / Mastercard)
+                  {isEn ? "Credit / Debit Card (Visa / Mastercard)" : "Carte Bancaire (Visa / Mastercard)"}
                 </button>
               </div>
             </div>
@@ -248,8 +316,12 @@ export function PricingCheckoutClient({
               className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
             >
               {loading
-                ? "Traitement sécurisé..."
-                : `Confirmer et activer (${formatEur(activePlan.priceEur)})`}
+                ? isEn
+                  ? "Processing securely..."
+                  : "Traitement sécurisé..."
+                : isEn
+                  ? `Confirm and activate (${formatEur(activePlan.priceEur)})`
+                  : `Confirmer et activer (${formatEur(activePlan.priceEur)})`}
             </button>
           </form>
         </div>

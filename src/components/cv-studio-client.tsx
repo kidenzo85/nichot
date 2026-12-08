@@ -10,7 +10,9 @@ import type {
   CvLanguageItem,
   JobRecord,
 } from "@/types/domain";
-import { buildTailoredCv, CV_STANDARD_SPECS } from "@/lib/cv-engine";
+import { buildTailoredCv, getCvStandardSpecs } from "@/lib/cv-engine";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface CvStudioClientProps {
   jobs: JobRecord[];
@@ -33,19 +35,19 @@ const STANDARD_KEYS: CvCountryStandard[] = [
   "usa",
 ];
 
-const STANDARD_SHORT_LABELS: Record<CvCountryStandard, string> = {
-  canada: "Canada",
-  lituanie: "Lituanie",
-  france: "France",
-  cameroun: "Cameroun",
-  allemagne: "Allemagne",
-  australie: "Australie",
-  "royaume-uni": "UK",
-  portugal: "Portugal",
-  emirats: "Dubaï",
-  chine: "Chine",
-  russie: "Russie",
-  usa: "USA",
+const STANDARD_SHORT_LABELS: Record<CvCountryStandard, { fr: string; en: string }> = {
+  canada: { fr: "Canada", en: "Canada" },
+  lituanie: { fr: "Lituanie", en: "Lithuania" },
+  france: { fr: "France", en: "France" },
+  cameroun: { fr: "Cameroun", en: "Cameroon" },
+  allemagne: { fr: "Allemagne", en: "Germany" },
+  australie: { fr: "Australie", en: "Australia" },
+  "royaume-uni": { fr: "UK", en: "UK" },
+  portugal: { fr: "Portugal", en: "Portugal" },
+  emirats: { fr: "Dubaï", en: "Dubai" },
+  chine: { fr: "Chine", en: "China" },
+  russie: { fr: "Russie", en: "Russia" },
+  usa: { fr: "USA", en: "USA" },
 };
 
 export function CvStudioClient({
@@ -53,52 +55,109 @@ export function CvStudioClient({
   initialStandard,
   initialJobId,
 }: CvStudioClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+  const specsMap = useMemo(() => getCvStandardSpecs(locale), [locale]);
+
   const [standardCountry, setStandardCountry] =
     useState<CvCountryStandard>(initialStandard);
   const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId || "");
   const [fullName, setFullName] = useState("Samuel Ndongo");
-  const [email, setEmail] = useState("samuel.ndongo@exemple.com");
+  const [email, setEmail] = useState(
+    isEn ? "samuel.ndongo@example.com" : "samuel.ndongo@exemple.com"
+  );
   const [phone, setPhone] = useState("+237 6 90 12 34 56");
-  const [location, setLocation] = useState("Douala, Cameroun (Mobilité ouverte)");
-  const [headline, setHeadline] = useState("Développeur Full-Stack & Coordinateur Projets");
+  const [location, setLocation] = useState(
+    isEn ? "Douala, Cameroon (Open to Relocation)" : "Douala, Cameroun (Mobilité ouverte)"
+  );
+  const [headline, setHeadline] = useState(
+    isEn
+      ? "Full-Stack Software Engineer & Technical Coordinator"
+      : "Développeur Full-Stack & Coordinateur Projets"
+  );
   const [summary, setSummary] = useState(
-    "Professionnel expérimenté avec 4 ans d'expérience dans le déploiement d'applications web modernes, la gestion de flux digitaux et la coordination d'équipes."
+    isEn
+      ? "Software professional with 4+ years building scalable web applications, digital workflows, and cross-functional delivery teams."
+      : "Professionnel expérimenté avec 4 ans d'expérience dans le déploiement d'applications web modernes, la gestion de flux digitaux et la coordination d'équipes."
   );
   const [skillsText, setSkillsText] = useState(
-    "Next.js, TypeScript, React, PostgreSQL, API REST, Gestion de projet, Français, Anglais"
+    isEn
+      ? "Next.js, TypeScript, React, PostgreSQL, REST APIs, Project Delivery, English, French"
+      : "Next.js, TypeScript, React, PostgreSQL, API REST, Gestion de projet, Français, Anglais"
   );
-  const [experiences, setExperiences] = useState<CvExperienceItem[]>([
-    {
-      role: "Développeur Web Full-Stack",
-      company: "Wouri Digital Services",
-      location: "Douala",
-      period: "Jan. 2023 - Présent",
-      achievements: [
-        "Conception de plateformes Next.js et PostgreSQL utilisées par plus de 15 000 clients.",
-        "Réduction de 35 % du temps de chargement des pages critiques.",
-      ],
-    },
-    {
-      role: "Analyste Support & Opérations",
-      company: "Afrique Transit Logistique",
-      location: "Douala",
-      period: "Mars 2021 - Déc. 2022",
-      achievements: [
-        "Suivi quotidien des dossiers d'import-export et coordination transport.",
-      ],
-    },
-  ]);
-  const [education, setEducation] = useState<CvEducationItem[]>([
-    {
-      degree: "Licence Professionnelle en Génie Logiciel",
-      school: "Université de Douala",
-      year: "2020",
-    },
-  ]);
-  const [languages, setLanguages] = useState<CvLanguageItem[]>([
-    { name: "Français", level: "Courant (C1 / NCLC 9)" },
-    { name: "Anglais", level: "Professionnel (B2)" },
-  ]);
+  const [experiences, setExperiences] = useState<CvExperienceItem[]>(
+    isEn
+      ? [
+          {
+            role: "Full-Stack Web Developer",
+            company: "Wouri Digital Services",
+            location: "Douala",
+            period: "Jan 2023 - Present",
+            achievements: [
+              "Built Next.js and PostgreSQL platforms serving 15,000+ active users.",
+              "Cut critical page load latency by 35% through query tuning.",
+            ],
+          },
+          {
+            role: "Operations & Support Analyst",
+            company: "Afrique Transit Logistique",
+            location: "Douala",
+            period: "Mar 2021 - Dec 2022",
+            achievements: [
+              "Managed daily import/export shipping records and carrier scheduling.",
+            ],
+          },
+        ]
+      : [
+          {
+            role: "Développeur Web Full-Stack",
+            company: "Wouri Digital Services",
+            location: "Douala",
+            period: "Jan. 2023 - Présent",
+            achievements: [
+              "Conception de plateformes Next.js et PostgreSQL utilisées par plus de 15 000 clients.",
+              "Réduction de 35 % du temps de chargement des pages critiques.",
+            ],
+          },
+          {
+            role: "Analyste Support & Opérations",
+            company: "Afrique Transit Logistique",
+            location: "Douala",
+            period: "Mars 2021 - Déc. 2022",
+            achievements: [
+              "Suivi quotidien des dossiers d'import-export et coordination transport.",
+            ],
+          },
+        ]
+  );
+  const [education, setEducation] = useState<CvEducationItem[]>(
+    isEn
+      ? [
+          {
+            degree: "BSc in Software Engineering",
+            school: "University of Douala",
+            year: "2020",
+          },
+        ]
+      : [
+          {
+            degree: "Licence Professionnelle en Génie Logiciel",
+            school: "Université de Douala",
+            year: "2020",
+          },
+        ]
+  );
+  const [languages, setLanguages] = useState<CvLanguageItem[]>(
+    isEn
+      ? [
+          { name: "English", level: "Fluent (CEFR B2-C1)" },
+          { name: "French", level: "Native / C2 (NCLC 9)" },
+        ]
+      : [
+          { name: "Français", level: "Courant (C1 / NCLC 9)" },
+          { name: "Anglais", level: "Professionnel (B2)" },
+        ]
+  );
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [copiedLetter, setCopiedLetter] = useState(false);
@@ -109,7 +168,7 @@ export function CvStudioClient({
     [jobs, selectedJobId]
   );
 
-  const spec = CV_STANDARD_SPECS[standardCountry];
+  const spec = specsMap[standardCountry];
 
   const skills = useMemo(
     () =>
@@ -135,6 +194,7 @@ export function CvStudioClient({
         skills,
         languages,
         targetJob: selectedJob,
+        locale,
       }),
     [
       standardCountry,
@@ -149,6 +209,7 @@ export function CvStudioClient({
       skills,
       languages,
       selectedJob,
+      locale,
     ]
   );
 
@@ -164,11 +225,15 @@ export function CvStudioClient({
     setExperiences((prev) => [
       ...prev,
       {
-        role: "Nouveau poste",
-        company: "Nom de l'entreprise",
-        location: "Ville",
+        role: isEn ? "New role" : "Nouveau poste",
+        company: isEn ? "Company name" : "Nom de l'entreprise",
+        location: isEn ? "City" : "Ville",
         period: "2022 - 2024",
-        achievements: ["Décris un résultat concret et chiffré."],
+        achievements: [
+          isEn
+            ? "Describe one quantified deliverable or achievement."
+            : "Décris un résultat concret et chiffré.",
+        ],
       },
     ]);
   };
@@ -197,10 +262,15 @@ export function CvStudioClient({
     const payload = await res.json();
     if (payload.success) {
       setSavedNotice(
-        `CV généré (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux maintenant l'enregistrer en PDF.`
+        isEn
+          ? `Resume verified (ATS Score: ${payload.data.analysis.atsScore}%). You can now export as PDF.`
+          : `CV généré (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux maintenant l'enregistrer en PDF.`
       );
     } else {
-      setSavedNotice(payload.error?.message || "Impossible de sauvegarder pour l'instant.");
+      setSavedNotice(
+        payload.error?.message ||
+          (isEn ? "Unable to save right now." : "Impossible de sauvegarder pour l'instant.")
+      );
     }
   };
 
@@ -224,11 +294,13 @@ export function CvStudioClient({
       <section className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
         <div className="mb-5">
           <p className="text-sm font-bold text-[#0F2A4A]">
-            1. Choisis le format du pays souhaité :
+            {isEn
+              ? "1. Select target destination resume standard:"
+              : "1. Choisis le format du pays souhaité :"}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {STANDARD_KEYS.map((key) => {
-              const s = CV_STANDARD_SPECS[key];
+              const s = specsMap[key];
               const active = standardCountry === key;
               return (
                 <button
@@ -244,7 +316,9 @@ export function CvStudioClient({
                   <span className="text-lg" aria-hidden="true">
                     {s.flag}
                   </span>
-                  <span>{STANDARD_SHORT_LABELS[key]}</span>
+                  <span>
+                    {isEn ? STANDARD_SHORT_LABELS[key].en : STANDARD_SHORT_LABELS[key].fr}
+                  </span>
                 </button>
               );
             })}
@@ -258,7 +332,9 @@ export function CvStudioClient({
               htmlFor="target-job-select"
               className="mb-1.5 block text-sm font-bold text-[#0F2A4A]"
             >
-              2. (Optionnel) Fabriquer un CV aligné sur une offre précise :
+              {isEn
+                ? "2. (Optional) Match keywords against a live job posting:"
+                : "2. (Optionnel) Fabriquer un CV aligné sur une offre précise :"}
             </label>
             <select
               id="target-job-select"
@@ -266,7 +342,11 @@ export function CvStudioClient({
               onChange={(e) => handleSelectJob(e.target.value)}
               className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
             >
-              <option value="">-- CV Général selon le format du pays --</option>
+              <option value="">
+                {isEn
+                  ? "-- General resume matching country rules --"
+                  : "-- CV Général selon le format du pays --"}
+              </option>
               {jobs.map((job) => (
                 <option key={job.id} value={job.id}>
                   {job.title} - {job.company} ({job.countrySlug.toUpperCase()})
@@ -278,7 +358,7 @@ export function CvStudioClient({
           <div className="flex flex-col justify-end md:col-span-5">
             <div className="rounded-xl border border-teal-200 bg-teal-50 p-3.5 text-xs text-teal-900">
               <p className="font-bold">
-                Règle {spec.flag} {spec.label} :
+                {isEn ? `Rule ${spec.flag} ${spec.label}:` : `Règle ${spec.flag} ${spec.label} :`}
               </p>
               <p className="mt-0.5">{spec.photoGuidance}</p>
             </div>
@@ -297,7 +377,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Remplir mes infos
+          {isEn ? "Edit my details" : "Remplir mes infos"}
         </button>
         <button
           type="button"
@@ -308,7 +388,7 @@ export function CvStudioClient({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Voir mon CV ({generated.atsScore}%)
+          {isEn ? `Preview (${generated.atsScore}%)` : `Voir mon CV (${generated.atsScore}%)`}
         </button>
       </div>
 
@@ -321,12 +401,14 @@ export function CvStudioClient({
           }`}
         >
           <h2 className="font-display text-xl font-extrabold text-[#0F2A4A]">
-            Tes informations
+            {isEn ? "Your details" : "Tes informations"}
           </h2>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Nom complet</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                {isEn ? "Full name" : "Nom complet"}
+              </label>
               <input
                 type="text"
                 value={fullName}
@@ -335,7 +417,9 @@ export function CvStudioClient({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Téléphone</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                {isEn ? "Phone" : "Téléphone"}
+              </label>
               <input
                 type="text"
                 value={phone}
@@ -344,7 +428,9 @@ export function CvStudioClient({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">E-mail</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                {isEn ? "Email" : "E-mail"}
+              </label>
               <input
                 type="email"
                 value={email}
@@ -353,7 +439,9 @@ export function CvStudioClient({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Ville &amp; Pays</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                {isEn ? "City & Country" : "Ville & Pays"}
+              </label>
               <input
                 type="text"
                 value={location}
@@ -365,7 +453,7 @@ export function CvStudioClient({
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Titre du poste recherché
+              {isEn ? "Target job title" : "Titre du poste recherché"}
             </label>
             <input
               type="text"
@@ -377,7 +465,7 @@ export function CvStudioClient({
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Présentation courte
+              {isEn ? "Professional summary" : "Présentation courte"}
             </label>
             <textarea
               rows={3}
@@ -389,7 +477,7 @@ export function CvStudioClient({
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Compétences (séparées par une virgule)
+              {isEn ? "Core skills (comma-separated)" : "Compétences (séparées par une virgule)"}
             </label>
             <textarea
               rows={2}
@@ -401,13 +489,15 @@ export function CvStudioClient({
 
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-bold text-[#0F2A4A]">Expériences professionnelles</p>
+              <p className="text-sm font-bold text-[#0F2A4A]">
+                {isEn ? "Work Experience" : "Expériences professionnelles"}
+              </p>
               <button
                 type="button"
                 onClick={addExperience}
                 className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
               >
-                + Ajouter un poste
+                {isEn ? "+ Add role" : "+ Ajouter un poste"}
               </button>
             </div>
 
@@ -423,7 +513,7 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, role: val } : item))
                       );
                     }}
-                    placeholder="Intitulé du poste"
+                    placeholder={isEn ? "Job title" : "Intitulé du poste"}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold"
                   />
                   <input
@@ -435,7 +525,7 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, company: val } : item))
                       );
                     }}
-                    placeholder="Entreprise"
+                    placeholder={isEn ? "Company" : "Entreprise"}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                   <input
@@ -447,7 +537,7 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, location: val } : item))
                       );
                     }}
-                    placeholder="Ville"
+                    placeholder={isEn ? "City" : "Ville"}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                   <input
@@ -459,7 +549,7 @@ export function CvStudioClient({
                         prev.map((item, i) => (i === idx ? { ...item, period: val } : item))
                       );
                     }}
-                    placeholder="Période"
+                    placeholder={isEn ? "Dates" : "Période"}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                   />
                 </div>
@@ -474,7 +564,7 @@ export function CvStudioClient({
                       )
                     );
                   }}
-                  placeholder="Une réalisation par ligne"
+                  placeholder={isEn ? "One achievement per line" : "Une réalisation par ligne"}
                   className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
                 />
               </div>
@@ -482,7 +572,9 @@ export function CvStudioClient({
           </div>
 
           <div className="space-y-2 border-t border-slate-100 pt-4">
-            <p className="text-sm font-bold text-[#0F2A4A]">Formation &amp; Langues</p>
+            <p className="text-sm font-bold text-[#0F2A4A]">
+              {isEn ? "Education & Languages" : "Formation & Langues"}
+            </p>
             {education.map((edu, idx) => (
               <div key={idx} className="grid gap-2 sm:grid-cols-3">
                 <input
@@ -494,7 +586,7 @@ export function CvStudioClient({
                       prev.map((item, i) => (i === idx ? { ...item, degree: val } : item))
                     );
                   }}
-                  placeholder="Diplôme"
+                  placeholder={isEn ? "Degree" : "Diplôme"}
                   className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs sm:col-span-2"
                 />
                 <input
@@ -506,7 +598,7 @@ export function CvStudioClient({
                       prev.map((item, i) => (i === idx ? { ...item, school: val } : item))
                     );
                   }}
-                  placeholder="École / Année"
+                  placeholder={isEn ? "University / Year" : "École / Année"}
                   className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
                 />
               </div>
@@ -548,7 +640,7 @@ export function CvStudioClient({
               onClick={handleSaveToServer}
               className="min-h-[52px] flex-1 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F]"
             >
-              Enregistrer &amp; Vérifier Score
+              {isEn ? "Save & Verify ATS Score" : "Enregistrer & Vérifier Score"}
             </button>
             <button
               type="button"
@@ -556,7 +648,7 @@ export function CvStudioClient({
               className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>Enregistrer en PDF</span>
+              <span>{isEn ? "Export PDF" : "Enregistrer en PDF"}</span>
             </button>
           </div>
 
@@ -579,17 +671,21 @@ export function CvStudioClient({
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[#0F766E]">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Analyse ATS &amp; Compatibilité {spec.flag}
+                  {isEn
+                    ? `ATS Check & Standard ${spec.flag}`
+                    : `Analyse ATS & Compatibilité ${spec.flag}`}
                 </span>
                 <p className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-                  Score d&apos;adéquation : {generated.atsScore} %
+                  {isEn
+                    ? `Match score: ${generated.atsScore}%`
+                    : `Score d'adéquation : ${generated.atsScore} %`}
                 </p>
               </div>
               <Link
-                href="/tarifs"
+                href={localizedHref("pricing", locale)}
                 className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900"
               >
-                Pass CV Pro · Export illimité
+                {isEn ? "Resume Pro Pass · Unlimited PDF" : "Pass CV Pro · Export illimité"}
               </Link>
             </div>
 
@@ -597,18 +693,24 @@ export function CvStudioClient({
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-emerald-50 p-3 text-xs">
                   <p className="font-bold text-emerald-900">
-                    Mots-clés de l&apos;offre présents ({generated.matchedKeywords.length}) :
+                    {isEn
+                      ? `Matched job keywords (${generated.matchedKeywords.length}):`
+                      : `Mots-clés de l'offre présents (${generated.matchedKeywords.length}) :`}
                   </p>
                   <p className="mt-1 text-emerald-800">
-                    {generated.matchedKeywords.join(", ") || "Ajoutez des mots-clés de l'offre."}
+                    {generated.matchedKeywords.join(", ") ||
+                      (isEn ? "Add keywords from the posting." : "Ajoutez des mots-clés de l'offre.")}
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 p-3 text-xs">
                   <p className="font-bold text-amber-900">
-                    Mots-clés conseillés à ajouter ({generated.missingKeywords.length}) :
+                    {isEn
+                      ? `Suggested keywords to add (${generated.missingKeywords.length}):`
+                      : `Mots-clés conseillés à ajouter (${generated.missingKeywords.length}) :`}
                   </p>
                   <p className="mt-1 text-amber-800">
-                    {generated.missingKeywords.join(", ") || "Tous les mots-clés sont couverts !"}
+                    {generated.missingKeywords.join(", ") ||
+                      (isEn ? "Every posting keyword matched!" : "Tous les mots-clés sont couverts !")}
                   </p>
                 </div>
               </div>
@@ -641,7 +743,7 @@ export function CvStudioClient({
 
               {spec.photoAllowed && (
                 <div className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center text-[10px] font-semibold text-slate-500">
-                  Photo
+                  {isEn ? "Photo" : "Photo"}
                   <br />
                   pro
                 </div>
@@ -651,7 +753,7 @@ export function CvStudioClient({
             <div className="mt-5 space-y-5 text-sm text-slate-800">
               <div>
                 <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Profil Professionnel
+                  {isEn ? "Professional Summary" : "Profil Professionnel"}
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-700">
                   {generated.optimizedSummary}
@@ -660,7 +762,7 @@ export function CvStudioClient({
 
               <div>
                 <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Compétences Clés
+                  {isEn ? "Core Skills" : "Compétences Clés"}
                 </h3>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {generated.prioritizedSkills.map((skill) => (
@@ -676,7 +778,7 @@ export function CvStudioClient({
 
               <div>
                 <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                  Expériences Professionnelles
+                  {isEn ? "Work Experience" : "Expériences Professionnelles"}
                 </h3>
                 <div className="mt-2.5 space-y-3">
                   {experiences.map((exp, idx) => (
@@ -702,7 +804,7 @@ export function CvStudioClient({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                    Formation
+                    {isEn ? "Education" : "Formation"}
                   </h3>
                   <ul className="mt-2 space-y-1 text-xs text-slate-700">
                     {education.map((edu, idx) => (
@@ -715,7 +817,7 @@ export function CvStudioClient({
 
                 <div>
                   <h3 className="border-b border-slate-200 pb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F2A4A]">
-                    Langues
+                    {isEn ? "Languages" : "Langues"}
                   </h3>
                   <ul className="mt-2 space-y-1 text-xs text-slate-700">
                     {languages.map((lang, idx) => (
@@ -729,7 +831,9 @@ export function CvStudioClient({
 
               {standardCountry === "cameroun" && (
                 <p className="border-t border-slate-100 pt-2 text-[11px] italic text-slate-500">
-                  Références professionnelles disponibles sur demande.
+                  {isEn
+                    ? "Professional references available upon request."
+                    : "Références professionnelles disponibles sur demande."}
                 </p>
               )}
             </div>
@@ -739,7 +843,9 @@ export function CvStudioClient({
           <div className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#0F2A4A]">
-                Lettre d&apos;accompagnement / Message recruteur prêt à envoyer
+                {isEn
+                  ? "Ready-to-send Cover Letter / Recruiter Note"
+                  : "Lettre d'accompagnement / Message recruteur prêt à envoyer"}
               </h3>
               <button
                 type="button"
@@ -747,7 +853,15 @@ export function CvStudioClient({
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copiedLetter ? "Copié !" : "Copier la lettre"}</span>
+                <span>
+                  {copiedLetter
+                    ? isEn
+                      ? "Copied!"
+                      : "Copié !"
+                    : isEn
+                      ? "Copy letter"
+                      : "Copier la lettre"}
+                </span>
               </button>
             </div>
             <pre className="whitespace-pre-wrap rounded-xl bg-[#FAF9F6] p-4 font-sans text-xs leading-relaxed text-slate-700">

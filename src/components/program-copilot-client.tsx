@@ -6,6 +6,8 @@ import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import type { ImmigrationProgramRecord } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
 import { useCurrency } from "./currency-provider";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface ProgramCopilotClientProps {
   program: ImmigrationProgramRecord;
@@ -20,6 +22,8 @@ export function ProgramCopilotClient({
   initialCompletedSteps,
   isLoggedIn,
 }: ProgramCopilotClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const { formatEur } = useCurrency();
   const [unlocked, setUnlocked] = useState(initialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(initialCompletedSteps);
@@ -42,7 +46,7 @@ export function ProgramCopilotClient({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
-  const eligResult = evaluateProgramEligibility(program, eligInput);
+  const eligResult = evaluateProgramEligibility(program, eligInput, locale);
 
   const toggleStep = async (stepNumber: number) => {
     if (!unlocked) return;
@@ -97,10 +101,14 @@ export function ProgramCopilotClient({
       if (data.success) {
         setUnlocked(true);
         setCheckoutMessage(
-          `Paiement confirmé (${data.data.order.referenceCode}) ! Toutes les étapes et lettres types sont débloquées.`
+          isEn
+            ? `Payment confirmed (${data.data.order.referenceCode})! All steps and letter templates are now unlocked.`
+            : `Paiement confirmé (${data.data.order.referenceCode}) ! Toutes les étapes et lettres types sont débloquées.`
         );
       } else {
-        setCheckoutMessage(data.error?.message || "Erreur lors du paiement.");
+        setCheckoutMessage(
+          data.error?.message || (isEn ? "Checkout failed." : "Erreur lors du paiement.")
+        );
       }
     } finally {
       setCheckoutLoading(false);
@@ -119,10 +127,10 @@ export function ProgramCopilotClient({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Test gratuit en 60 secondes
+              {isEn ? "Free 60-second check" : "Test gratuit en 60 secondes"}
             </span>
             <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
-              Suis-je éligible à ce programme ?
+              {isEn ? "Am I eligible for this pathway?" : "Suis-je éligible à ce programme ?"}
             </h2>
           </div>
         </div>
@@ -130,7 +138,7 @@ export function ProgramCopilotClient({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label htmlFor="elig-age" className="mb-1.5 block text-xs font-bold text-slate-700">
-              Ton âge
+              {isEn ? "Your age" : "Ton âge"}
             </label>
             <input
               id="elig-age"
@@ -147,7 +155,7 @@ export function ProgramCopilotClient({
 
           <div>
             <label htmlFor="elig-exp" className="mb-1.5 block text-xs font-bold text-slate-700">
-              Années d&apos;expérience
+              {isEn ? "Years of experience" : "Années d'expérience"}
             </label>
             <input
               id="elig-exp"
@@ -167,7 +175,7 @@ export function ProgramCopilotClient({
 
           <div>
             <label htmlFor="elig-edu" className="mb-1.5 block text-xs font-bold text-slate-700">
-              Niveau d&apos;études
+              {isEn ? "Education level" : "Niveau d'études"}
             </label>
             <select
               id="elig-edu"
@@ -180,16 +188,16 @@ export function ProgramCopilotClient({
               }
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
-              <option value="secondaire">Bac / Technique</option>
-              <option value="bac2">BTS / DUT (Bac+2)</option>
-              <option value="licence">Licence (Bac+3)</option>
-              <option value="master_plus">Master / Doctorat</option>
+              <option value="secondaire">{isEn ? "High School / Trade" : "Bac / Technique"}</option>
+              <option value="bac2">{isEn ? "Associate Degree (2 yrs)" : "BTS / DUT (Bac+2)"}</option>
+              <option value="licence">{isEn ? "Bachelor's Degree" : "Licence (Bac+3)"}</option>
+              <option value="master_plus">{isEn ? "Master's / PhD" : "Master / Doctorat"}</option>
             </select>
           </div>
 
           <div>
             <label htmlFor="elig-lang" className="mb-1.5 block text-xs font-bold text-slate-700">
-              Niveau de langue
+              {isEn ? "Language proficiency" : "Niveau de langue"}
             </label>
             <select
               id="elig-lang"
@@ -202,10 +210,10 @@ export function ProgramCopilotClient({
               }
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
             >
-              <option value="debutant">Débutant (A1-A2)</option>
-              <option value="intermediaire">Intermédiaire (B1)</option>
-              <option value="courant">Courant (B2-C1)</option>
-              <option value="bilingue">Bilingue FR/EN</option>
+              <option value="debutant">{isEn ? "Beginner (A1-A2)" : "Débutant (A1-A2)"}</option>
+              <option value="intermediaire">{isEn ? "Intermediate (B1)" : "Intermédiaire (B1)"}</option>
+              <option value="courant">{isEn ? "Fluent (B2-C1)" : "Courant (B2-C1)"}</option>
+              <option value="bilingue">{isEn ? "Bilingual EN/FR" : "Bilingue FR/EN"}</option>
             </select>
           </div>
 
@@ -219,14 +227,14 @@ export function ProgramCopilotClient({
                 }
                 className="h-5 w-5 rounded border-slate-300 accent-[#0D9488]"
               />
-              J&apos;ai déjà une offre d&apos;emploi
+              {isEn ? "I already hold a job offer" : "J'ai déjà une offre d'emploi"}
             </label>
             <button
               type="button"
               onClick={() => setShowEligResult(true)}
               className="min-h-[48px] rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
             >
-              Calculer mes chances
+              {isEn ? "Calculate my score" : "Calculer mes chances"}
             </button>
           </div>
         </div>
@@ -236,23 +244,25 @@ export function ProgramCopilotClient({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-bold uppercase text-teal-800">
-                  Résultat estimatif pour {program.name}
+                  {isEn ? `Estimated readiness for ${program.name}` : `Résultat estimatif pour ${program.name}`}
                 </p>
                 <p className="font-display text-2xl font-extrabold text-[#0F2A4A]">
                   {eligResult.score} % · {eligResult.verdictLabel}
                 </p>
               </div>
               <Link
-                href={`/cv-studio?standard=${program.countrySlug}`}
+                href={`${localizedHref("cvStudio", locale)}?standard=${program.countrySlug}`}
                 className="inline-flex min-h-[48px] items-center rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white"
               >
-                Préparer mon CV pour ce pays →
+                {isEn ? "Tailor resume for this country →" : "Préparer mon CV pour ce pays →"}
               </Link>
             </div>
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <div>
-                <p className="text-xs font-bold uppercase text-emerald-900">Tes points forts :</p>
+                <p className="text-xs font-bold uppercase text-emerald-900">
+                  {isEn ? "Your key strengths:" : "Tes points forts :"}
+                </p>
                 <ul className="mt-1.5 space-y-1 text-sm text-slate-800">
                   {eligResult.strengths.map((s) => (
                     <li key={s}>✓ {s}</li>
@@ -262,7 +272,7 @@ export function ProgramCopilotClient({
               {eligResult.actionItems.length > 0 && (
                 <div>
                   <p className="text-xs font-bold uppercase text-amber-900">
-                    Pour améliorer tes chances :
+                    {isEn ? "To boost your score:" : "Pour améliorer tes chances :"}
                   </p>
                   <ul className="mt-1.5 space-y-1 text-sm text-slate-800">
                     {eligResult.actionItems.map((a) => (
@@ -284,31 +294,34 @@ export function ProgramCopilotClient({
               {unlocked ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
                   <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                  Parcours complet débloqué
+                  {isEn ? "Full checklist unlocked" : "Parcours complet débloqué"}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  Étape 1 gratuite · Pack procédure complète :{" "}
-                  {formatEur(program.guidePriceEur)}
+                  {isEn
+                    ? `Step 1 free · Full procedure pack: ${formatEur(program.guidePriceEur)}`
+                    : `Étape 1 gratuite · Pack procédure complète : ${formatEur(program.guidePriceEur)}`}
                 </span>
               )}
               {savingStep && (
                 <span className="text-xs font-semibold text-slate-500">
-                  Enregistrement...
+                  {isEn ? "Saving..." : "Enregistrement..."}
                 </span>
               )}
             </div>
 
             <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
-              Suivre la procédure pas à pas ({program.steps.length} étapes)
+              {isEn
+                ? `Step-by-step checklist (${program.steps.length} steps)`
+                : `Suivre la procédure pas à pas (${program.steps.length} étapes)`}
             </h2>
           </div>
 
           {unlocked && (
             <div className="w-full sm:w-56">
               <div className="mb-1 flex justify-between text-xs font-bold text-[#0F2A4A]">
-                <span>Avancement</span>
+                <span>{isEn ? "Progress" : "Avancement"}</span>
                 <span>{progressPercent} %</span>
               </div>
               <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
@@ -352,8 +365,14 @@ export function ProgramCopilotClient({
                         {step.title}
                       </h3>
                       <p className="text-xs font-semibold text-slate-500">
-                        Durée moyenne estimée : ~{step.estimatedDays} jour(s)
-                        {isFreePreview && !unlocked ? " · Aperçu gratuit" : ""}
+                        {isEn
+                          ? `Estimated timeline: ~${step.estimatedDays} day(s)`
+                          : `Durée moyenne estimée : ~${step.estimatedDays} jour(s)`}
+                        {isFreePreview && !unlocked
+                          ? isEn
+                            ? " · Free preview"
+                            : " · Aperçu gratuit"
+                          : ""}
                       </p>
                     </div>
                   </div>
@@ -369,7 +388,15 @@ export function ProgramCopilotClient({
                       }`}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>{isDone ? "Étape terminée" : "Marquer comme fait"}</span>
+                      <span>
+                        {isDone
+                          ? isEn
+                            ? "Completed"
+                            : "Étape terminée"
+                          : isEn
+                            ? "Mark complete"
+                            : "Marquer comme fait"}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -378,14 +405,16 @@ export function ProgramCopilotClient({
                   <div className="mt-4 space-y-3 pl-0 sm:pl-12">
                     <p className="text-sm leading-relaxed text-slate-700">{step.description}</p>
                     <p className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-semibold text-teal-900">
-                      Conseil pratique : {step.tip}
+                      {isEn ? "Practical tip: " : "Conseil pratique : "}
+                      {step.tip}
                     </p>
 
                     {step.templateContent && (
                       <div className="rounded-xl border border-slate-200 bg-white p-4">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-bold uppercase text-[#0F2A4A]">
-                            {step.templateTitle || "Modèle de document officiel"}
+                            {step.templateTitle ||
+                              (isEn ? "Official letter template" : "Modèle de document officiel")}
                           </p>
                           <button
                             type="button"
@@ -396,7 +425,13 @@ export function ProgramCopilotClient({
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>
-                              {copiedStep === step.stepNumber ? "Copié !" : "Copier le modèle"}
+                              {copiedStep === step.stepNumber
+                                ? isEn
+                                  ? "Copied!"
+                                  : "Copié !"
+                                : isEn
+                                  ? "Copy template"
+                                  : "Copier le modèle"}
                             </span>
                           </button>
                         </div>
@@ -408,8 +443,9 @@ export function ProgramCopilotClient({
                   </div>
                 ) : (
                   <p className="mt-3 text-sm font-medium text-slate-500 sm:pl-12">
-                    Étape réservée au dossier guidé : instructions exactes, pièges à éviter et
-                    modèles de lettres prêts à copier.
+                    {isEn
+                      ? "Included in full guided pack: exact filing order, pitfalls to avoid, and copy-ready official letter templates."
+                      : "Étape réservée au dossier guidé : instructions exactes, pièges à éviter et modèles de lettres prêts à copier."}
                   </p>
                 )}
               </div>
@@ -423,14 +459,17 @@ export function ProgramCopilotClient({
             <div className="grid items-center gap-6 lg:grid-cols-12">
               <div className="space-y-2 lg:col-span-7">
                 <span className="inline-block rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-900">
-                  Économise des centaines d&apos;euros d&apos;agence
+                  {isEn ? "Save hundreds vs private agencies" : "Économise des centaines d'euros d'agence"}
                 </span>
                 <h3 className="font-display text-2xl font-extrabold text-white">
-                  Débloque le guide complet {program.name} - {formatEur(program.guidePriceEur)}
+                  {isEn
+                    ? `Unlock full guide: ${program.name} - ${formatEur(program.guidePriceEur)}`
+                    : `Débloque le guide complet ${program.name} - ${formatEur(program.guidePriceEur)}`}
                 </h3>
                 <p className="text-sm text-slate-200">
-                  Inclus immédiatement : toutes les étapes avec cases à cocher, modèles de lettres
-                  officielles à copier + 2 crédits CV adaptés offerts.
+                  {isEn
+                    ? "Instant access: every interactive checklist step, official letter templates ready to copy, plus 2 tailored ATS resume credits included."
+                    : "Inclus immédiatement : toutes les étapes avec cases à cocher, modèles de lettres officielles à copier + 2 crédits CV adaptés offerts."}
                 </p>
               </div>
 
@@ -440,7 +479,9 @@ export function ProgramCopilotClient({
                   required
                   value={checkoutEmail}
                   onChange={(e) => setCheckoutEmail(e.target.value)}
-                  placeholder="Ton adresse e-mail pour recevoir l'accès"
+                  placeholder={
+                    isEn ? "Your email to receive access" : "Ton adresse e-mail pour recevoir l'accès"
+                  }
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900"
                 />
                 <div className="grid grid-cols-2 gap-2">
@@ -464,7 +505,7 @@ export function ProgramCopilotClient({
                         : "bg-white/15 text-white"
                     }`}
                   >
-                    Carte Bancaire
+                    {isEn ? "Bank Card" : "Carte Bancaire"}
                   </button>
                 </div>
                 <button
@@ -473,8 +514,12 @@ export function ProgramCopilotClient({
                   className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#0F766E] disabled:opacity-60"
                 >
                   {checkoutLoading
-                    ? "Validation en cours..."
-                    : `Débloquer maintenant (${formatEur(program.guidePriceEur)})`}
+                    ? isEn
+                      ? "Processing..."
+                      : "Validation en cours..."
+                    : isEn
+                      ? `Unlock now (${formatEur(program.guidePriceEur)})`
+                      : `Débloquer maintenant (${formatEur(program.guidePriceEur)})`}
                 </button>
               </form>
             </div>

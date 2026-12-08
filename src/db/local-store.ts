@@ -210,7 +210,43 @@ export function readLocalSnapshot(): LocalDbSnapshot {
     const pMerge = mergeMissingBySlug(parsed.programs, INITIAL_PROGRAMS);
     const jMerge = mergeMissingBySlug(parsed.jobs, INITIAL_JOBS);
     const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
-    const bMerge = mergeMissingBySlug(parsed.blogPosts, INITIAL_BLOG_POSTS);
+
+    const seedBySlug = new Map(INITIAL_BLOG_POSTS.map((seed) => [seed.slug, seed]));
+    let bChanged = !Array.isArray(parsed.blogPosts);
+    const currentBlogs = Array.isArray(parsed.blogPosts) ? [...parsed.blogPosts] : [];
+    const seenSlugs = new Set<string>();
+
+    const mergedBlogs = currentBlogs.map((existing) => {
+      seenSlugs.add(existing.slug);
+      const seeded = seedBySlug.get(existing.slug);
+      if (seeded && !/^blog-\d{10,}$/.test(existing.id)) {
+        bChanged = true;
+        return structuredClone(seeded);
+      }
+      const needsBackfill =
+        existing.locale !== "fr" && existing.locale !== "en" ||
+        !existing.translationGroup ||
+        !Array.isArray(existing.secondaryKeywords);
+      if (needsBackfill) {
+        bChanged = true;
+        return {
+          ...existing,
+          locale: existing.locale === "en" ? ("en" as const) : ("fr" as const),
+          translationGroup: existing.translationGroup || existing.slug,
+          secondaryKeywords: Array.isArray(existing.secondaryKeywords)
+            ? existing.secondaryKeywords
+            : [],
+        };
+      }
+      return existing;
+    });
+
+    for (const seed of INITIAL_BLOG_POSTS) {
+      if (!seenSlugs.has(seed.slug)) {
+        mergedBlogs.push(structuredClone(seed));
+        bChanged = true;
+      }
+    }
 
     let usersMigrated = false;
     const migratedUsers = Array.isArray(parsed.users)
@@ -251,14 +287,14 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       pMerge.changed ||
       jMerge.changed ||
       mMerge.changed ||
-      bMerge.changed ||
+      bChanged ||
       usersMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
       parsed.jobs = jMerge.merged;
       parsed.multinationalAlerts = mMerge.merged;
-      parsed.blogPosts = bMerge.merged;
+      parsed.blogPosts = mergedBlogs;
       parsed.users = migratedUsers;
       fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
     }

@@ -3,28 +3,33 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Briefcase, FileText, Globe2, Home, Newspaper } from "lucide-react";
-
-const MOBILE_TABS = [
-  { href: "/", label: "Accueil", icon: Home },
-  { href: "/pays", label: "Pays", icon: Globe2 },
-  { href: "/emplois", label: "Emplois", icon: Briefcase },
-  { href: "/cv-studio", label: "Mon CV", icon: FileText },
-  { href: "/blog", label: "Guides", icon: Newspaper },
-];
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 export function MobileBottomNav() {
-  const pathname = usePathname();
+  const pathname = usePathname() || "/";
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+  const homeHref = localizedHref("home", locale);
+
+  const mobileTabs = [
+    { href: homeHref, label: isEn ? "Home" : "Accueil", icon: Home },
+    { href: localizedHref("countries", locale), label: isEn ? "Countries" : "Pays", icon: Globe2 },
+    { href: localizedHref("jobs", locale), label: isEn ? "Jobs" : "Emplois", icon: Briefcase },
+    { href: localizedHref("cvStudio", locale), label: isEn ? "Resume" : "Mon CV", icon: FileText },
+    { href: localizedHref("blog", locale), label: "Guides", icon: Newspaper },
+  ];
 
   return (
     <nav
-      aria-label="Menu rapide mobile"
+      aria-label={isEn ? "Quick mobile menu" : "Menu rapide mobile"}
       className="no-print fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/98 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(15,42,74,0.08)] backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
-        {MOBILE_TABS.map((tab) => {
+        {mobileTabs.map((tab) => {
           const Icon = tab.icon;
           const active =
-            tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
+            tab.href === homeHref ? pathname === homeHref : pathname.startsWith(tab.href);
           return (
             <Link
               key={tab.href}

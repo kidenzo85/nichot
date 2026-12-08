@@ -4,9 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Mail } from "lucide-react";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string }) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [email, setEmail] = useState(initialEmail);
   const [otpCode, setOtpCode] = useState("");
   const [honeypot, setHoneypot] = useState("");
@@ -40,17 +44,27 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
       const json = await res.json();
 
       if (!json.success) {
-        setVerifyError(json.error?.message || "Code de confirmation invalide.");
+        setVerifyError(
+          json.error?.message ||
+            (isEn ? "Invalid confirmation code." : "Code de confirmation invalide.")
+        );
         return;
       }
 
       setVerified(true);
       setSuccessMessage(
-        json.message || "Adresse e-mail confirmée avec succès. Ton espace candidat est actif."
+        json.message ||
+          (isEn
+            ? "Email address verified successfully. Your applicant account is now active."
+            : "Adresse e-mail confirmée avec succès. Ton espace candidat est actif.")
       );
       router.refresh();
     } catch {
-      setVerifyError("Erreur réseau lors de la validation du code.");
+      setVerifyError(
+        isEn
+          ? "Network error while verifying confirmation code."
+          : "Erreur réseau lors de la validation du code."
+      );
     } finally {
       setVerifyLoading(false);
     }
@@ -58,7 +72,11 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
 
   const handleResend = async () => {
     if (!email.trim()) {
-      setResendError("Saisis ton adresse e-mail avant de demander un nouveau code.");
+      setResendError(
+        isEn
+          ? "Enter your email address before requesting a new code."
+          : "Saisis ton adresse e-mail avant de demander un nouveau code."
+      );
       return;
     }
 
@@ -75,18 +93,27 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
       });
       const json = await res.json();
       if (!json.success) {
-        setResendError(json.error?.message || "Impossible de renvoyer le code.");
+        setResendError(
+          json.error?.message ||
+            (isEn ? "Unable to resend confirmation code." : "Impossible de renvoyer le code.")
+        );
         return;
       }
       setResendMessage(
         json.message ||
-          "Si un compte en attente de confirmation correspond à cette adresse, un nouveau code à 6 chiffres vient d'être envoyé."
+          (isEn
+            ? "If an unverified account matches this email, a fresh 6-digit code has just been sent."
+            : "Si un compte en attente de confirmation correspond à cette adresse, un nouveau code à 6 chiffres vient d'être envoyé.")
       );
       if (json.data?.devPreviewOtp) {
         setDevPreviewOtp(json.data.devPreviewOtp);
       }
     } catch {
-      setResendError("Erreur réseau lors du renvoi du code.");
+      setResendError(
+        isEn
+          ? "Network error while resending confirmation code."
+          : "Erreur réseau lors du renvoi du code."
+      );
     } finally {
       setResendLoading(false);
     }
@@ -99,22 +126,22 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
           <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
         </div>
         <h1 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-          Adresse e-mail confirmée
+          {isEn ? "Email address confirmed" : "Adresse e-mail confirmée"}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">{successMessage}</p>
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
-            href="/mon-espace"
+            href={localizedHref("account", locale)}
             className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0D9488] px-5 py-2.5 text-sm font-extrabold text-white hover:bg-[#0F766E]"
           >
-            Accéder à mon espace
+            {isEn ? "Open my account" : "Accéder à mon espace"}
           </Link>
           <Link
-            href="/cv-studio"
+            href={localizedHref("cvStudio", locale)}
             className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-bold text-[#0F2A4A] hover:bg-slate-100"
           >
-            Créer mon CV
+            {isEn ? "Build my resume" : "Créer mon CV"}
           </Link>
         </div>
       </div>
@@ -127,18 +154,25 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
         <Mail className="h-6 w-6" aria-hidden="true" />
       </div>
       <h1 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-        Confirmer mon adresse e-mail par code OTP
+        {isEn
+          ? "Verify your email with a 6-digit OTP code"
+          : "Confirmer mon adresse e-mail par code OTP"}
       </h1>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
-        Saisis ton adresse e-mail d&apos;inscription ainsi que le code à 6 chiffres reçu dans ta
-        boîte de réception (valide 10 minutes).
+        {isEn
+          ? "Enter your signup email and the 6-digit confirmation code sent to your inbox (valid for 10 minutes)."
+          : "Saisis ton adresse e-mail d'inscription ainsi que le code à 6 chiffres reçu dans ta boîte de réception (valide 10 minutes)."}
       </p>
 
       {devPreviewOtp && (
         <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-          <p className="font-bold">Mode aperçu local (SMTP Gmail non configuré)</p>
+          <p className="font-bold">
+            {isEn
+              ? "Local preview mode (Gmail SMTP not configured)"
+              : "Mode aperçu local (SMTP Gmail non configuré)"}
+          </p>
           <p className="mt-1">
-            Code OTP généré :{" "}
+            {isEn ? "Generated OTP code: " : "Code OTP généré : "}
             <strong className="font-mono text-base tracking-widest text-[#0F2A4A]">
               {devPreviewOtp}
             </strong>
@@ -177,20 +211,22 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Adresse e-mail</label>
+          <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+            {isEn ? "Email address" : "Adresse e-mail"}
+          </label>
           <input
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="nom@exemple.com"
+            placeholder={isEn ? "name@example.com" : "nom@exemple.com"}
             className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
           />
         </div>
 
         <div>
           <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-            Code de confirmation (6 chiffres)
+            {isEn ? "Confirmation code (6 digits)" : "Code de confirmation (6 chiffres)"}
           </label>
           <input
             type="text"
@@ -211,7 +247,13 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
           disabled={verifyLoading || otpCode.length !== 6}
           className="min-h-[52px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
         >
-          {verifyLoading ? "Vérification..." : "Confirmer mon adresse e-mail"}
+          {verifyLoading
+            ? isEn
+              ? "Verifying..."
+              : "Vérification..."
+            : isEn
+              ? "Verify my email address"
+              : "Confirmer mon adresse e-mail"}
         </button>
       </form>
 
@@ -222,13 +264,19 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
           onClick={handleResend}
           className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-60"
         >
-          {resendLoading ? "Envoi en cours..." : "Renvoyer un nouveau code"}
+          {resendLoading
+            ? isEn
+              ? "Sending..."
+              : "Envoi en cours..."
+            : isEn
+              ? "Resend a new code"
+              : "Renvoyer un nouveau code"}
         </button>
         <Link
-          href="/mon-espace"
+          href={localizedHref("account", locale)}
           className="inline-flex min-h-[44px] items-center text-sm font-bold text-[#1D4ED8] hover:underline"
         >
-          Retourner à la connexion →
+          {isEn ? "Back to sign in →" : "Retourner à la connexion →"}
         </Link>
       </div>
     </div>

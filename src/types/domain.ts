@@ -156,9 +156,13 @@ export interface PassportMobilityProfile {
   destinations: VisaFreeDestination[];
 }
 
+export type ContentLocale = "fr" | "en";
+
 export interface BlogPostRecord {
   id: string;
   slug: string;
+  locale: ContentLocale;
+  translationGroup: string;
   title: string;
   excerpt: string;
   aioSummary: string[];
@@ -169,6 +173,7 @@ export interface BlogPostRecord {
   authorRole: string;
   readingTimeMinutes: number;
   primaryKeyword: string;
+  secondaryKeywords: string[];
   faq: FaqItem[];
   affiliateLinks: AffiliateLinkItem[];
   seoTitle: string;

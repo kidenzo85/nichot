@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { PassportMobilityProfile, VisaAccessType } from "@/types/domain";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface VisaFreeExplorerClientProps {
   profiles: PassportMobilityProfile[];
@@ -13,6 +15,8 @@ export function VisaFreeExplorerClient({
   profiles,
   initialPassportSlug,
 }: VisaFreeExplorerClientProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const defaultSlug = profiles.some((p) => p.passportSlug === initialPassportSlug)
     ? initialPassportSlug
     : profiles[0]?.passportSlug || "cameroun";
@@ -60,7 +64,7 @@ export function VisaFreeExplorerClient({
       {/* Sélection du passeport */}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         <p className="text-sm font-bold text-[#0F2A4A]">
-          1. Quel est ton passeport actuel ?
+          {isEn ? "1. Select your passport:" : "1. Quel est ton passeport actuel ?"}
         </p>
         <div className="mt-3 flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {profiles.map((p) => {
@@ -101,7 +105,9 @@ export function VisaFreeExplorerClient({
                   : "bg-slate-100 text-slate-700"
               }`}
             >
-              Tout ({activeProfile.destinations.length})
+              {isEn
+                ? `All (${activeProfile.destinations.length})`
+                : `Tout (${activeProfile.destinations.length})`}
             </button>
             <button
               type="button"
@@ -113,7 +119,7 @@ export function VisaFreeExplorerClient({
               }`}
             >
               <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-              <span>Sans visa ({counts.sansVisa})</span>
+              <span>{isEn ? `Visa-free (${counts.sansVisa})` : `Sans visa (${counts.sansVisa})`}</span>
             </button>
             <button
               type="button"
@@ -125,7 +131,11 @@ export function VisaFreeExplorerClient({
               }`}
             >
               <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
-              <span>Visa à l&apos;arrivée ({counts.arrivee})</span>
+              <span>
+                {isEn
+                  ? `Visa on arrival (${counts.arrivee})`
+                  : `Visa à l'arrivée (${counts.arrivee})`}
+              </span>
             </button>
             <button
               type="button"
@@ -137,7 +147,7 @@ export function VisaFreeExplorerClient({
               }`}
             >
               <span className="h-2 w-2 rounded-full bg-blue-400" aria-hidden="true" />
-              <span>e-Visa en ligne ({counts.eVisa})</span>
+              <span>{isEn ? `Online e-Visa (${counts.eVisa})` : `e-Visa en ligne (${counts.eVisa})`}</span>
             </button>
           </div>
 
@@ -145,8 +155,10 @@ export function VisaFreeExplorerClient({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Chercher un pays de destination..."
-            aria-label="Chercher une destination"
+            placeholder={
+              isEn ? "Search destination country..." : "Chercher un pays de destination..."
+            }
+            aria-label={isEn ? "Search destination" : "Chercher une destination"}
             className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-sm md:w-64"
           />
         </div>
@@ -163,10 +175,16 @@ export function VisaFreeExplorerClient({
                 : "bg-blue-100 text-blue-900";
           const badgeLabel =
             dest.accessType === "sans_visa"
-              ? "Billet direct · Sans visa"
+              ? isEn
+                ? "Direct entry · Visa-free"
+                : "Billet direct · Sans visa"
               : dest.accessType === "visa_arrivee"
-                ? "Visa à l'arrivée"
-                : "e-Visa en ligne";
+                ? isEn
+                  ? "Visa on arrival"
+                  : "Visa à l'arrivée"
+                : isEn
+                  ? "Online e-Visa"
+                  : "e-Visa en ligne";
 
           return (
             <article
@@ -190,15 +208,15 @@ export function VisaFreeExplorerClient({
 
                 <div className="mt-3 space-y-1 text-xs text-slate-700">
                   <p>
-                    <strong>Séjour :</strong> {dest.maxStayLabel}
+                    <strong>{isEn ? "Stay limit:" : "Séjour :"}</strong> {dest.maxStayLabel}
                   </p>
                   <p>
-                    <strong>Frais d&apos;entrée :</strong> {dest.feeLabel}
+                    <strong>{isEn ? "Entry fee:" : "Frais d'entrée :"}</strong> {dest.feeLabel}
                   </p>
                 </div>
 
                 <p className="mt-3 rounded-xl bg-[#FAF9F6] p-3 text-xs leading-relaxed text-slate-700">
-                  Conseil : {dest.travelTip}
+                  {isEn ? "Tip:" : "Conseil :"} {dest.travelTip}
                 </p>
               </div>
             </article>
@@ -209,14 +227,16 @@ export function VisaFreeExplorerClient({
       {/* Note légale & passerelle travail */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
         <p className="font-bold text-[#0F2A4A]">
-          Important : voyager sans visa n&apos;est pas un permis de travail automatique
+          {isEn
+            ? "Important: visa-free entry is not an automatic work permit"
+            : "Important : voyager sans visa n'est pas un permis de travail automatique"}
         </p>
         <p className="mt-1 text-xs leading-relaxed text-slate-600">
-          L&apos;entrée sans visa ou avec visa à l&apos;arrivée autorise le séjour court terme
-          (visite, prospection, salons professionnels). Pour signer un emploi salarié sur place,
-          consultez nos{" "}
-          <Link href="/procedures" className="font-bold text-[#1D4ED8] underline">
-            programmes officiels de permis de travail
+          {isEn
+            ? "Visa-free entry or visa-on-arrival covers short-term visits, business meetings, or conferences. To sign a salaried employment contract abroad, explore our "
+            : "L'entrée sans visa ou avec visa à l'arrivée autorise le séjour court terme (visite, prospection, salons professionnels). Pour signer un emploi salarié sur place, consultez nos "}
+          <Link href={localizedHref("procedures", locale)} className="font-bold text-[#1D4ED8] underline">
+            {isEn ? "official work visa programs" : "programmes officiels de permis de travail"}
           </Link>
           .
         </p>

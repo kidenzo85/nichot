@@ -3,34 +3,50 @@
 import Link from "next/link";
 import { Briefcase, FileText, MapPin, ShieldCheck } from "lucide-react";
 import { findVisitorCountryOption } from "@/lib/geo-shared";
+import { useLocale } from "./locale-provider";
+import { localizedHref } from "@/lib/i18n/routes";
+import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import type { JobRecord } from "@/types/domain";
 
-const COUNTRY_META: Record<string, { flag: string; label: string }> = {
-  canada: { flag: "🇨🇦", label: "Canada" },
-  lituanie: { flag: "🇱🇹", label: "Lituanie" },
-  france: { flag: "🇫🇷", label: "France" },
-  allemagne: { flag: "🇩🇪", label: "Allemagne" },
-  chine: { flag: "🇨🇳", label: "Chine" },
-  russie: { flag: "🇷🇺", label: "Russie" },
-  usa: { flag: "🇺🇸", label: "États-Unis" },
-  cameroun: { flag: "🇨🇲", label: "Cameroun" },
-  australie: { flag: "🇦🇺", label: "Australie" },
-  "royaume-uni": { flag: "🇬🇧", label: "Royaume-Uni" },
-  portugal: { flag: "🇵🇹", label: "Portugal" },
-  "nouvelle-zelande": { flag: "🇳🇿", label: "Nouvelle-Zélande" },
-  emirats: { flag: "🇦🇪", label: "Émirats / Dubaï" },
-  gabon: { flag: "🇬🇦", label: "Gabon" },
-  "cote-divoire": { flag: "🇨🇮", label: "Côte d'Ivoire" },
-  senegal: { flag: "🇸🇳", label: "Sénégal" },
+const COUNTRY_META: Record<string, { flag: string; labelFr: string; labelEn: string }> = {
+  canada: { flag: "🇨🇦", labelFr: "Canada", labelEn: "Canada" },
+  lituanie: { flag: "🇱🇹", labelFr: "Lituanie", labelEn: "Lithuania" },
+  france: { flag: "🇫🇷", labelFr: "France", labelEn: "France" },
+  allemagne: { flag: "🇩🇪", labelFr: "Allemagne", labelEn: "Germany" },
+  chine: { flag: "🇨🇳", labelFr: "Chine", labelEn: "China" },
+  russie: { flag: "🇷🇺", labelFr: "Russie", labelEn: "Russia" },
+  usa: { flag: "🇺🇸", labelFr: "États-Unis", labelEn: "United States" },
+  cameroun: { flag: "🇨🇲", labelFr: "Cameroun", labelEn: "Cameroon" },
+  australie: { flag: "🇦🇺", labelFr: "Australie", labelEn: "Australia" },
+  "royaume-uni": { flag: "🇬🇧", labelFr: "Royaume-Uni", labelEn: "United Kingdom" },
+  portugal: { flag: "🇵🇹", labelFr: "Portugal", labelEn: "Portugal" },
+  "nouvelle-zelande": { flag: "🇳🇿", labelFr: "Nouvelle-Zélande", labelEn: "New Zealand" },
+  emirats: { flag: "🇦🇪", labelFr: "Émirats / Dubaï", labelEn: "UAE / Dubai" },
+  gabon: { flag: "🇬🇦", labelFr: "Gabon", labelEn: "Gabon" },
+  "cote-divoire": { flag: "🇨🇮", labelFr: "Côte d'Ivoire", labelEn: "Ivory Coast" },
+  senegal: { flag: "🇸🇳", labelFr: "Sénégal", labelEn: "Senegal" },
 };
 
 export function JobCard({ job }: { job: JobRecord }) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const worldOption = findVisitorCountryOption(job.countrySlug);
-  const meta = COUNTRY_META[job.countrySlug] ||
-    (worldOption ? { flag: worldOption.flagEmoji, label: worldOption.name } : null) || {
-      flag: "🌍",
-      label: job.countrySlug,
-    };
+  const mapped = COUNTRY_META[job.countrySlug];
+  const meta = mapped
+    ? { flag: mapped.flag, label: isEn ? mapped.labelEn : mapped.labelFr }
+    : worldOption
+      ? { flag: worldOption.flagEmoji, label: getLocalizedCountryLabel(worldOption, locale) }
+      : {
+          flag: "🌍",
+          label: isEn
+            ? (COUNTRY_NAME_EN_BY_SLUG[job.countrySlug] ?? job.countrySlug)
+            : job.countrySlug,
+        };
+
+  const detailHref = localizedHref("jobDetail", locale, { slug: job.slug });
+  const cvHref = `${localizedHref("cvStudio", locale)}?jobId=${encodeURIComponent(
+    job.id
+  )}&standard=${encodeURIComponent(job.countrySlug)}`;
 
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
@@ -44,17 +60,17 @@ export function JobCard({ job }: { job: JobRecord }) {
           {job.visaSponsorship ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Parrainage visa inclus
+              {isEn ? "Visa sponsorship included" : "Parrainage visa inclus"}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-900">
-              Emploi local
+              {isEn ? "Local opening" : "Emploi local"}
             </span>
           )}
         </div>
 
         <h3 className="font-display text-lg font-bold leading-snug text-[#0F2A4A]">
-          <Link href={`/emplois/${job.slug}`} className="hover:underline">
+          <Link href={detailHref} className="hover:underline">
             {job.title}
           </Link>
         </h3>
@@ -88,19 +104,17 @@ export function JobCard({ job }: { job: JobRecord }) {
         <p className="mb-3 text-sm font-bold text-[#0F766E]">{job.salaryLabel}</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Link
-            href={`/emplois/${job.slug}`}
+            href={detailHref}
             className="flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-[#0F2A4A] transition hover:bg-slate-50"
           >
-            Voir l&apos;offre
+            {isEn ? "View job details" : "Voir l'offre"}
           </Link>
           <Link
-            href={`/cv-studio?jobId=${encodeURIComponent(job.id)}&standard=${encodeURIComponent(
-              job.countrySlug
-            )}`}
+            href={cvHref}
             className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#0F2A4A] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#1E3A5F]"
           >
             <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>CV pour cette offre</span>
+            <span>{isEn ? "Tailor resume for this job" : "CV pour cette offre"}</span>
           </Link>
         </div>
       </div>

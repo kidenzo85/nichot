@@ -14,7 +14,10 @@ import type {
   PublicUser,
 } from "@/types/domain";
 import { JobCard } from "./job-card";
+import { useLocale } from "./locale-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
+import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
+import { localizedHref } from "@/lib/i18n/routes";
 
 interface AccountPortalClientProps {
   initialUser: PublicUser | null;
@@ -34,6 +37,8 @@ export function AccountPortalClient({
   jobs,
 }: AccountPortalClientProps) {
   const router = useRouter();
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const { visitorCountry } = useVisitorCountry();
   const [user, setUser] = useState(initialUser);
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -106,7 +111,9 @@ export function AccountPortalClient({
       const json = await res.json();
 
       if (!json.success) {
-        setAuthError(json.error?.message || "Erreur d'authentification.");
+        setAuthError(
+          json.error?.message || (isEn ? "Authentication error." : "Erreur d'authentification.")
+        );
         if (json.error?.code === "EMAIL_NOT_VERIFIED") {
           setUnverifiedEmailForResend(json.error?.details?.email || email.trim().toLowerCase());
         }
@@ -148,14 +155,21 @@ export function AccountPortalClient({
       const json = await res.json();
 
       if (!json.success) {
-        setOtpError(json.error?.message || "Code de confirmation invalide.");
+        setOtpError(
+          json.error?.message ||
+            (isEn ? "Invalid confirmation code." : "Code de confirmation invalide.")
+        );
         return;
       }
 
       router.refresh();
       window.location.reload();
     } catch {
-      setOtpError("Erreur réseau lors de la vérification du code.");
+      setOtpError(
+        isEn
+          ? "Network error while verifying the code."
+          : "Erreur réseau lors de la vérification du code."
+      );
     } finally {
       setOtpLoading(false);
     }
@@ -175,7 +189,10 @@ export function AccountPortalClient({
       });
       const json = await res.json();
       if (!json.success) {
-        setResendError(json.error?.message || "Impossible de renvoyer le code.");
+        setResendError(
+          json.error?.message ||
+            (isEn ? "Unable to resend the code." : "Impossible de renvoyer le code.")
+        );
         return;
       }
       if (openOtpScreen) {
@@ -183,14 +200,18 @@ export function AccountPortalClient({
         setOtpCode("");
       }
       setResendMessage(
-        json.message ||
-          "Un nouveau code à 6 chiffres vient d'être envoyé. Vérifiez votre boîte de réception."
+        isEn
+          ? "A new 6-digit code has been sent. Please check your inbox."
+          : json.message ||
+              "Un nouveau code à 6 chiffres vient d'être envoyé. Vérifiez votre boîte de réception."
       );
       if (json.data?.devPreviewOtp) {
         setDevPreviewOtp(json.data.devPreviewOtp);
       }
     } catch {
-      setResendError("Erreur réseau lors du renvoi du code.");
+      setResendError(
+        isEn ? "Network error while resending the code." : "Erreur réseau lors du renvoi du code."
+      );
     } finally {
       setResendLoading(false);
     }
@@ -223,7 +244,11 @@ export function AccountPortalClient({
         targetCountry: editTarget,
         originCountry: editOrigin,
       });
-      setProfileNotice("Profil enregistré ! Les offres recommandées sont mises à jour.");
+      setProfileNotice(
+        isEn
+          ? "Profile saved! Your recommended jobs are now updated."
+          : "Profil enregistré ! Les offres recommandées sont mises à jour."
+      );
     }
   };
 
@@ -234,19 +259,35 @@ export function AccountPortalClient({
           <Mail className="h-6 w-6" aria-hidden="true" />
         </div>
         <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-          Saisis ton code de confirmation à 6 chiffres
+          {isEn
+            ? "Enter your 6-digit confirmation code"
+            : "Saisis ton code de confirmation à 6 chiffres"}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          Nous avons envoyé un code à 6 chiffres à{" "}
-          <strong className="text-[#0F2A4A]">{pendingVerificationEmail}</strong>. Il reste valide
-          pendant 10 minutes.
+          {isEn ? (
+            <>
+              We sent a 6-digit code to{" "}
+              <strong className="text-[#0F2A4A]">{pendingVerificationEmail}</strong>. It remains
+              valid for 10 minutes.
+            </>
+          ) : (
+            <>
+              Nous avons envoyé un code à 6 chiffres à{" "}
+              <strong className="text-[#0F2A4A]">{pendingVerificationEmail}</strong>. Il reste
+              valide pendant 10 minutes.
+            </>
+          )}
         </p>
 
         {devPreviewOtp && (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-            <p className="font-bold">Mode aperçu local (SMTP Gmail non configuré)</p>
+            <p className="font-bold">
+              {isEn
+                ? "Local preview mode (Gmail SMTP not configured)"
+                : "Mode aperçu local (SMTP Gmail non configuré)"}
+            </p>
             <p className="mt-1">
-              Code OTP généré pour vos tests :{" "}
+              {isEn ? "Generated OTP code for testing: " : "Code OTP généré pour vos tests : "}
               <strong className="font-mono text-base tracking-widest text-[#0F2A4A]">
                 {devPreviewOtp}
               </strong>
@@ -273,7 +314,7 @@ export function AccountPortalClient({
         <form onSubmit={handleVerifyOtpSubmit} className="mt-5 space-y-4">
           <div>
             <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-              Code de confirmation (6 chiffres)
+              {isEn ? "Confirmation code (6 digits)" : "Code de confirmation (6 chiffres)"}
             </label>
             <input
               type="text"
@@ -294,7 +335,13 @@ export function AccountPortalClient({
             disabled={otpLoading || otpCode.length !== 6}
             className="min-h-[52px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
           >
-            {otpLoading ? "Vérification..." : "Confirmer mon compte"}
+            {otpLoading
+              ? isEn
+                ? "Verifying..."
+                : "Vérification..."
+              : isEn
+                ? "Confirm my account"
+                : "Confirmer mon compte"}
           </button>
         </form>
 
@@ -305,7 +352,13 @@ export function AccountPortalClient({
             onClick={() => handleResendVerification(pendingVerificationEmail)}
             className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-60"
           >
-            {resendLoading ? "Envoi en cours..." : "Renvoyer un nouveau code"}
+            {resendLoading
+              ? isEn
+                ? "Sending..."
+                : "Envoi en cours..."
+              : isEn
+                ? "Resend a new code"
+                : "Renvoyer un nouveau code"}
           </button>
           <button
             type="button"
@@ -320,7 +373,7 @@ export function AccountPortalClient({
             }}
             className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
           >
-            Retour à la connexion
+            {isEn ? "Back to sign in" : "Retour à la connexion"}
           </button>
         </div>
       </div>
@@ -345,7 +398,7 @@ export function AccountPortalClient({
               mode === "login" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
             }`}
           >
-            Me connecter
+            {isEn ? "Sign in" : "Me connecter"}
           </button>
           <button
             type="button"
@@ -362,17 +415,27 @@ export function AccountPortalClient({
               mode === "register" ? "bg-[#0F2A4A] text-white" : "text-slate-700"
             }`}
           >
-            Créer mon compte
+            {isEn ? "Create account" : "Créer mon compte"}
           </button>
         </div>
 
         <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
-          {mode === "login" ? "Accéder à mon espace candidat" : "Créer un compte gratuit"}
+          {mode === "login"
+            ? isEn
+              ? "Access my candidate portal"
+              : "Accéder à mon espace candidat"
+            : isEn
+              ? "Create a free account"
+              : "Créer un compte gratuit"}
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           {mode === "login"
-            ? "Retrouve tes CV, tes offres recommandées et l'avancement de tes procédures."
-            : "1 crédit CV offert après validation par code à 6 chiffres."}
+            ? isEn
+              ? "Access your tailored resumes, recommended jobs, and immigration progress."
+              : "Retrouve tes CV, tes offres recommandées et l'avancement de tes procédures."
+            : isEn
+              ? "1 free resume credit included once you confirm your 6-digit email code."
+              : "1 crédit CV offert après validation par code à 6 chiffres."}
         </p>
 
         {authError && (
@@ -389,7 +452,7 @@ export function AccountPortalClient({
                   }}
                   className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0F766E]"
                 >
-                  Saisir mon code à 6 chiffres
+                  {isEn ? "Enter my 6-digit code" : "Saisir mon code à 6 chiffres"}
                 </button>
                 <button
                   type="button"
@@ -397,7 +460,13 @@ export function AccountPortalClient({
                   onClick={() => handleResendVerification(unverifiedEmailForResend, true)}
                   className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F2A4A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
                 >
-                  {resendLoading ? "Envoi en cours..." : "Renvoyer un nouveau code"}
+                  {resendLoading
+                    ? isEn
+                      ? "Sending..."
+                      : "Envoi en cours..."
+                    : isEn
+                      ? "Resend a new code"
+                      : "Renvoyer un nouveau code"}
                 </button>
               </div>
             )}
@@ -419,7 +488,7 @@ export function AccountPortalClient({
           {mode === "register" && (
             <>
               <div className="sr-only" aria-hidden="true">
-                <label htmlFor="nichot-website-field">Site web</label>
+                <label htmlFor="nichot-website-field">{isEn ? "Website" : "Site web"}</label>
                 <input
                   id="nichot-website-field"
                   type="text"
@@ -433,14 +502,14 @@ export function AccountPortalClient({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                  Ton nom complet
+                  {isEn ? "Your full name" : "Ton nom complet"}
                 </label>
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ex : Samuel Ndongo"
+                  placeholder={isEn ? "e.g. Samuel Ndongo" : "Ex : Samuel Ndongo"}
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
                 />
               </div>
@@ -448,7 +517,7 @@ export function AccountPortalClient({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                    Pays actuel
+                    {isEn ? "Current country" : "Pays actuel"}
                   </label>
                   <select
                     value={originInput}
@@ -457,14 +526,14 @@ export function AccountPortalClient({
                   >
                     {VISITOR_COUNTRY_OPTIONS.map((c) => (
                       <option key={c.slug} value={c.slug}>
-                        {c.flagEmoji} {c.name}
+                        {c.flagEmoji} {getLocalizedCountryLabel(c, locale)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                    Pays souhaité
+                    {isEn ? "Target country" : "Pays souhaité"}
                   </label>
                   <select
                     value={targetInput}
@@ -473,7 +542,8 @@ export function AccountPortalClient({
                   >
                     {countries.map((c) => (
                       <option key={c.slug} value={c.slug}>
-                        {c.flagEmoji} {c.name}
+                        {c.flagEmoji}{" "}
+                        {isEn ? COUNTRY_NAME_EN_BY_SLUG[c.slug] ?? c.name : c.name}
                       </option>
                     ))}
                   </select>
@@ -482,13 +552,17 @@ export function AccountPortalClient({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
-                  Ton métier principal
+                  {isEn ? "Primary profession" : "Ton métier principal"}
                 </label>
                 <input
                   type="text"
                   value={professionInput}
                   onChange={(e) => setProfessionInput(e.target.value)}
-                  placeholder="Ex : Développeur, Infirmier, Logistique, Comptable"
+                  placeholder={
+                    isEn
+                      ? "e.g. Software Developer, Nurse, Logistics, Accountant"
+                      : "Ex : Développeur, Infirmier, Logistique, Comptable"
+                  }
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
                 />
               </div>
@@ -496,26 +570,32 @@ export function AccountPortalClient({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Adresse e-mail</label>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+              {isEn ? "Email address" : "Adresse e-mail"}
+            </label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nom@exemple.com"
+              placeholder={isEn ? "name@example.com" : "nom@exemple.com"}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">Mot de passe</label>
+            <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+              {isEn ? "Password" : "Mot de passe"}
+            </label>
             <input
               type="password"
               required
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 caractères à l'inscription"
+              placeholder={
+                isEn ? "Minimum 8 characters on sign up" : "Minimum 8 caractères à l'inscription"
+              }
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
             />
           </div>
@@ -526,17 +606,23 @@ export function AccountPortalClient({
             className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
           >
             {authLoading
-              ? "Patiente un instant..."
+              ? isEn
+                ? "Please wait..."
+                : "Patiente un instant..."
               : mode === "login"
-                ? "Me connecter"
-                : "Créer mon compte gratuit"}
+                ? isEn
+                  ? "Sign in"
+                  : "Me connecter"
+                : isEn
+                  ? "Create my free account"
+                  : "Créer mon compte gratuit"}
           </button>
         </form>
       </div>
     );
   }
 
-  // Offres recommandées selon le profil (pays cible + pays d'origine local + mots-clés métier)
+  // Recommended jobs based on profile (target country + local origin + profession keywords)
   const profTokens = editProfession
     .toLowerCase()
     .split(/[\s,;]+/)
@@ -562,28 +648,32 @@ export function AccountPortalClient({
 
   return (
     <div className="space-y-10">
-      {/* En-tête utilisateur */}
+      {/* User Header */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
         <div>
-          <p className="text-xs font-bold uppercase text-[#0F766E]">Mon espace personnel</p>
+          <p className="text-xs font-bold uppercase text-[#0F766E]">
+            {isEn ? "My Personal Portal" : "Mon espace personnel"}
+          </p>
           <h1 className="font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl">
-            Bonjour {user.fullName}
+            {isEn ? `Hello, ${user.fullName}` : `Bonjour ${user.fullName}`}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            {user.email} · Crédits CV disponibles :{" "}
+            {user.email} ·{" "}
+            {isEn ? "Available resume credits: " : "Crédits CV disponibles : "}
             <strong className="text-[#0F2A4A]">{user.cvCredits}</strong>
-            {user.hasAllAccessPass && " · Pass Horizon Tout-Accès actif"}
+            {user.hasAllAccessPass &&
+              (isEn ? " · Horizon All-Access Pass active" : " · Pass Horizon Tout-Accès actif")}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {user.role === "admin" && (
             <Link
-              href="/admin"
+              href={localizedHref("admin", locale)}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>Ouvrir Panneau Admin</span>
+              <span>{isEn ? "Open Admin Panel" : "Ouvrir Panneau Admin"}</span>
             </Link>
           )}
           <button
@@ -592,19 +682,23 @@ export function AccountPortalClient({
             className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Me déconnecter</span>
+            <span>{isEn ? "Sign out" : "Me déconnecter"}</span>
           </button>
         </div>
       </section>
 
-      {/* Mon Profil & Ciblage */}
+      {/* Profile & Targeting */}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
         <h2 className="font-display text-xl font-bold text-[#0F2A4A]">
-          Mon profil pour filtrer les offres locales et internationales
+          {isEn
+            ? "My profile for matching local and international job offers"
+            : "Mon profil pour filtrer les offres locales et internationales"}
         </h2>
         <form onSubmit={handleSaveProfile} className="mt-4 grid gap-4 md:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">Mon métier</label>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              {isEn ? "My profession" : "Mon métier"}
+            </label>
             <input
               type="text"
               value={editProfession}
@@ -614,7 +708,7 @@ export function AccountPortalClient({
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Pays actuel (offres locales)
+              {isEn ? "Current country (local jobs)" : "Pays actuel (offres locales)"}
             </label>
             <select
               value={editOrigin}
@@ -623,14 +717,14 @@ export function AccountPortalClient({
             >
               {VISITOR_COUNTRY_OPTIONS.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.flagEmoji} {c.name}
+                  {c.flagEmoji} {getLocalizedCountryLabel(c, locale)}
                 </option>
               ))}
             </select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              Pays visé (international)
+              {isEn ? "Target country (international)" : "Pays visé (international)"}
             </label>
             <select
               value={editTarget}
@@ -639,7 +733,7 @@ export function AccountPortalClient({
             >
               {countries.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.flagEmoji} {c.name}
+                  {c.flagEmoji} {isEn ? COUNTRY_NAME_EN_BY_SLUG[c.slug] ?? c.name : c.name}
                 </option>
               ))}
             </select>
@@ -649,7 +743,7 @@ export function AccountPortalClient({
               type="submit"
               className="min-h-[48px] w-full rounded-xl bg-[#0F2A4A] px-4 py-2 text-sm font-bold text-white hover:bg-[#1E3A5F]"
             >
-              Mettre à jour mon profil
+              {isEn ? "Update my profile" : "Mettre à jour mon profil"}
             </button>
           </div>
         </form>
@@ -658,15 +752,22 @@ export function AccountPortalClient({
         )}
       </section>
 
-      {/* Offres recommandées */}
+      {/* Recommended Jobs */}
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
             <Briefcase className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
-            <span>Offres qui correspondent à ton profil ({recommendedJobs.length})</span>
+            <span>
+              {isEn
+                ? `Jobs matching your profile (${recommendedJobs.length})`
+                : `Offres qui correspondent à ton profil (${recommendedJobs.length})`}
+            </span>
           </h2>
-          <Link href="/emplois" className="text-sm font-bold text-[#1D4ED8] hover:underline">
-            Toutes les offres →
+          <Link
+            href={localizedHref("jobs", locale)}
+            className="text-sm font-bold text-[#1D4ED8] hover:underline"
+          >
+            {isEn ? "All job offers →" : "Toutes les offres →"}
           </Link>
         </div>
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -676,26 +777,36 @@ export function AccountPortalClient({
         </div>
       </section>
 
-      {/* Procédures débloquées & CV */}
+      {/* Unlocked Procedures & CVs */}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[#0F2A4A]">
             <Unlock className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
-            <span>Mes procédures guidées ({unlockedPrograms.length})</span>
+            <span>
+              {isEn
+                ? `My guided procedures (${unlockedPrograms.length})`
+                : `Mes procédures guidées (${unlockedPrograms.length})`}
+            </span>
           </h2>
           <div className="mt-4 space-y-2.5">
             {unlockedPrograms.length === 0 ? (
               <p className="text-sm text-slate-600">
-                Aucune procédure débloquée pour le moment.{" "}
-                <Link href="/pays" className="font-bold text-[#1D4ED8] underline">
-                  Choisir un pays
+                {isEn ? "No procedures unlocked yet. " : "Aucune procédure débloquée pour le moment. "}
+                <Link
+                  href={localizedHref("countries", locale)}
+                  className="font-bold text-[#1D4ED8] underline"
+                >
+                  {isEn ? "Choose a country" : "Choisir un pays"}
                 </Link>
               </p>
             ) : (
               unlockedPrograms.map((p) => (
                 <Link
                   key={p.id}
-                  href={`/pays/${p.countrySlug}/${p.slug}`}
+                  href={localizedHref("programDetail", locale, {
+                    slug: p.countrySlug,
+                    programSlug: p.slug,
+                  })}
                   className="block rounded-xl border border-slate-200 bg-[#FAF9F6] p-3.5 text-sm font-bold text-[#0F2A4A] hover:border-[#0D9488]"
                 >
                   {p.name} ({p.countrySlug.toUpperCase()}) →
@@ -709,19 +820,25 @@ export function AccountPortalClient({
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[#0F2A4A]">
               <FileText className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-              <span>Mes CV générés ({initialCvs.length})</span>
+              <span>
+                {isEn
+                  ? `My generated resumes (${initialCvs.length})`
+                  : `Mes CV générés (${initialCvs.length})`}
+              </span>
             </h2>
             <Link
-              href="/cv-studio"
+              href={localizedHref("cvStudio", locale)}
               className="rounded-xl bg-[#0D9488] px-3 py-1.5 text-xs font-bold text-white"
             >
-              + Nouveau CV
+              {isEn ? "+ New Resume" : "+ Nouveau CV"}
             </Link>
           </div>
           <div className="mt-4 space-y-2.5">
             {initialCvs.length === 0 ? (
               <p className="text-sm text-slate-600">
-                Tu n&apos;as pas encore enregistré de CV dans ton espace.
+                {isEn
+                  ? "You have not saved any tailored resumes in your portal yet."
+                  : "Tu n'as pas encore enregistré de CV dans ton espace."}
               </p>
             ) : (
               initialCvs.map((cv) => (
@@ -732,16 +849,17 @@ export function AccountPortalClient({
                   <div>
                     <p className="font-bold text-[#0F2A4A]">{cv.title}</p>
                     <p className="text-slate-500">
-                      Format {cv.standardCountry} · Score ATS {cv.atsScore} %
+                      {isEn ? "Format" : "Format"} {cv.standardCountry} ·{" "}
+                      {isEn ? "ATS Score" : "Score ATS"} {cv.atsScore} %
                     </p>
                   </div>
                   <Link
-                    href={`/cv-studio?standard=${cv.standardCountry}${
+                    href={`${localizedHref("cvStudio", locale)}?standard=${cv.standardCountry}${
                       cv.targetJobId ? `&jobId=${cv.targetJobId}` : ""
                     }`}
                     className="font-bold text-[#1D4ED8] hover:underline"
                   >
-                    Ouvrir
+                    {isEn ? "Open" : "Ouvrir"}
                   </Link>
                 </div>
               ))
@@ -749,12 +867,14 @@ export function AccountPortalClient({
 
             {initialOrders.length > 0 && (
               <div className="border-t border-slate-100 pt-3">
-                <p className="text-xs font-bold uppercase text-slate-500">Mes achats</p>
+                <p className="text-xs font-bold uppercase text-slate-500">
+                  {isEn ? "My purchases" : "Mes achats"}
+                </p>
                 <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
                   {initialOrders.map((o) => (
                     <li key={o.id}>
-                      ✓ {o.referenceCode} · {o.productType} ({o.amountXaf.toLocaleString("fr-FR")}{" "}
-                      FCFA)
+                      ✓ {o.referenceCode} · {o.productType} (
+                      {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA)
                     </li>
                   ))}
                 </ul>

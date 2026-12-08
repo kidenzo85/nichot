@@ -31,12 +31,15 @@ const jobPayloadSchema = z.object({
 
 const blogPayloadSchema = z.object({
   type: z.literal("blog"),
+  locale: z.enum(["fr", "en"]).default("fr"),
+  translationGroup: z.string().trim().min(2).optional(),
   title: z.string().min(5),
   excerpt: z.string().min(10),
   contentMarkdown: z.string().min(20),
   category: z.string().min(2),
   countrySlug: z.string().nullable().default(null),
   primaryKeyword: z.string().min(2),
+  secondaryKeywords: z.array(z.string()).default([]),
   aioSummary: z.array(z.string()).default([]),
 });
 
@@ -123,7 +126,10 @@ export async function POST(request: Request) {
       await createOrUpdateJob(job);
       try {
         revalidatePath("/emplois");
+        revalidatePath("/en/jobs");
         revalidatePath("/");
+        revalidatePath("/en");
+        revalidatePath("/sitemap.xml");
       } catch {
         // Ignoré hors contexte Next
       }
@@ -153,18 +159,28 @@ export async function POST(request: Request) {
       await upsertMultinationalAlert(alert);
       try {
         revalidatePath("/implantations");
+        revalidatePath("/en/multinationals");
         revalidatePath("/");
+        revalidatePath("/en");
         revalidatePath("/llms.txt");
+        revalidatePath("/llms-full.txt");
       } catch {
         // Ignoré hors contexte Next
       }
       return apiSuccess(alert, "Implantation multinationale publiée avec succès.", 201);
     }
 
-    const slug = `${slugify(parsed.data.title)}-${Date.now().toString().slice(-4)}`;
+    const slugBase = slugify(parsed.data.title);
+    const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
+    const translationGroup = parsed.data.translationGroup
+      ? slugify(parsed.data.translationGroup)
+      : slugBase;
+    const isEn = parsed.data.locale === "en";
     const post: BlogPostRecord = {
       id: `blog-${Date.now()}`,
       slug,
+      locale: parsed.data.locale,
+      translationGroup,
       title: parsed.data.title,
       excerpt: parsed.data.excerpt,
       aioSummary:
@@ -175,12 +191,13 @@ export async function POST(request: Request) {
       category: parsed.data.category,
       countrySlug: parsed.data.countrySlug,
       authorName: session.fullName,
-      authorRole: "Équipe Éditoriale Nichot",
+      authorRole: isEn ? "Nichot Editorial Team" : "Équipe Éditoriale Nichot",
       readingTimeMinutes: Math.max(
         3,
         Math.ceil(parsed.data.contentMarkdown.split(/\s+/).length / 180)
       ),
       primaryKeyword: parsed.data.primaryKeyword,
+      secondaryKeywords: parsed.data.secondaryKeywords,
       faq: [],
       affiliateLinks: [],
       seoTitle: parsed.data.title,
@@ -192,8 +209,12 @@ export async function POST(request: Request) {
     await upsertBlogPost(post);
     try {
       revalidatePath("/blog");
+      revalidatePath("/en/blog");
       revalidatePath(`/blog/${post.slug}`);
+      revalidatePath(`/en/blog/${post.slug}`);
       revalidatePath("/sitemap.xml");
+      revalidatePath("/llms.txt");
+      revalidatePath("/llms-full.txt");
     } catch {
       // Ignoré hors contexte Next
     }
