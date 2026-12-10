@@ -7,6 +7,7 @@ import {
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
+import { resolveJobContactEmail } from "@/lib/job-email";
 import type {
   BlogPostRecord,
   JobRecord,
@@ -27,6 +28,7 @@ const jobPayloadSchema = z.object({
   description: z.string().min(10),
   keywords: z.array(z.string()).default([]),
   applyUrl: z.string().url(),
+  contactEmail: z.string().email().optional().or(z.literal("")),
 });
 
 const blogPayloadSchema = z.object({
@@ -117,6 +119,13 @@ export async function POST(request: Request) {
         requirements: parsed.data.keywords,
         keywords: parsed.data.keywords,
         applyUrl: parsed.data.applyUrl,
+        contactEmail: resolveJobContactEmail({
+          company: parsed.data.company,
+          applyUrl: parsed.data.applyUrl,
+          countrySlug: parsed.data.countrySlug,
+          description: parsed.data.description,
+          explicitEmail: parsed.data.contactEmail || null,
+        }),
         sourceName: "Admin Nichot",
         isFeatured: true,
         isActive: true,

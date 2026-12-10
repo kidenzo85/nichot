@@ -23,5 +23,7 @@ export async function GET(request: Request) {
     query,
   });
 
-  return apiSuccess(results, undefined, 200, { total: results.length });
+  const res = apiSuccess(results, undefined, 200, { total: results.length });
+  res.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
+  return res;
 }

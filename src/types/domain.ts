@@ -153,6 +153,7 @@ export interface JobRecord {
   requirements: string[];
   keywords: string[];
   applyUrl: string;
+  contactEmail: string | null;
   sourceName: string;
   isFeatured: boolean;
   isActive: boolean;
@@ -352,4 +353,23 @@ export interface ProcedureProgressRecord {
   completedSteps: number[];
   notes: string;
   updatedAt: string;
+}
+
+export interface JobApplicationRecord {
+  id: string;
+  jobId: string;
+  jobSlug: string;
+  jobTitle: string;
+  company: string;
+  recipientEmail: string;
+  userId: string | null;
+  candidateName: string;
+  candidateEmail: string;
+  candidatePhone: string;
+  message: string;
+  cvProfileId: string | null;
+  cvSummaryText: string;
+  emailDeliveryMode: "gmail-smtp" | "dev-preview" | "unconfigured";
+  status: "sent" | "logged_only";
+  createdAt: string;
 }

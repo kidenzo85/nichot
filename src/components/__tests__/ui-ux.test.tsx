@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { JobCard } from "@/components/job-card";
+import { JobApplyClient } from "@/components/job-apply-client";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { SiteHeader } from "@/components/site-header";
@@ -33,15 +34,68 @@ describe("Composants UI & Accessibilité UX", () => {
     expect(getByText("Ouvert activement")).toBeInTheDocument();
   });
 
-  it("affiche une fiche d'offre d'emploi avec le lien direct de création de CV ciblé", () => {
+  it("affiche une fiche d'offre d'emploi avec le lien direct de création de CV ciblé et l'e-mail de candidature", () => {
     const job = INITIAL_JOBS[0];
     const { getByText, getByRole } = render(<JobCard job={job} />);
     expect(getByText(job.title)).toBeInTheDocument();
+    expect(getByText(job.contactEmail!)).toBeInTheDocument();
+    expect(getByRole("link", { name: /Postuler ici/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining(`/emplois/${job.slug}#postuler`)
+    );
     const cvLink = getByRole("link", { name: /CV pour cette offre/i });
     expect(cvLink).toHaveAttribute(
       "href",
       expect.stringContaining(`jobId=${encodeURIComponent(job.id)}`)
     );
+  });
+
+  it("permet de postuler directement sur une offre et confirme la réception des réponses par e-mail", async () => {
+    const job = INITIAL_JOBS[0];
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            application: {
+              id: "app-test-1",
+              recipientEmail: job.contactEmail,
+              candidateEmail: "samuel.ndongo@gmail.com",
+            },
+            confirmationSent: true,
+            mailtoUrl: `mailto:${job.contactEmail}`,
+          },
+        }),
+        { status: 201 }
+      )
+    );
+
+    const { getByLabelText, getByRole, getByText } = render(
+      <JobApplyClient
+        job={job}
+        contactEmail={job.contactEmail!}
+        initialUser={{ fullName: "Samuel Ndongo", email: "samuel.ndongo@gmail.com" }}
+        savedCvs={[]}
+      />
+    );
+
+    expect(getByText(job.contactEmail!)).toBeInTheDocument();
+    expect(getByLabelText(/Ton adresse e-mail/i)).toHaveValue("samuel.ndongo@gmail.com");
+
+    fireEvent.click(getByRole("button", { name: /Envoyer ma candidature par e-mail/i }));
+
+    await waitFor(() => {
+      expect(getByText(/Ta candidature a bien été envoyée/i)).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/jobs/apply",
+      expect.objectContaining({
+        method: "POST",
+      })
+    );
+    expect(
+      getByText(/Surveille ta boîte e-mail \(samuel\.ndongo@gmail\.com\) : les réponses du recruteur arriveront directement/i)
+    ).toBeInTheDocument();
   });
 
   it("affiche le guide rapide en 3 clics avec les drapeaux et libellés explicites", () => {

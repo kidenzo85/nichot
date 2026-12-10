@@ -2,6 +2,7 @@ import {
   getUserById,
   listCountries,
   listCvProfilesByUser,
+  listJobApplicationsByUser,
   listJobs,
   listOrders,
   listPrograms,
@@ -34,14 +35,16 @@ export async function AccountView({ locale }: { locale: Locale }) {
   let safeUser: PublicUser | null = null;
   let cvs: Awaited<ReturnType<typeof listCvProfilesByUser>> = [];
   let orders: Awaited<ReturnType<typeof listOrders>> = [];
+  let applications: Awaited<ReturnType<typeof listJobApplicationsByUser>> = [];
 
   if (session) {
     const user = await getUserById(session.userId);
     if (user && user.emailVerified) {
       safeUser = toPublicUser(user);
-      [cvs, orders] = await Promise.all([
+      [cvs, orders, applications] = await Promise.all([
         listCvProfilesByUser(user.id),
         listOrders(user.id),
+        listJobApplicationsByUser(user.id, user.email),
       ]);
     }
   }
@@ -61,6 +64,7 @@ export async function AccountView({ locale }: { locale: Locale }) {
         initialUser={safeUser}
         initialCvs={cvs}
         initialOrders={orders}
+        initialApplications={applications}
         countries={countries}
         programs={programs}
         jobs={jobs}

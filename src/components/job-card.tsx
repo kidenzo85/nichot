@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Briefcase, FileText, MapPin, ShieldCheck } from "lucide-react";
+import { Briefcase, FileText, Mail, MapPin, ShieldCheck } from "lucide-react";
 import { findVisitorCountryOption } from "@/lib/geo-shared";
+import { resolveJobContactEmail } from "@/lib/job-email";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
@@ -44,9 +45,18 @@ export function JobCard({ job }: { job: JobRecord }) {
         };
 
   const detailHref = localizedHref("jobDetail", locale, { slug: job.slug });
+  const applyHref = `${detailHref}#postuler`;
   const cvHref = `${localizedHref("cvStudio", locale)}?jobId=${encodeURIComponent(
     job.id
   )}&standard=${encodeURIComponent(job.countrySlug)}`;
+  const contactEmail =
+    job.contactEmail?.trim() ||
+    resolveJobContactEmail({
+      company: job.company,
+      applyUrl: job.applyUrl,
+      countrySlug: job.countrySlug,
+      description: job.description,
+    });
 
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
@@ -101,13 +111,17 @@ export function JobCard({ job }: { job: JobRecord }) {
       </div>
 
       <div className="mt-5 border-t border-slate-100 pt-4">
-        <p className="mb-3 text-sm font-bold text-[#0F766E]">{job.salaryLabel}</p>
+        <p className="mb-1.5 text-sm font-bold text-[#0F766E]">{job.salaryLabel}</p>
+        <p className="mb-3 flex items-center gap-1.5 truncate text-xs font-semibold text-slate-600">
+          <Mail className="h-3.5 w-3.5 shrink-0 text-[#0D9488]" aria-hidden="true" />
+          <span className="truncate">{contactEmail}</span>
+        </p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Link
-            href={detailHref}
-            className="flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-[#0F2A4A] transition hover:bg-slate-50"
+            href={applyHref}
+            className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#0F766E]"
           >
-            {isEn ? "View job details" : "Voir l'offre"}
+            {isEn ? "Apply now" : "Postuler ici"}
           </Link>
           <Link
             href={cvHref}

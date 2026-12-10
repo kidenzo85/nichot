@@ -1,12 +1,13 @@
 import { revalidatePath } from "next/cache";
 import {
   appendSyncLog,
-  createOrUpdateJob,
+  backfillAllJobContactEmails,
   deactivateJobsByIds,
   getSyncSettings,
-  listJobs,
+  listJobSyncRefs,
   touchProgramsAndCountriesSyncTimestamp,
   updateSyncSettings,
+  upsertJobsBatch,
 } from "@/db/repository";
 import {
   fetchAllMultiCountryJobFeeds,
@@ -48,7 +49,7 @@ export async function runScheduledSync(options: {
   force?: boolean;
 }): Promise<SyncExecutionResult> {
   const startedAt = Date.now();
-  const settings = await getSyncSettings();
+  const settings = await getSyncSettings({ bypassCache: true });
 
   if (!options.force && !settings.autoSyncEnabled) {
     return { executed: false, reason: "auto_sync_disabled", settings };
@@ -69,7 +70,7 @@ export async function runScheduledSync(options: {
 
   try {
     if (settings.syncJobsEnabled) {
-      const existingBefore = await listJobs();
+      const existingBefore = await listJobSyncRefs();
       const existingExternalIds = new Set(
         existingBefore.map((j) => j.externalId).filter(Boolean)
       );
@@ -87,8 +88,8 @@ export async function runScheduledSync(options: {
         } else {
           itemsUpdated += 1;
         }
-        await createOrUpdateJob(job);
       }
+      await upsertJobsBatch(feedResult.jobs);
 
       const staleIds = existingBefore
         .filter((j) => {
@@ -100,12 +101,14 @@ export async function runScheduledSync(options: {
         .map((j) => j.id);
 
       const deactivatedCount = await deactivateJobsByIds(staleIds);
+      const emailBackfill = await backfillAllJobContactEmails();
 
       syncedCountriesCount = Object.keys(feedResult.countryBreakdown).length;
       details.externalJobsFetched = feedResult.jobs.length;
       details.sources = feedResult.sourceBreakdown;
       details.countries = feedResult.countryBreakdown;
       details.deactivatedStaleJobs = deactivatedCount;
+      details.contactEmailsBackfilled = emailBackfill.updated;
       if (feedResult.errors.length > 0) {
         details.feedErrors = feedResult.errors;
         if (feedResult.jobs.length === 0) {
@@ -123,6 +126,11 @@ export async function runScheduledSync(options: {
     if (settings.syncBlogCacheEnabled) {
       safeRevalidatePaths();
       details.isrRevalidated = true;
+    }
+
+    if (!settings.syncJobsEnabled) {
+      const emailBackfill = await backfillAllJobContactEmails();
+      details.contactEmailsBackfilled = emailBackfill.updated;
     }
   } catch (err) {
     status = "partial";

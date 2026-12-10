@@ -3,7 +3,7 @@ import { listBlogPosts, listCountries, listJobs, listPrograms } from "@/db/repos
 import { STATIC_ROUTE_PAIRS, getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import type { BlogPostRecord } from "@/types/domain";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();

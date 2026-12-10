@@ -214,3 +214,318 @@ export async function sendAccountOtpEmail(params: {
     error: "GMAIL_USER ou GMAIL_APP_PASSWORD non configuré.",
   };
 }
+
+export interface SendJobApplicationEmailParams {
+  recipientEmail: string;
+  jobTitle: string;
+  company: string;
+  city: string;
+  applyUrl: string;
+  candidateName: string;
+  candidateEmail: string;
+  candidatePhone: string;
+  message: string;
+  cvSummaryText?: string;
+  cvAttachmentFilename?: string;
+  locale?: "fr" | "en";
+}
+
+export interface SendJobApplicationEmailResult {
+  sent: boolean;
+  confirmationSent: boolean;
+  mode: EmailDeliveryMode;
+  error?: string;
+}
+
+function sanitizeHeaderDisplayName(raw: string): string {
+  return raw.replace(/[\r\n"<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+export function buildJobApplicationEmailContent(params: SendJobApplicationEmailParams): {
+  recruiterSubject: string;
+  recruiterText: string;
+  recruiterHtml: string;
+  candidateSubject: string;
+  candidateText: string;
+  candidateHtml: string;
+} {
+  const isEn = params.locale === "en";
+  const safeCandidateName = escapeHtml(params.candidateName);
+  const safeCandidateEmail = escapeHtml(params.candidateEmail);
+  const safeCandidatePhone = escapeHtml(params.candidatePhone || (isEn ? "Not provided" : "Non renseigné"));
+  const safeJobTitle = escapeHtml(params.jobTitle);
+  const safeCompany = escapeHtml(params.company);
+  const safeCity = escapeHtml(params.city);
+  const safeRecipient = escapeHtml(params.recipientEmail);
+  const safeMessageHtml = escapeHtml(params.message).replace(/\n/g, "<br />");
+  const safeCvHtml = params.cvSummaryText?.trim()
+    ? escapeHtml(params.cvSummaryText.trim()).replace(/\n/g, "<br />")
+    : "";
+
+  const recruiterSubject = isEn
+    ? `Application: ${params.jobTitle} - ${params.candidateName}`
+    : `Candidature : ${params.jobTitle} - ${params.candidateName}`;
+
+  const recruiterText = [
+    isEn ? `Hello ${params.company} Hiring Team,` : `Bonjour l'équipe recrutement de ${params.company},`,
+    "",
+    isEn
+      ? `A candidate has submitted an application via Nichot for the role: ${params.jobTitle} (${params.city}).`
+      : `Un(e) candidat(e) vient de soumettre sa candidature via Nichot pour le poste : ${params.jobTitle} (${params.city}).`,
+    "",
+    isEn ? "--- CANDIDATE DETAILS ---" : "--- COORDONNÉES DU CANDIDAT ---",
+    `${isEn ? "Full name" : "Nom complet"} : ${params.candidateName}`,
+    `${isEn ? "Direct reply email" : "E-mail de réponse directe"} : ${params.candidateEmail}`,
+    `${isEn ? "Phone / WhatsApp" : "Téléphone / WhatsApp"} : ${params.candidatePhone || (isEn ? "Not provided" : "Non renseigné")}`,
+    "",
+    isEn
+      ? `IMPORTANT: To reply directly to the candidate, simply reply to this email (${params.candidateEmail}).`
+      : `IMPORTANT : Pour répondre directement au candidat, répondez simplement à cet e-mail (${params.candidateEmail}).`,
+    "",
+    isEn ? "--- MESSAGE ---" : "--- MESSAGE DE CANDIDATURE ---",
+    params.message,
+    ...(params.cvSummaryText?.trim()
+      ? [
+          "",
+          isEn ? "--- ATTACHED PROFILE / RESUME SUMMARY ---" : "--- RÉSUMÉ DU CV JOINT ---",
+          params.cvSummaryText.trim(),
+        ]
+      : []),
+  ].join("\n");
+
+  const recruiterHtml = `<!DOCTYPE html>
+<html lang="${isEn ? "en" : "fr"}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(recruiterSubject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FAF9F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:24px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#0F2A4A;padding:20px 24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:18px;font-weight:700;">Nichot · ${isEn ? "Direct Job Application" : "Candidature Directe"}</p>
+                <p style="margin:4px 0 0;font-size:13px;color:#CBD5E1;">${safeJobTitle} (${safeCompany})</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;">
+                <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
+                  ${isEn ? `Hello ${safeCompany} Hiring Team,` : `Bonjour l&apos;équipe recrutement de ${safeCompany},`}
+                </p>
+                <div style="margin:0 0 18px;padding:14px 16px;background-color:#F0FDFA;border:1px solid #99F6E4;border-radius:10px;">
+                  <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:#0F766E;">
+                    ${isEn ? "Candidate contact (direct Reply-To enabled)" : "Coordonnées du candidat (réponse directe activée)"}
+                  </p>
+                  <p style="margin:0;font-size:14px;line-height:1.6;color:#1E293B;">
+                    <strong>${isEn ? "Name" : "Nom"} :</strong> ${safeCandidateName}<br />
+                    <strong>${isEn ? "Email" : "E-mail"} :</strong> <a href="mailto:${safeCandidateEmail}" style="color:#0F2A4A;">${safeCandidateEmail}</a><br />
+                    <strong>${isEn ? "Phone" : "Téléphone"} :</strong> ${safeCandidatePhone}<br />
+                    <strong>${isEn ? "Location" : "Lieu du poste"} :</strong> ${safeCity}
+                  </p>
+                </div>
+                <p style="margin:0 0 8px;font-size:13px;font-weight:700;text-transform:uppercase;color:#64748B;">
+                  ${isEn ? "Candidate message" : "Message du candidat"}
+                </p>
+                <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+                  ${safeMessageHtml}
+                </p>
+                ${
+                  safeCvHtml
+                    ? `<div style="margin:0 0 18px;padding:16px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;">
+                        <p style="margin:0 0 8px;font-size:13px;font-weight:700;text-transform:uppercase;color:#0F2A4A;">
+                          ${isEn ? "Resume summary" : "Résumé du CV"}
+                        </p>
+                        <p style="margin:0;font-size:13px;line-height:1.6;color:#334155;">${safeCvHtml}</p>
+                      </div>`
+                    : ""
+                }
+                <hr style="border:none;border-top:1px solid #E2E8F0;margin:16px 0;" />
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
+                  ${isEn ? `Hit Reply to write directly to ${safeCandidateEmail}.` : `Cliquez sur Répondre pour écrire directement à ${safeCandidateEmail}.`}
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  const candidateSubject = isEn
+    ? `Application sent: ${params.jobTitle} (${params.company})`
+    : `Candidature envoyée : ${params.jobTitle} (${params.company})`;
+
+  const candidateText = [
+    isEn ? `Hello ${params.candidateName},` : `Bonjour ${params.candidateName},`,
+    "",
+    isEn
+      ? `Your application for "${params.jobTitle}" at ${params.company} has been sent to ${params.recipientEmail}.`
+      : `Votre candidature pour le poste « ${params.jobTitle} » chez ${params.company} a bien été transmise à ${params.recipientEmail}.`,
+    "",
+    isEn
+      ? `Any reply from the recruiter will arrive directly at this email address (${params.candidateEmail}).`
+      : `Les réponses du recruteur arriveront directement sur votre adresse e-mail (${params.candidateEmail}).`,
+    "",
+    isEn ? `Original job link: ${params.applyUrl}` : `Lien d'origine de l'offre : ${params.applyUrl}`,
+    "",
+    "Nichot",
+  ].join("\n");
+
+  const candidateHtml = `<!DOCTYPE html>
+<html lang="${isEn ? "en" : "fr"}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(candidateSubject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FAF9F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:24px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#0F2A4A;padding:20px 24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:18px;font-weight:700;">Nichot</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;">
+                <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">
+                  ${isEn ? `Hello ${safeCandidateName},` : `Bonjour ${safeCandidateName},`}
+                </p>
+                <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
+                  ${
+                    isEn
+                      ? `Your application for <strong>${safeJobTitle}</strong> at <strong>${safeCompany}</strong> has been transmitted to <strong>${safeRecipient}</strong>.`
+                      : `Votre candidature pour le poste <strong>${safeJobTitle}</strong> chez <strong>${safeCompany}</strong> a bien été envoyée à <strong>${safeRecipient}</strong>.`
+                  }
+                </p>
+                <div style="margin:0 0 16px;padding:14px 16px;background-color:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;">
+                  <p style="margin:0;font-size:14px;line-height:1.6;color:#065F46;">
+                    ${
+                      isEn
+                        ? `Recruiter replies will be delivered directly to your inbox: <strong>${safeCandidateEmail}</strong>.`
+                        : `Les réponses du recruteur arriveront directement dans votre boîte e-mail : <strong>${safeCandidateEmail}</strong>.`
+                    }
+                  </p>
+                </div>
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
+                  Nichot
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return {
+    recruiterSubject,
+    recruiterText,
+    recruiterHtml,
+    candidateSubject,
+    candidateText,
+    candidateHtml,
+  };
+}
+
+export async function sendJobApplicationEmails(
+  params: SendJobApplicationEmailParams
+): Promise<SendJobApplicationEmailResult> {
+  if (isGmailConfigured()) {
+    const gmailUser = process.env.GMAIL_USER!.trim();
+    const from = process.env.MAIL_FROM?.trim() || `Nichot Candidatures <${gmailUser}>`;
+    const safeDisplayName = sanitizeHeaderDisplayName(params.candidateName);
+    const candidateReplyTo = safeDisplayName
+      ? `"${safeDisplayName}" <${params.candidateEmail}>`
+      : params.candidateEmail;
+    const content = buildJobApplicationEmailContent(params);
+
+    try {
+      const transporter = createGmailTransporter();
+      const attachments =
+        params.cvSummaryText?.trim() && params.cvAttachmentFilename
+          ? [
+              {
+                filename: params.cvAttachmentFilename,
+                content: params.cvSummaryText.trim(),
+                contentType: "text/plain; charset=utf-8",
+              },
+            ]
+          : undefined;
+
+      await transporter.sendMail({
+        from,
+        replyTo: candidateReplyTo,
+        to: params.recipientEmail,
+        subject: content.recruiterSubject,
+        text: content.recruiterText,
+        html: content.recruiterHtml,
+        headers: {
+          "X-Candidate-Email": params.candidateEmail,
+        },
+        ...(attachments ? { attachments } : {}),
+      });
+
+      let confirmationSent = false;
+      try {
+        await transporter.sendMail({
+          from: process.env.MAIL_FROM?.trim() || `Nichot <${gmailUser}>`,
+          replyTo: params.recipientEmail,
+          to: params.candidateEmail,
+          subject: content.candidateSubject,
+          text: content.candidateText,
+          html: content.candidateHtml,
+        });
+        confirmationSent = true;
+      } catch (confirmErr) {
+        console.warn(
+          "[Nichot Mailer] Accusé candidat non envoyé :",
+          confirmErr instanceof Error ? confirmErr.message : "Erreur SMTP"
+        );
+      }
+
+      return {
+        sent: true,
+        confirmationSent,
+        mode: "gmail-smtp",
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erreur SMTP inconnue.";
+      console.error("[Nichot Mailer] Échec d'envoi candidature SMTP :", message);
+      return {
+        sent: false,
+        confirmationSent: false,
+        mode: "gmail-smtp",
+        error: message,
+      };
+    }
+  }
+
+  if (process.env.NODE_ENV !== "production" || Boolean(process.env.VITEST)) {
+    if (!process.env.VITEST) {
+      console.info(
+        `[Nichot Mailer - Aperçu local] Candidature pour ${params.jobTitle} envoyée à ${params.recipientEmail} (Reply-To: ${params.candidateEmail})`
+      );
+    }
+    return {
+      sent: true,
+      confirmationSent: true,
+      mode: "dev-preview",
+    };
+  }
+
+  return {
+    sent: false,
+    confirmationSent: false,
+    mode: "unconfigured",
+    error: "GMAIL_USER ou GMAIL_APP_PASSWORD non configuré.",
+  };
+}

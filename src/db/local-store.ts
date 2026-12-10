@@ -6,6 +6,7 @@ import type {
   CountryRecord,
   CvProfileRecord,
   ImmigrationProgramRecord,
+  JobApplicationRecord,
   JobRecord,
   MultinationalAlertRecord,
   OrderRecord,
@@ -18,6 +19,7 @@ import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
+import { resolveJobContactEmail } from "@/lib/job-email";
 
 export interface LocalDbSnapshot {
   countries: CountryRecord[];
@@ -29,6 +31,7 @@ export interface LocalDbSnapshot {
   cvProfiles: CvProfileRecord[];
   procedureProgress: ProcedureProgressRecord[];
   orders: OrderRecord[];
+  jobApplications: JobApplicationRecord[];
   syncSettings: SyncSettingsRecord;
   syncLogs: SyncLogRecord[];
 }
@@ -133,6 +136,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
         createdAt: nowIso,
       },
     ],
+    jobApplications: [],
     syncSettings: {
       id: "default",
       intervalMinutes: 15,
@@ -219,7 +223,28 @@ export function readLocalSnapshot(): LocalDbSnapshot {
     });
     const pMerge = mergeMissingBySlug(parsed.programs, INITIAL_PROGRAMS);
     const jMerge = mergeMissingBySlug(parsed.jobs, INITIAL_JOBS);
+    const seedJobBySlug = new Map(INITIAL_JOBS.map((j) => [j.slug, j]));
+    let jobsEmailsMigrated = false;
+    jMerge.merged = jMerge.merged.map((job) => {
+      if (job.contactEmail && job.contactEmail.trim()) {
+        return job;
+      }
+      jobsEmailsMigrated = true;
+      const seeded = seedJobBySlug.get(job.slug);
+      return {
+        ...job,
+        contactEmail:
+          seeded?.contactEmail ||
+          resolveJobContactEmail({
+            company: job.company,
+            applyUrl: job.applyUrl,
+            countrySlug: job.countrySlug,
+            description: job.description,
+          }),
+      };
+    });
     const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
+    const jobAppsMigrated = !Array.isArray(parsed.jobApplications);
 
     const seedBySlug = new Map(INITIAL_BLOG_POSTS.map((seed) => [seed.slug, seed]));
     let bChanged = !Array.isArray(parsed.blogPosts);
@@ -297,9 +322,11 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       countryCodesUpdated ||
       pMerge.changed ||
       jMerge.changed ||
+      jobsEmailsMigrated ||
       mMerge.changed ||
       bChanged ||
-      usersMigrated
+      usersMigrated ||
+      jobAppsMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
@@ -307,6 +334,9 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       parsed.multinationalAlerts = mMerge.merged;
       parsed.blogPosts = mergedBlogs;
       parsed.users = migratedUsers;
+      if (!Array.isArray(parsed.jobApplications)) {
+        parsed.jobApplications = [];
+      }
       fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
     }
 

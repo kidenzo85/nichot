@@ -85,6 +85,7 @@ export function AdminPanelClient({
   const [pubSecondaryKeywords, setPubSecondaryKeywords] = useState("");
   const [pubTitle, setPubTitle] = useState("");
   const [pubSubtitle, setPubSubtitle] = useState("");
+  const [pubContactEmail, setPubContactEmail] = useState("");
   const [pubCountry, setPubCountry] = useState("gabon");
   const [pubBody, setPubBody] = useState("");
   const [pubJobsCount, setPubJobsCount] = useState(250);
@@ -229,6 +230,7 @@ export function AdminPanelClient({
             applyUrl: isEn
               ? "https://nichot.vercel.app/en/jobs"
               : "https://nichot.vercel.app/emplois",
+            contactEmail: pubContactEmail.trim() || undefined,
           }
         : pubType === "multinational"
           ? {
@@ -281,6 +283,7 @@ export function AdminPanelClient({
       setPubNotice(isEn ? `✓ Published (${json.message})` : `✓ ${json.message}`);
       setPubTitle("");
       setPubSubtitle("");
+      setPubContactEmail("");
       setPubBody("");
       setPubTranslationGroup("");
       setPubPrimaryKeyword("");
@@ -798,6 +801,23 @@ export function AdminPanelClient({
               </div>
             )}
 
+            {pubType === "job" && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  {isEn
+                    ? "Recruiter application email (optional)"
+                    : "E-mail de candidature du recruteur (optionnel)"}
+                </label>
+                <input
+                  type="email"
+                  value={pubContactEmail}
+                  onChange={(e) => setPubContactEmail(e.target.value)}
+                  placeholder="recrutement@entreprise.com"
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
                 {pubType === "job"
@@ -820,6 +840,23 @@ export function AdminPanelClient({
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
               />
             </div>
+
+            {pubType === "job" && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">
+                  {isEn
+                    ? "Recruiter application email (optional)"
+                    : "E-mail de candidature du recruteur (optionnel)"}
+                </label>
+                <input
+                  type="email"
+                  value={pubContactEmail}
+                  onChange={(e) => setPubContactEmail(e.target.value)}
+                  placeholder="recrutement@entreprise.com"
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-xs font-bold text-[#0F2A4A]">

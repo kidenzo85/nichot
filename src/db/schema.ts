@@ -87,6 +87,7 @@ export const jobs = pgTable("jobs", {
   requirements: jsonb("requirements").$type<string[]>().notNull(),
   keywords: jsonb("keywords").$type<string[]>().notNull(),
   applyUrl: text("apply_url").notNull(),
+  contactEmail: text("contact_email"),
   sourceName: text("source_name").notNull(),
   isFeatured: boolean("is_featured").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
@@ -236,4 +237,23 @@ export const multinationalAlerts = pgTable("multinational_alerts", {
   sourceUrl: text("source_url").notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const jobApplications = pgTable("job_applications", {
+  id: text("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  jobSlug: text("job_slug").notNull(),
+  jobTitle: text("job_title").notNull(),
+  company: text("company").notNull(),
+  recipientEmail: text("recipient_email").notNull(),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  candidateName: text("candidate_name").notNull(),
+  candidateEmail: text("candidate_email").notNull(),
+  candidatePhone: text("candidate_phone").notNull().default(""),
+  message: text("message").notNull(),
+  cvProfileId: text("cv_profile_id"),
+  cvSummaryText: text("cv_summary_text").notNull().default(""),
+  emailDeliveryMode: text("email_delivery_mode").notNull().default("dev-preview"),
+  status: text("status").notNull().default("sent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -63,6 +63,7 @@ describe("Moteur de synchronisation configurable (toutes les X minutes)", () => 
       requirements: [],
       keywords: [],
       applyUrl: "https://example.com/old",
+      contactEmail: "careers@test-gmbh.de",
       sourceName: "Arbeitnow Live Feed",
       isFeatured: false,
       isActive: true,

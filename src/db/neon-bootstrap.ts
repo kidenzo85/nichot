@@ -1,21 +1,86 @@
-import { neon } from "@neondatabase/serverless";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import bcrypt from "bcryptjs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
+import { resolveJobContactEmail } from "@/lib/job-email";
 
+const BOOTSTRAP_VERSION = "2026-12-10-v1";
 let bootstrappedUrl: string | null = null;
+let bootstrapInFlight: Promise<void> | null = null;
+
+/**
+ * Met à jour en masse (par lots de 500) toutes les offres Neon sans contact_email.
+ * Évite les boucles de milliers de requêtes HTTP séquentielles sur 1000+ offres.
+ */
+export async function backfillMissingNeonJobContactEmails(
+  sqlClient: NeonQueryFunction<false, false>
+): Promise<{ missingBefore: number; updated: number }> {
+  const jobsMissingEmail = (await sqlClient`
+    SELECT id, company, apply_url, country_slug, description
+    FROM jobs
+    WHERE contact_email IS NULL OR contact_email = ''
+  `) as Array<Record<string, unknown>>;
+
+  if (jobsMissingEmail.length === 0) {
+    return { missingBefore: 0, updated: 0 };
+  }
+
+  const updates = jobsMissingEmail.map((row) => ({
+    id: String(row.id),
+    contact_email: resolveJobContactEmail({
+      company: String(row.company || "Employeur"),
+      applyUrl: row.apply_url ? String(row.apply_url) : "",
+      countrySlug: row.country_slug ? String(row.country_slug) : "",
+      description: row.description ? String(row.description) : "",
+    }),
+  }));
+
+  const chunkSize = 500;
+  for (let i = 0; i < updates.length; i += chunkSize) {
+    const chunk = updates.slice(i, i + chunkSize);
+    await sqlClient`
+      UPDATE jobs AS j
+      SET contact_email = v.contact_email
+      FROM jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) AS v(id text, contact_email text)
+      WHERE j.id = v.id
+    `;
+  }
+
+  return { missingBefore: updates.length, updated: updates.length };
+}
 
 /**
  * Initialise les tables Neon PostgreSQL et synchronise de manière idempotente
  * les données de référence (pays, programmes, offres, alertes multinationales).
+ * Utilise une table `_bootstrap_meta` pour éviter de ré-exécuter 60+ requêtes DDL/upsert
+ * à chaque cold start serverless.
  */
-export async function ensureNeonBootstrap(): Promise<void> {
+export async function ensureNeonBootstrap(force = false): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
-  if (!url || bootstrappedUrl === url) return;
+  if (!url || (bootstrappedUrl === url && !force)) return;
 
-  const sql = neon(url);
+  if (bootstrapInFlight && !force) {
+    return bootstrapInFlight;
+  }
+
+  const run = async (): Promise<void> => {
+    const sql = neon(url);
+
+    if (!force) {
+      try {
+        const metaRows = (await sql`
+          SELECT version FROM _bootstrap_meta WHERE id = 'nichot' LIMIT 1
+        `) as Array<{ version?: string }>;
+        if (metaRows[0]?.version === BOOTSTRAP_VERSION) {
+          bootstrappedUrl = url;
+          return;
+        }
+      } catch {
+        // Table _bootstrap_meta absente : on exécute l'initialisation complète
+      }
+    }
 
   await sql`
     CREATE TABLE IF NOT EXISTS countries (
@@ -92,6 +157,7 @@ export async function ensureNeonBootstrap(): Promise<void> {
       requirements JSONB NOT NULL,
       keywords JSONB NOT NULL,
       apply_url TEXT NOT NULL,
+      contact_email TEXT,
       source_name TEXT NOT NULL,
       is_featured BOOLEAN NOT NULL DEFAULT FALSE,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -99,6 +165,31 @@ export async function ensureNeonBootstrap(): Promise<void> {
       synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS contact_email TEXT`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS job_applications (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL,
+      job_slug TEXT NOT NULL,
+      job_title TEXT NOT NULL,
+      company TEXT NOT NULL,
+      recipient_email TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      candidate_name TEXT NOT NULL,
+      candidate_email TEXT NOT NULL,
+      candidate_phone TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL,
+      cv_profile_id TEXT,
+      cv_summary_text TEXT NOT NULL DEFAULT '',
+      email_delivery_mode TEXT NOT NULL DEFAULT 'dev-preview',
+      status TEXT NOT NULL DEFAULT 'sent',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_job_applications_candidate_email ON job_applications (candidate_email)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS multinational_alerts (
@@ -318,17 +409,20 @@ export async function ensureNeonBootstrap(): Promise<void> {
         id, slug, external_id, title, company, country_slug, city, job_scope,
         visa_sponsorship, remote_allowed, sector, contract_type, salary_label,
         experience_level, languages, description, requirements, keywords,
-        apply_url, source_name, is_featured, is_active
+        apply_url, contact_email, source_name, is_featured, is_active
       ) VALUES (
         ${j.id}, ${j.slug}, ${j.externalId}, ${j.title}, ${j.company}, ${j.countrySlug},
         ${j.city}, ${j.jobScope}, ${j.visaSponsorship}, ${j.remoteAllowed}, ${j.sector},
         ${j.contractType}, ${j.salaryLabel}, ${j.experienceLevel},
         ${JSON.stringify(j.languages)}::jsonb, ${j.description},
         ${JSON.stringify(j.requirements)}::jsonb, ${JSON.stringify(j.keywords)}::jsonb,
-        ${j.applyUrl}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive}
-      ) ON CONFLICT (slug) DO NOTHING
+        ${j.applyUrl}, ${j.contactEmail}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive}
+      ) ON CONFLICT (slug) DO UPDATE SET
+        contact_email = COALESCE(NULLIF(jobs.contact_email, ''), EXCLUDED.contact_email)
     `;
   }
+
+  await backfillMissingNeonJobContactEmails(sql);
 
   for (const m of INITIAL_MULTINATIONAL_ALERTS) {
     await sql`
@@ -434,5 +528,32 @@ export async function ensureNeonBootstrap(): Promise<void> {
     `;
   }
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS _bootstrap_meta (
+      id TEXT PRIMARY KEY,
+      version TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    INSERT INTO _bootstrap_meta (id, version, updated_at)
+    VALUES ('nichot', ${BOOTSTRAP_VERSION}, NOW())
+    ON CONFLICT (id) DO UPDATE SET
+      version = EXCLUDED.version,
+      updated_at = NOW()
+  `;
+
   bootstrappedUrl = url;
+  };
+
+  if (force) {
+    await run();
+    return;
+  }
+
+  bootstrapInFlight = run().finally(() => {
+    bootstrapInFlight = null;
+  });
+  return bootstrapInFlight;
 }

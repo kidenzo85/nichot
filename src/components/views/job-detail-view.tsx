@@ -5,15 +5,26 @@ import {
   ExternalLink,
   FileText,
   Globe2,
+  Mail,
   MapPin,
+  Send,
   ShieldCheck,
 } from "lucide-react";
-import { getCountryBySlug, getJobBySlugOrId } from "@/db/repository";
+import {
+  getCountryBySlug,
+  getJobBySlugOrId,
+  getUserById,
+  listCvProfilesByUser,
+} from "@/db/repository";
+import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJob } from "@/lib/i18n/data-en";
+import { resolveJobContactEmail } from "@/lib/job-email";
 import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
+import { JobApplyClient } from "@/components/job-apply-client";
+import type { CvProfileRecord } from "@/types/domain";
 
 export async function JobDetailView({
   locale,
@@ -31,6 +42,29 @@ export async function JobDetailView({
   const rawCountry = await getCountryBySlug(rawJob.countrySlug);
   const job = localizeJob(rawJob, locale);
   const country = rawCountry ? localizeCountry(rawCountry, locale) : null;
+  const contactEmail =
+    job.contactEmail?.trim() ||
+    resolveJobContactEmail({
+      company: job.company,
+      applyUrl: job.applyUrl,
+      countrySlug: job.countrySlug,
+      description: job.description,
+    });
+
+  let initialUser: { fullName: string; email: string } | null = null;
+  let savedCvs: CvProfileRecord[] = [];
+  try {
+    const session = await getCurrentSession();
+    if (session) {
+      const user = await getUserById(session.userId);
+      if (user) {
+        initialUser = { fullName: user.fullName, email: user.email };
+        savedCvs = await listCvProfilesByUser(user.id);
+      }
+    }
+  } catch {
+    // Ignore when session cookies are unavailable
+  }
 
   const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("jobDetail", locale, { slug: job.slug })}`;
@@ -138,18 +172,28 @@ export async function JobDetailView({
           <span>{job.contractType}</span>
         </div>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+          <a
+            href="#postuler"
+            className="flex min-h-[58px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#0F766E]"
+          >
+            <Send className="h-5 w-5" aria-hidden="true" />
+            <span>
+              {isEn ? "Apply directly here" : "Postuler directement ici"}
+            </span>
+          </a>
+
           <Link
             href={`${localizedHref("cvStudio", locale)}?jobId=${encodeURIComponent(
               job.id
             )}&standard=${encodeURIComponent(job.countrySlug)}`}
-            className="flex min-h-[58px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#0F766E]"
+            className="flex min-h-[58px] items-center justify-center gap-2 rounded-xl bg-[#0F2A4A] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#1E3A5F]"
           >
             <FileText className="h-5 w-5" aria-hidden="true" />
             <span>
               {isEn
-                ? "Build tailored ATS resume for this role"
-                : "Fabriquer mon CV ciblé pour cette offre"}
+                ? "Build tailored ATS resume"
+                : "Fabriquer mon CV ciblé"}
             </span>
           </Link>
 
@@ -211,6 +255,19 @@ export async function JobDetailView({
 
             <div>
               <h3 className="text-xs font-bold uppercase text-slate-500">
+                {isEn ? "Hiring contact email" : "E-mail de candidature"}
+              </h3>
+              <a
+                href={`mailto:${contactEmail}`}
+                className="mt-1 inline-flex items-center gap-1.5 break-all text-sm font-bold text-[#0F766E] hover:underline"
+              >
+                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{contactEmail}</span>
+              </a>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-bold uppercase text-slate-500">
                 {isEn ? "Source feed" : "Source de l'offre"}
               </h3>
               <a
@@ -244,6 +301,13 @@ export async function JobDetailView({
             )}
           </aside>
         </div>
+
+        <JobApplyClient
+          job={job}
+          contactEmail={contactEmail}
+          initialUser={initialUser}
+          savedCvs={savedCvs}
+        />
       </article>
     </div>
   );

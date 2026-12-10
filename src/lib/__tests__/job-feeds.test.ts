@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  extractApplicationEmailFromText,
+  resolveJobContactEmail,
+} from "@/lib/job-email";
+import { INITIAL_JOBS } from "@/db/seed-jobs";
+import {
   detectJobLanguages,
   fetchAllMultiCountryJobFeeds,
   fetchArbeitnowJobs,
@@ -316,5 +321,46 @@ describe("Connecteurs multi-pays d'offres d'emploi", () => {
     expect(all.countryBreakdown.lituanie).toBe(1);
     expect(all.countryBreakdown.emirats).toBe(1);
     expect(all.countryBreakdown.allemagne).toBe(1);
+    for (const job of all.jobs) {
+      expect(job.contactEmail).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    }
+  });
+
+  it("extrait les e-mails de candidature des flux et garantit un contactEmail sur chaque offre", async () => {
+    expect(
+      extractApplicationEmailFromText(
+        "Contact noreply@company.com or privacy@company.com or send CV to talent@nordictech.lt and logo@2x.png"
+      )
+    ).toBe("talent@nordictech.lt");
+
+    expect(
+      extractApplicationEmailFromText(
+        "Apply via mailto:recrutement@entreprise-lyon.fr before Friday."
+      )
+    ).toBe("recrutement@entreprise-lyon.fr");
+
+    expect(
+      resolveJobContactEmail({
+        company: "Careem",
+        applyUrl: "https://boards.greenhouse.io/careem/jobs/123",
+        countrySlug: "emirats",
+        description: "Send questions to ali.recruiter@careem.com",
+      })
+    ).toBe("ali.recruiter@careem.com");
+
+    expect(
+      resolveJobContactEmail({
+        company: "Hostinger",
+        applyUrl: "https://jobs.ashbyhq.com/hostinger/123",
+        countrySlug: "lituanie",
+        description: "No email listed in body",
+      })
+    ).toBe("careers@hostinger.com");
+
+    for (const seededJob of INITIAL_JOBS) {
+      expect(seededJob.contactEmail, `Missing contactEmail on ${seededJob.id}`).toMatch(
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+      );
+    }
   });
 });

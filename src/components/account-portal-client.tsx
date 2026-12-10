@@ -9,6 +9,7 @@ import type {
   CountryRecord,
   CvProfileRecord,
   ImmigrationProgramRecord,
+  JobApplicationRecord,
   JobRecord,
   OrderRecord,
   PublicUser,
@@ -23,6 +24,7 @@ interface AccountPortalClientProps {
   initialUser: PublicUser | null;
   initialCvs: CvProfileRecord[];
   initialOrders: OrderRecord[];
+  initialApplications?: JobApplicationRecord[];
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
   jobs: JobRecord[];
@@ -32,6 +34,7 @@ export function AccountPortalClient({
   initialUser,
   initialCvs,
   initialOrders,
+  initialApplications = [],
   countries,
   programs,
   jobs,
@@ -774,6 +777,66 @@ export function AccountPortalClient({
           {recommendedJobs.map((job) => (
             <JobCard key={job.id} job={job} />
           ))}
+        </div>
+      </section>
+
+      {/* Sent Job Applications */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-display text-xl font-bold text-[#0F2A4A]">
+            <Mail className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
+            <span>
+              {isEn
+                ? `My sent applications (${initialApplications.length})`
+                : `Mes candidatures envoyées (${initialApplications.length})`}
+            </span>
+          </h2>
+          <Link
+            href={localizedHref("jobs", locale)}
+            className="text-sm font-bold text-[#1D4ED8] hover:underline"
+          >
+            {isEn ? "Browse jobs ->" : "Voir les offres ->"}
+          </Link>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {initialApplications.length === 0 ? (
+            <p className="text-sm text-slate-600">
+              {isEn
+                ? "You have not sent an application from Nichot yet. Open any job offer to apply directly by email and receive replies in your inbox."
+                : "Tu n'as pas encore envoyé de candidature depuis Nichot. Clique sur une offre pour postuler directement par e-mail et recevoir les réponses dans ta boîte."}
+            </p>
+          ) : (
+            initialApplications.map((app) => (
+              <div
+                key={app.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-[#FAF9F6] p-4"
+              >
+                <div>
+                  <Link
+                    href={localizedHref("jobDetail", locale, { slug: app.jobSlug })}
+                    className="font-display text-base font-bold text-[#0F2A4A] hover:underline"
+                  >
+                    {app.jobTitle}
+                  </Link>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-600">
+                    {app.company} · {isEn ? "Sent to" : "Envoyée à"} {app.recipientEmail}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#0F766E]">
+                    {isEn ? "Replies sent to:" : "Réponses reçues sur :"} {app.candidateEmail}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+                    {isEn ? "Sent by email" : "Envoyée par e-mail"}
+                  </span>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {new Date(app.createdAt).toLocaleDateString(isEn ? "en-US" : "fr-FR")}
+                  </p>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </section>
 

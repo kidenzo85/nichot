@@ -1,4 +1,8 @@
 import type { JobRecord } from "@/types/domain";
+import {
+  extractApplicationEmailFromText,
+  resolveJobContactEmail,
+} from "@/lib/job-email";
 
 export interface MultiFeedFetchResult {
   jobs: JobRecord[];
@@ -335,15 +339,24 @@ export async function fetchArbeitnowJobs(limit = 3): Promise<JobRecord[]> {
 
     const slugBase = slugify(item.slug || `${title}-${idx}`, 68) || `arbeitnow-${idx}`;
     const tags = (item.tags ?? []).slice(0, 5);
-    const descriptionText = stripHtmlTags(item.description || "");
+    const rawDescription = item.description || "";
+    const descriptionText = stripHtmlTags(rawDescription);
     const languages = detectJobLanguages(title, descriptionText, countrySlug);
+    const companyName = item.company_name || "Entreprise Partenaire Europe";
+    const applyUrl = item.url || "https://www.arbeitnow.com/";
+    const contactEmail = resolveJobContactEmail({
+      company: companyName,
+      applyUrl,
+      countrySlug,
+      description: rawDescription,
+    });
 
     results.push({
       id: `ext-an-${slugBase}`,
       slug: `ext-${slugBase}`,
       externalId: `arbeitnow:${item.slug || idx}`,
       title,
-      company: item.company_name || "Entreprise Partenaire Europe",
+      company: companyName,
       countrySlug,
       city: location,
       jobScope: "international",
@@ -359,7 +372,8 @@ export async function fetchArbeitnowJobs(limit = 3): Promise<JobRecord[]> {
         "Opportunité internationale synchronisée automatiquement via flux partenaire.",
       requirements: tags.length > 0 ? tags : ["Expérience confirmée", "Langue professionnelle"],
       keywords: tags.length > 0 ? tags : ["International", "Europe"],
-      applyUrl: item.url || "https://www.arbeitnow.com/",
+      applyUrl,
+      contactEmail,
       sourceName: "Arbeitnow Live Feed",
       isFeatured: false,
       isActive: true,
@@ -482,19 +496,28 @@ export async function fetchJobicyJobs(maxTotal = 12): Promise<JobRecord[]> {
       seenIds.add(rawId);
       countByCountry.set(countrySlug, currentCountryCount + 1);
 
+      const rawJobText = `${item.jobDescription || ""} ${item.jobExcerpt || ""}`;
       const descriptionText = stripHtmlTags(item.jobExcerpt || item.jobDescription || "");
       const industries = (item.jobIndustry ?? []).map((x) => stripHtmlTags(x, 40)).filter(Boolean);
       const keywords = Array.from(new Set([...industries, "Télétravail", "International"])).slice(
         0,
         5
       );
+      const companyName = stripHtmlTags(item.companyName || "Entreprise Partenaire", 80);
+      const applyUrl = item.url || "https://jobicy.com/";
+      const contactEmail = resolveJobContactEmail({
+        company: companyName,
+        applyUrl,
+        countrySlug,
+        description: rawJobText,
+      });
 
       results.push({
         id: `ext-jcy-${rawId}`,
         slug: `ext-jcy-${slugify(title, 48)}-${rawId}`,
         externalId: `jobicy:${rawId}`,
         title,
-        company: stripHtmlTags(item.companyName || "Entreprise Partenaire", 80),
+        company: companyName,
         countrySlug,
         city: stripHtmlTags(item.jobGeo || "Remote", 80),
         jobScope: "international",
@@ -510,7 +533,8 @@ export async function fetchJobicyJobs(maxTotal = 12): Promise<JobRecord[]> {
           "Poste à distance ouvert aux candidats qualifiés selon la zone géographique indiquée.",
         requirements: keywords,
         keywords,
-        applyUrl: item.url || "https://jobicy.com/",
+        applyUrl,
+        contactEmail,
         sourceName: "Jobicy",
         isFeatured: false,
         isActive: true,
@@ -554,6 +578,19 @@ export async function fetchNhsUkJobs(limit = 3): Promise<JobRecord[]> {
     const postDate = extractXmlTag(block, "postDate");
     const url = extractXmlTag(block, "url") || "https://www.jobs.nhs.uk/";
     const location = extractXmlTag(block, "location") || "Royaume-Uni";
+    const explicitNhsEmail =
+      extractApplicationEmailFromText(extractXmlTag(block, "contactEmail")) ||
+      extractApplicationEmailFromText(extractXmlTag(block, "applicationEmail")) ||
+      extractApplicationEmailFromText(extractXmlTag(block, "email")) ||
+      extractApplicationEmailFromText(extractXmlTag(block, "contactDetails")) ||
+      extractApplicationEmailFromText(block);
+    const contactEmail = resolveJobContactEmail({
+      company: employer,
+      applyUrl: url,
+      countrySlug: "royaume-uni",
+      description,
+      explicitEmail: explicitNhsEmail,
+    });
 
     const isHealthcareSkilled =
       /\b(nurse|practitioner|doctor|clinician|pharmacist|therapist|midwife|radiographer|paramedic|biomedical|scientist|surgeon|psychologist|medical|physiotherapist|clinical)\b/i.test(
@@ -586,6 +623,7 @@ export async function fetchNhsUkJobs(limit = 3): Promise<JobRecord[]> {
       requirements: ["Qualification reconnue", "Anglais IELTS / OET selon ordre professionnel"],
       keywords: ["NHS", "Santé", "Royaume-Uni", isHealthcareSkilled ? "Health & Care Visa" : "UK"],
       applyUrl: url,
+      contactEmail,
       sourceName: "NHS Jobs UK",
       isFeatured: false,
       isActive: true,
@@ -675,8 +713,17 @@ export async function fetchLandingJobs(maxPortugal = 3, maxOther = 1): Promise<J
     }
 
     const title = stripHtmlTags(item.title ?? "", 140);
+    const rawDescription = `${item.role_description || ""} ${item.main_requirements || ""}`;
     const description = stripHtmlTags(item.role_description || item.main_requirements || "");
     const tags = (item.tags ?? []).slice(0, 5);
+    const companyName = extractLandingCompanyName(item.url);
+    const applyUrl = item.url || "https://landing.jobs/";
+    const contactEmail = resolveJobContactEmail({
+      company: companyName,
+      applyUrl,
+      countrySlug,
+      description: rawDescription,
+    });
     const low = item.gross_salary_low;
     const high = item.gross_salary_high;
     const currency = item.currency_code || "EUR";
@@ -692,7 +739,7 @@ export async function fetchLandingJobs(maxPortugal = 3, maxOther = 1): Promise<J
       slug: `ext-lj-${slugify(title, 48)}-${item.id}`,
       externalId: `landingjobs:${item.id}`,
       title,
-      company: extractLandingCompanyName(item.url),
+      company: companyName,
       countrySlug,
       city: loc?.city || (countrySlug === "portugal" ? "Lisbonne" : "Europe"),
       jobScope: "international",
@@ -709,7 +756,8 @@ export async function fetchLandingJobs(maxPortugal = 3, maxOther = 1): Promise<J
         "Opportunité tech européenne publiée sur Landing.jobs avec détails salariaux transparents.",
       requirements: tags.length > 0 ? tags : ["Anglais professionnel", "Expérience confirmée"],
       keywords: tags.length > 0 ? tags : ["Tech", "Europe"],
-      applyUrl: item.url || "https://landing.jobs/",
+      applyUrl,
+      contactEmail,
       sourceName: "Landing.jobs",
       isFeatured: false,
       isActive: true,
@@ -820,6 +868,15 @@ export async function fetchSmartRecruitersJobs(): Promise<JobRecord[]> {
         )
       ).slice(0, 5);
 
+      const applyUrl = `https://jobs.smartrecruiters.com/${target.companyId}/${item.id}`;
+      const description = `Poste ouvert chez ${target.companyName} à ${city} (${sector}). Candidature directe via le portail carrière officiel.`;
+      const contactEmail = resolveJobContactEmail({
+        company: target.companyName,
+        applyUrl,
+        countrySlug: resolvedSlug,
+        description,
+      });
+
       results.push({
         id: `ext-sr-${target.companyId.toLowerCase()}-${item.id}`,
         slug: `ext-sr-${slugify(title, 46)}-${item.id.slice(-8)}`,
@@ -836,10 +893,11 @@ export async function fetchSmartRecruitersJobs(): Promise<JobRecord[]> {
         salaryLabel: "Selon profil et grille entreprise",
         experienceLevel: item.experienceLevel?.label || "Confirmé",
         languages,
-        description: `Poste ouvert chez ${target.companyName} à ${city} (${sector}). Candidature directe via le portail carrière officiel.`,
+        description,
         requirements: keywords.length > 0 ? keywords : ["Expérience confirmée"],
         keywords: keywords.length > 0 ? keywords : [target.companyName, sector],
-        applyUrl: `https://jobs.smartrecruiters.com/${target.companyId}/${item.id}`,
+        applyUrl,
+        contactEmail,
         sourceName: `${target.companyName} Careers`,
         isFeatured: false,
         isActive: true,
@@ -950,13 +1008,22 @@ export async function fetchAshbyJobs(): Promise<JobRecord[]> {
       if (count >= target.maxPerCountry) continue;
       perCountryCount.set(countrySlug, count + 1);
 
-      const description = stripHtmlTags(item.descriptionPlain || "", 420);
+      const rawDescription = item.descriptionPlain || "";
+      const description = stripHtmlTags(rawDescription, 420);
       const city = item.location || item.address?.postalAddress?.addressLocality || countrySlug;
       const department = item.department || item.team || "";
       const sector = normalizeSector(department, title);
       const keywords = Array.from(
         new Set([department, item.team, target.companyName].filter(Boolean) as string[])
       ).slice(0, 5);
+      const applyUrl =
+        item.jobUrl || item.applyUrl || `https://jobs.ashbyhq.com/${target.boardSlug}`;
+      const contactEmail = resolveJobContactEmail({
+        company: target.companyName,
+        applyUrl,
+        countrySlug,
+        description: rawDescription,
+      });
 
       results.push({
         id: `ext-ash-${target.boardSlug}-${item.id.slice(0, 12)}`,
@@ -979,7 +1046,8 @@ export async function fetchAshbyJobs(): Promise<JobRecord[]> {
           `Opportunité chez ${target.companyName} (${city}). Consultez l'offre complète sur le portail carrière.`,
         requirements: keywords.length > 0 ? keywords : ["Expérience confirmée"],
         keywords: keywords.length > 0 ? keywords : [target.companyName, sector],
-        applyUrl: item.jobUrl || item.applyUrl || `https://jobs.ashbyhq.com/${target.boardSlug}`,
+        applyUrl,
+        contactEmail,
         sourceName: `${target.companyName} Careers`,
         isFeatured: false,
         isActive: true,
@@ -1077,12 +1145,21 @@ export async function fetchGreenhouseJobs(): Promise<JobRecord[]> {
       if (count >= target.maxPerCountry) continue;
       perCountryCount.set(countrySlug, count + 1);
 
-      const description = item.content ? stripHtmlTags(item.content, 420) : "";
+      const rawContent = item.content || "";
+      const description = rawContent ? stripHtmlTags(rawContent, 420) : "";
       const dept = item.departments?.[0]?.name || "";
       const sector = normalizeSector(dept, title);
       const keywords = Array.from(
         new Set([dept, target.companyName, sector].filter(Boolean) as string[])
       ).slice(0, 5);
+      const applyUrl =
+        item.absolute_url || `https://job-boards.greenhouse.io/${target.boardToken}`;
+      const contactEmail = resolveJobContactEmail({
+        company: target.companyName,
+        applyUrl,
+        countrySlug,
+        description: rawContent,
+      });
 
       results.push({
         id: `ext-gh-${target.boardToken}-${rawId}`,
@@ -1105,8 +1182,8 @@ export async function fetchGreenhouseJobs(): Promise<JobRecord[]> {
           `Poste ouvert chez ${target.companyName} (${locName || countrySlug}). Consultez les critères complets et postulez sur le portail officiel.`,
         requirements: keywords.length > 0 ? keywords : ["Expérience confirmée"],
         keywords,
-        applyUrl:
-          item.absolute_url || `https://job-boards.greenhouse.io/${target.boardToken}`,
+        applyUrl,
+        contactEmail,
         sourceName: `${target.companyName} Careers`,
         isFeatured: false,
         isActive: true,
