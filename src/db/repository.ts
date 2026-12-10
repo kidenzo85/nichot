@@ -21,6 +21,10 @@ import {
   users,
 } from "./schema";
 import { readLocalSnapshot, writeLocalSnapshot } from "./local-store";
+import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
+import { INITIAL_JOBS } from "./seed-jobs";
+import { INITIAL_BLOG_POSTS } from "./seed-blog";
+import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import type {
   BlogPostRecord,
@@ -60,8 +64,21 @@ async function withDataCache<T>(
   try {
     const cached = unstable_cache(fn, keyParts, { tags, revalidate });
     return await cached();
-  } catch {
-    return fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("incrementalCache")) {
+      return fn();
+    }
+    throw err;
+  }
+}
+
+async function withSeedFallback<T>(label: string, fn: () => Promise<T>, fallback: () => T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.warn(`[Nichot DB] Fallback statique activé (${label}):`, err instanceof Error ? err.message : err);
+    return fallback();
   }
 }
 
@@ -90,25 +107,30 @@ export async function listCountries(): Promise<CountryRecord[]> {
   if (!isNeonConfigured()) {
     return [...readLocalSnapshot().countries].sort((a, b) => a.sortOrder - b.sortOrder);
   }
-  return withDataCache(
-    async () => {
-      await ensureNeonBootstrap();
-      const db = getNeonDb();
-      const rows = await db.select().from(countries);
-      return rows
-        .map((r) => ({
-          ...r,
-          region: r.region as CountryRecord["region"],
-          openStatus: r.openStatus as CountryRecord["openStatus"],
-          cvStandardCode: r.cvStandardCode as CountryRecord["cvStandardCode"],
-          syncedAt: toIso(r.syncedAt),
-          updatedAt: toIso(r.updatedAt),
-        }))
-        .sort((a, b) => a.sortOrder - b.sortOrder);
-    },
-    ["countries-all"],
-    [CACHE_TAGS.countries],
-    3600
+  return withSeedFallback(
+    "listCountries",
+    () =>
+      withDataCache(
+        async () => {
+          await ensureNeonBootstrap();
+          const db = getNeonDb();
+          const rows = await db.select().from(countries);
+          return rows
+            .map((r) => ({
+              ...r,
+              region: r.region as CountryRecord["region"],
+              openStatus: r.openStatus as CountryRecord["openStatus"],
+              cvStandardCode: r.cvStandardCode as CountryRecord["cvStandardCode"],
+              syncedAt: toIso(r.syncedAt),
+              updatedAt: toIso(r.updatedAt),
+            }))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+        },
+        ["countries-all"],
+        [CACHE_TAGS.countries],
+        3600
+      ),
+    () => [...INITIAL_COUNTRIES].sort((a, b) => a.sortOrder - b.sortOrder)
   );
 }
 
@@ -122,21 +144,26 @@ export async function listPrograms(countrySlug?: string): Promise<ImmigrationPro
     const all = readLocalSnapshot().programs;
     return countrySlug ? all.filter((p) => p.countrySlug === countrySlug) : all;
   }
-  const all = await withDataCache(
-    async () => {
-      await ensureNeonBootstrap();
-      const db = getNeonDb();
-      const rows = await db.select().from(immigrationPrograms);
-      return rows.map((r) => ({
-        ...r,
-        status: r.status as ImmigrationProgramRecord["status"],
-        syncedAt: toIso(r.syncedAt),
-        updatedAt: toIso(r.updatedAt),
-      }));
-    },
-    ["programs-all"],
-    [CACHE_TAGS.programs],
-    3600
+  const all = await withSeedFallback(
+    "listPrograms",
+    () =>
+      withDataCache(
+        async () => {
+          await ensureNeonBootstrap();
+          const db = getNeonDb();
+          const rows = await db.select().from(immigrationPrograms);
+          return rows.map((r) => ({
+            ...r,
+            status: r.status as ImmigrationProgramRecord["status"],
+            syncedAt: toIso(r.syncedAt),
+            updatedAt: toIso(r.updatedAt),
+          }));
+        },
+        ["programs-all"],
+        [CACHE_TAGS.programs],
+        3600
+      ),
+    () => INITIAL_PROGRAMS
   );
   return countrySlug ? all.filter((p) => p.countrySlug === countrySlug) : all;
 }
@@ -172,7 +199,11 @@ export async function listJobs(
     };
     rows = options.bypassCache
       ? await fetchActiveJobs()
-      : await withDataCache(fetchActiveJobs, ["jobs-active"], [CACHE_TAGS.jobs], 900);
+      : await withSeedFallback(
+          "listJobs",
+          () => withDataCache(fetchActiveJobs, ["jobs-active"], [CACHE_TAGS.jobs], 900),
+          () => INITIAL_JOBS.filter((j) => j.isActive)
+        );
   }
 
   return rows.filter((job) => {
@@ -211,28 +242,33 @@ export async function getJobBySlugOrId(slugOrId: string): Promise<JobRecord | nu
     const all = await listJobs();
     return all.find((j) => j.slug === slugOrId || j.id === slugOrId) ?? null;
   }
-  return withDataCache(
-    async () => {
-      await ensureNeonBootstrap();
-      const db = getNeonDb();
-      const rows = await db
-        .select()
-        .from(jobs)
-        .where(and(eq(jobs.isActive, true), or(eq(jobs.slug, slugOrId), eq(jobs.id, slugOrId))))
-        .limit(1);
-      const r = rows[0];
-      if (!r) return null;
-      return {
-        ...r,
-        jobScope: r.jobScope as JobScope,
-        contactEmail: r.contactEmail ?? null,
-        publishedAt: toIso(r.publishedAt),
-        syncedAt: toIso(r.syncedAt),
-      };
-    },
-    ["job-detail", slugOrId],
-    [CACHE_TAGS.jobs],
-    900
+  return withSeedFallback(
+    "getJobBySlugOrId",
+    () =>
+      withDataCache(
+        async () => {
+          await ensureNeonBootstrap();
+          const db = getNeonDb();
+          const rows = await db
+            .select()
+            .from(jobs)
+            .where(and(eq(jobs.isActive, true), or(eq(jobs.slug, slugOrId), eq(jobs.id, slugOrId))))
+            .limit(1);
+          const r = rows[0];
+          if (!r) return null;
+          return {
+            ...r,
+            jobScope: r.jobScope as JobScope,
+            contactEmail: r.contactEmail ?? null,
+            publishedAt: toIso(r.publishedAt),
+            syncedAt: toIso(r.syncedAt),
+          };
+        },
+        ["job-detail", slugOrId],
+        [CACHE_TAGS.jobs],
+        900
+      ),
+    () => INITIAL_JOBS.find((j) => j.isActive && (j.slug === slugOrId || j.id === slugOrId)) ?? null
   );
 }
 
@@ -528,7 +564,11 @@ export async function listBlogPosts(
 
   const all = includeDrafts
     ? await fetchPosts()
-    : await withDataCache(fetchPosts, ["blog-posts-published"], [CACHE_TAGS.blog], 3600);
+    : await withSeedFallback(
+        "listBlogPosts",
+        () => withDataCache(fetchPosts, ["blog-posts-published"], [CACHE_TAGS.blog], 3600),
+        () => INITIAL_BLOG_POSTS.filter((p) => p.isPublished)
+      );
 
   return all.filter((p) => !locale || p.locale === locale);
 }
@@ -538,29 +578,34 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPostRecord | 
     const posts = await listBlogPosts(true);
     return posts.find((p) => p.slug === slug) ?? null;
   }
-  return withDataCache(
-    async () => {
-      await ensureNeonBootstrap();
-      const db = getNeonDb();
-      const rows = await db
-        .select()
-        .from(blogPosts)
-        .where(eq(blogPosts.slug, slug))
-        .limit(1);
-      const r = rows[0];
-      if (!r) return null;
-      return {
-        ...r,
-        locale: (r.locale === "en" ? "en" : "fr") as ContentLocale,
-        translationGroup: r.translationGroup || r.slug,
-        secondaryKeywords: Array.isArray(r.secondaryKeywords) ? r.secondaryKeywords : [],
-        publishedAt: toIso(r.publishedAt),
-        updatedAt: toIso(r.updatedAt),
-      };
-    },
-    ["blog-post", slug],
-    [CACHE_TAGS.blog],
-    3600
+  return withSeedFallback(
+    "getBlogPostBySlug",
+    () =>
+      withDataCache(
+        async () => {
+          await ensureNeonBootstrap();
+          const db = getNeonDb();
+          const rows = await db
+            .select()
+            .from(blogPosts)
+            .where(eq(blogPosts.slug, slug))
+            .limit(1);
+          const r = rows[0];
+          if (!r) return null;
+          return {
+            ...r,
+            locale: (r.locale === "en" ? "en" : "fr") as ContentLocale,
+            translationGroup: r.translationGroup || r.slug,
+            secondaryKeywords: Array.isArray(r.secondaryKeywords) ? r.secondaryKeywords : [],
+            publishedAt: toIso(r.publishedAt),
+            updatedAt: toIso(r.updatedAt),
+          };
+        },
+        ["blog-post", slug],
+        [CACHE_TAGS.blog],
+        3600
+      ),
+    () => INITIAL_BLOG_POSTS.find((p) => p.slug === slug) ?? null
   );
 }
 
@@ -1099,7 +1144,25 @@ export async function getSyncSettings(
 
   return options.bypassCache
     ? fetchSettings()
-    : withDataCache(fetchSettings, ["sync-settings"], [CACHE_TAGS.syncSettings], 300);
+    : withSeedFallback(
+        "getSyncSettings",
+        () => withDataCache(fetchSettings, ["sync-settings"], [CACHE_TAGS.syncSettings], 300),
+        () => {
+          const nowIso = new Date().toISOString();
+          return {
+            id: "default",
+            intervalMinutes: 15,
+            autoSyncEnabled: true,
+            syncJobsEnabled: true,
+            syncProgramsEnabled: true,
+            syncBlogCacheEnabled: true,
+            lastSyncAt: nowIso,
+            nextSyncAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+            lastStatus: "success",
+            updatedAt: nowIso,
+          };
+        }
+      );
 }
 
 export async function updateSyncSettings(
@@ -1227,24 +1290,29 @@ export async function listMultinationalAlerts(
   if (!isNeonConfigured()) {
     rows = readLocalSnapshot().multinationalAlerts;
   } else {
-    rows = await withDataCache(
-      async () => {
-        await ensureNeonBootstrap();
-        const db = getNeonDb();
-        const dbRows = await db
-          .select()
-          .from(multinationalAlerts)
-          .orderBy(desc(multinationalAlerts.publishedAt));
-        return dbRows.map((r) => ({
-          ...r,
-          status: r.status as MultinationalAlertRecord["status"],
-          publishedAt: toIso(r.publishedAt),
-          updatedAt: toIso(r.updatedAt),
-        }));
-      },
-      ["multinational-alerts"],
-      [CACHE_TAGS.multinationals],
-      3600
+    rows = await withSeedFallback(
+      "listMultinationalAlerts",
+      () =>
+        withDataCache(
+          async () => {
+            await ensureNeonBootstrap();
+            const db = getNeonDb();
+            const dbRows = await db
+              .select()
+              .from(multinationalAlerts)
+              .orderBy(desc(multinationalAlerts.publishedAt));
+            return dbRows.map((r) => ({
+              ...r,
+              status: r.status as MultinationalAlertRecord["status"],
+              publishedAt: toIso(r.publishedAt),
+              updatedAt: toIso(r.updatedAt),
+            }));
+          },
+          ["multinational-alerts"],
+          [CACHE_TAGS.multinationals],
+          3600
+        ),
+      () => INITIAL_MULTINATIONAL_ALERTS
     );
   }
 
