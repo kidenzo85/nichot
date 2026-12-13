@@ -1,15 +1,74 @@
 import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
+import { JsonLd } from "@/components/json-ld";
 
 export async function PricingView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const session = await getCurrentSession().catch(() => null);
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("pricing", locale)}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "OfferCatalog",
+        name: isEn ? "Nichot Self-Service Packs" : "Packs Autonomes Nichot",
+        url: pageUrl,
+        inLanguage: locale,
+        itemListElement: [
+          {
+            "@type": "Offer",
+            name: isEn ? "Resume Pro Pass" : "Pass CV Pro",
+            price: "8",
+            priceCurrency: "EUR",
+            availability: "https://schema.org/InStock",
+            url: pageUrl,
+          },
+          {
+            "@type": "Offer",
+            name: isEn ? "Horizon All-Access Pass (3 months)" : "Pass Horizon Tout-Accès (3 mois)",
+            price: "39",
+            priceCurrency: "EUR",
+            availability: "https://schema.org/InStock",
+            url: pageUrl,
+          },
+          {
+            "@type": "Offer",
+            name: isEn ? "Advisor Express File Review" : "Vérification Express Conseiller",
+            price: "79",
+            priceCurrency: "EUR",
+            availability: "https://schema.org/InStock",
+            url: pageUrl,
+          },
+        ],
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "Packs & Pricing" : "Packs & Tarifs",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
 
   return (
     <div className="space-y-8">
+      <JsonLd data={jsonLd} />
       <PageBreadcrumb
         backHref={localizedHref("home", locale)}
         backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}

@@ -6,7 +6,7 @@ import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { resolveJobContactEmail } from "@/lib/job-email";
 
-const BOOTSTRAP_VERSION = "2026-12-10-v1";
+const BOOTSTRAP_VERSION = "2026-12-13-v2";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 

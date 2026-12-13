@@ -3,9 +3,10 @@ import { ShieldCheck } from "lucide-react";
 import { listCountries, listPrograms } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryStatusBadge } from "@/components/country-status-badge";
+import { JsonLd } from "@/components/json-ld";
 
 export async function ProceduresView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
@@ -18,8 +19,54 @@ export async function ProceduresView({ locale }: { locale: Locale }) {
   const programs = localizePrograms(rawPrograms, locale);
   const countryBySlug = new Map(countries.map((c) => [c.slug, c]));
 
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("procedures", locale)}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        name: isEn
+          ? "Official Work Visa Checklists & Procedures"
+          : "Procédures Officielles Visa & Immigration",
+        url: pageUrl,
+        inLanguage: locale,
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: programs.map((p, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: p.name,
+            url: `${siteUrl}${localizedHref("programDetail", locale, {
+              slug: p.countrySlug,
+              programSlug: p.slug,
+            })}`,
+          })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "Work Visas" : "Procédures",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="space-y-8">
+      <JsonLd data={jsonLd} />
       <PageBreadcrumb
         backHref={localizedHref("home", locale)}
         backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}

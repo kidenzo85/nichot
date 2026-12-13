@@ -29,6 +29,7 @@ export default function robots(): MetadataRoute.Robots {
     "/en/about",
     "/llms.txt",
     "/llms-full.txt",
+    "/pricing.md",
   ];
 
   const privateDisallowList = [
@@ -50,17 +51,20 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: [
+          "Googlebot",
+          "Bingbot",
           "GPTBot",
           "OAI-SearchBot",
           "ChatGPT-User",
           "PerplexityBot",
+          "Perplexity-User",
           "ClaudeBot",
           "Claude-SearchBot",
           "Claude-User",
           "Google-Extended",
           "Applebot",
           "Applebot-Extended",
-          "Bingbot",
+          "meta-webindexer",
         ],
         allow: publicAllowList,
         disallow: privateDisallowList,

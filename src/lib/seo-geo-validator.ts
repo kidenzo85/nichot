@@ -13,12 +13,30 @@ const BANNED_AI_CLICHES = [
   "révolutionnaire",
   "force est de constater",
   "il est crucial",
+  "à l'ère numérique",
+  "paysage en constante évolution",
+  "en conclusion, il convient",
+  "il convient de noter",
+  "sans plus attendre",
+  "un véritable levier",
   "delve",
   "tapestry",
   "game-changer",
   "in today's fast-paced world",
   "it is important to note",
+  "it is crucial to note",
+  "revolutionize",
+  "landscape is ever-evolving",
+  "navigating the complexities",
+  "unlock your potential",
+  "seamlessly",
+  "in conclusion, it is",
+  "at the end of the day",
 ];
+
+// Invisible zero-width, directional override, BOM, and exotic whitespace watermarks
+const INVISIBLE_WATERMARK_REGEX =
+  /[\u00AD\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2060\u2061-\u2064\uFEFF\u2000-\u200A\u202F\u205F\u3000]/u;
 
 function countPlainWords(markdown: string): number {
   const plain = markdown
@@ -123,6 +141,10 @@ export function validateArticleSeoGeo(
 
   if (combinedText.includes("—")) {
     errors.push('Em-dash character ("—") is forbidden.');
+  }
+
+  if (INVISIBLE_WATERMARK_REGEX.test(combinedText)) {
+    errors.push("Invisible Unicode watermark or exotic whitespace detected.");
   }
 
   const lower = combinedText.toLowerCase();

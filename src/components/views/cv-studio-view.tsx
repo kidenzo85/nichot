@@ -13,9 +13,10 @@ import {
   localizeJobs,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CvStudioClient } from "@/components/cv-studio-client";
+import { JsonLd } from "@/components/json-ld";
 import type { CvCountryStandard, CvMode } from "@/types/domain";
 
 export async function CvStudioView({
@@ -87,8 +88,47 @@ export async function CvStudioView({
     initialStandard = resolveCountryStandard(standard || country);
   }
 
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("cvStudio", locale)}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        name: isEn
+          ? "Nichot Multi-Country ATS Resume Studio"
+          : "Studio CV ATS Multi-Pays Nichot",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "All",
+        inLanguage: locale,
+        url: pageUrl,
+        description: isEn
+          ? "Free ATS resume builder and cover letter generator compliant with 16 country standards including Canada without photo, US Letter, UK, EU Europass, and Germany Lebenslauf."
+          : "Générateur gratuit de CV ATS et lettre d'accompagnement conforme aux normes de 16 pays dont le format Canada sans photo, Europass UE, UK et Lebenslauf.",
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "Resume Studio" : "Studio CV",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
+
   return (
     <div>
+      <JsonLd data={jsonLd} />
       <div className="no-print">
         <PageBreadcrumb
           backHref={localizedHref("home", locale)}

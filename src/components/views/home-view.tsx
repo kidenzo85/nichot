@@ -92,22 +92,51 @@ export async function HomeView({
   );
   const featuredPosts = posts.slice(0, 3);
 
+  const orgId = `${siteUrl}/#organization`;
+  const websiteId = `${siteUrl}/#website`;
+  const pageUrl = isEn ? `${siteUrl}/en` : siteUrl;
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "Organization",
+        "@id": orgId,
         name: "Nichot",
         url: siteUrl,
+        availableLanguage: ["fr", "en"],
+        knowsAbout: isEn
+          ? [
+              "Work visa immigration",
+              "Canada Express Entry",
+              "Germany Opportunity Card (Chancenkarte)",
+              "UK Skilled Worker Visa",
+              "France Talent Passport",
+              "EU Blue Card Lithuania",
+              "ATS Resume formatting",
+              "Sponsored international jobs",
+            ]
+          : [
+              "Immigration professionnelle",
+              "Visa de travail",
+              "Entrée Express Canada",
+              "Passeport Talent France",
+              "Chancenkarte Allemagne",
+              "Permis de travail MIGRIS Lituanie",
+              "CV ATS multi-pays",
+              "Offres d'emploi avec parrainage visa",
+            ],
         description: isEn
-          ? "Engineering team paired with immigration consultants and HR specialists for finding sponsored international or local jobs, simulating costs, and building ATS resumes."
-          : "Groupe de développeurs accompagné d'experts en immigration et ressources humaines pour travailler à l'étranger ou localement, simuler ses coûts et créer son CV ATS.",
+          ? "Engineering team paired with immigration consultants and HR specialists for finding sponsored international or local jobs, simulating costs, and building ATS resumes across 16 countries."
+          : "Groupe de développeurs accompagné d'experts en immigration et ressources humaines pour travailler à l'étranger ou localement, simuler ses coûts et créer son CV ATS sur 16 pays.",
       },
       {
         "@type": "WebSite",
+        "@id": websiteId,
         name: "Nichot",
-        url: isEn ? `${siteUrl}/en` : siteUrl,
-        inLanguage: locale,
+        url: pageUrl,
+        inLanguage: ["fr", "en"],
+        publisher: { "@id": orgId },
         potentialAction: {
           "@type": "SearchAction",
           target: isEn
@@ -115,6 +144,17 @@ export async function HomeView({
             : `${siteUrl}/emplois?q={search_term_string}`,
           "query-input": "required name=search_term_string",
         },
+      },
+      {
+        "@type": "WebPage",
+        "@id": `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: isEn
+          ? "Nichot | Visa Sponsorship Jobs Abroad, Work Visas & ATS Resume"
+          : "Nichot | Offres Emploi International Visa, Procédures & CV ATS",
+        inLanguage: locale,
+        isPartOf: { "@id": websiteId },
+        about: { "@id": orgId },
       },
     ],
   };

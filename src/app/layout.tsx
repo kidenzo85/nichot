@@ -12,7 +12,7 @@ import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { SEO_KEYWORDS_BY_LOCALE } from "@/lib/i18n/keywords";
-import { buildLanguageAlternates } from "@/lib/i18n/routes";
+import { buildLanguageAlternates, getSiteUrl } from "@/lib/i18n/routes";
 import { getRequestLocale } from "@/lib/i18n/server";
 
 const inter = Inter({
@@ -27,8 +27,6 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://nichot.vercel.app";
-
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -40,15 +38,26 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
   const homeSeo = SEO_KEYWORDS_BY_LOCALE[locale].home;
   const isEn = locale === "en";
+  const siteUrl = getSiteUrl();
+  const googleVerification =
+    process.env.GOOGLE_SITE_VERIFICATION?.trim() ||
+    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 
   return {
-    metadataBase: new URL(SITE_URL),
+    metadataBase: new URL(siteUrl),
     title: {
       default: homeSeo.metaTitle,
       template: "%s | Nichot",
     },
     description: homeSeo.metaDescription,
     keywords: [homeSeo.primary, ...homeSeo.longTail],
+    ...(googleVerification
+      ? {
+          verification: {
+            google: googleVerification,
+          },
+        }
+      : {}),
     openGraph: {
       type: "website",
       locale: isEn ? "en_US" : "fr_FR",
@@ -57,7 +66,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: homeSeo.metaTitle,
       description: homeSeo.metaDescription,
     },
-    alternates: buildLanguageAlternates("/", "/en", locale, SITE_URL),
+    alternates: buildLanguageAlternates("/", "/en", locale, siteUrl),
   };
 }
 

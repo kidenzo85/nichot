@@ -14,6 +14,7 @@ import sitemap from "@/app/sitemap";
 import robots from "@/app/robots";
 import { GET as getLlmsTxt } from "@/app/llms.txt/route";
 import { GET as getLlmsFullTxt } from "@/app/llms-full.txt/route";
+import { GET as getPricingMd } from "@/app/pricing.md/route";
 
 const REQUIRED_SKILLS = [
   "ai-seo",
@@ -185,17 +186,22 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
       : [robotsConfig.rules];
     expect(rulesList[0]?.allow).toContain("/llms.txt");
     expect(rulesList[0]?.allow).toContain("/llms-full.txt");
+    expect(rulesList[0]?.allow).toContain("/pricing.md");
     expect(rulesList[0]?.allow).toContain("/en");
+    expect(rulesList[1]?.userAgent).toContain("Googlebot");
     expect(rulesList[1]?.userAgent).toContain("GPTBot");
     expect(rulesList[1]?.userAgent).toContain("PerplexityBot");
+    expect(rulesList[1]?.userAgent).toContain("Perplexity-User");
     expect(rulesList[1]?.userAgent).toContain("ClaudeBot");
+    expect(robotsConfig.sitemap).toMatch(/\/sitemap\.xml$/);
   });
 
-  it("sert llms.txt et llms-full.txt bilingues FR + EN", async () => {
+  it("sert llms.txt, llms-full.txt et pricing.md bilingues FR + EN", async () => {
     const resShort = await getLlmsTxt();
     expect(resShort.status).toBe(200);
     const shortBody = await resShort.text();
     expect(shortBody).toContain("/llms-full.txt");
+    expect(shortBody).toContain("/pricing.md");
     expect(shortBody).toContain("/en/countries/");
     expect(shortBody).toContain("/en/blog/");
 
@@ -206,5 +212,13 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
     expect(fullBody).toContain("SECTION 5: ENGLISH EDITORIAL GUIDES");
     expect(fullBody).toContain("Express Entry");
     expect(fullBody).toContain("Entrée Express");
+
+    const resPricing = await getPricingMd();
+    expect(resPricing.status).toBe(200);
+    const pricingBody = await resPricing.text();
+    expect(pricingBody).toContain("Pass CV Pro");
+    expect(pricingBody).toContain("€8");
+    expect(pricingBody).toContain("€39");
+    expect(pricingBody).toContain("€79");
   });
 });

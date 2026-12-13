@@ -154,7 +154,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Studio CV Format Canadien Gratuit & CV ATS Multi-Pays",
       metaDescription:
-        "Créez un CV conforme aux normes de 12 pays (Canada sans photo, Europass Lituanie, France, Australie, UK) avec score ATS et lettre incluse.",
+        "Créez un CV conforme aux normes de 16 pays (Canada sans photo, Europass Lituanie, France, Australie, UK) avec score ATS et lettre incluse.",
     },
     blog: {
       primary: "guides immigration emploi 2026",
@@ -330,7 +330,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Canada Resume Format 2026 & Multi-Country ATS CV Builder",
       metaDescription:
-        "Generate ATS-ready resumes compliant with 12 country standards (Canada without photo, Europass, UK, Australia, Germany) plus cover letters.",
+        "Generate ATS-ready resumes compliant with 16 country standards (Canada without photo, Europass, UK, Australia, Germany) plus cover letters.",
     },
     blog: {
       primary: "international work visa guides 2026",

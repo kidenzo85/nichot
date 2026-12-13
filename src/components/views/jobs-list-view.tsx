@@ -10,9 +10,10 @@ import {
   localizeCountries,
   localizeJobs,
 } from "@/lib/i18n/data-en";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JobsExplorerClient } from "@/components/jobs-explorer-client";
+import { JsonLd } from "@/components/json-ld";
 
 export async function JobsListView({
   locale,
@@ -48,8 +49,51 @@ export async function JobsListView({
     (c) => c.slug
   );
 
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("jobs", locale)}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        name: isEn
+          ? "International Sponsored & Local Job Openings"
+          : "Offres d'emploi internationales et locales",
+        url: pageUrl,
+        inLanguage: locale,
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: prioritizedJobs.slice(0, 20).map((j, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: `${j.title} - ${j.company} (${j.city})`,
+            url: `${siteUrl}${localizedHref("jobDetail", locale, { slug: j.slug })}`,
+          })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "Job Offers" : "Offres d'emploi",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
+
   return (
     <div>
+      <JsonLd data={jsonLd} />
       <PageBreadcrumb
         backHref={localizedHref("home", locale)}
         backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}

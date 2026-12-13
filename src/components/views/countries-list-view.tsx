@@ -10,9 +10,10 @@ import {
   localizeCountries,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryCatalogClient } from "@/components/country-catalog-client";
+import { JsonLd } from "@/components/json-ld";
 
 export async function CountriesListView({
   locale,
@@ -39,8 +40,51 @@ export async function CountriesListView({
     (c) => c.slug
   );
 
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("countries", locale)}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        name: isEn
+          ? "Countries open for international work and immigration"
+          : "Pays ouverts au travail et à l'immigration",
+        url: pageUrl,
+        inLanguage: locale,
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: prioritizedCountries.map((c, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: c.name,
+            url: `${siteUrl}${localizedHref("countryDetail", locale, { slug: c.slug })}`,
+          })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isEn ? "Countries & Programs" : "Pays & Programmes",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
+
   return (
     <div>
+      <JsonLd data={jsonLd} />
       <PageBreadcrumb
         backHref={localizedHref("home", locale)}
         backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}

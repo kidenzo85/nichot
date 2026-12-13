@@ -2,16 +2,63 @@ import Link from "next/link";
 import { ArrowRight, Clock, Languages, UserCheck } from "lucide-react";
 import { listBlogPosts } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
-import { localizedHref } from "@/lib/i18n/routes";
+import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
+import { JsonLd } from "@/components/json-ld";
 
 export async function BlogListView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const otherLocale: Locale = isEn ? "fr" : "en";
   const posts = await listBlogPosts(false, locale);
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}${localizedHref("blog", locale)}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Blog",
+        name: isEn
+          ? "Nichot 2026 Work Visa & Career Guides"
+          : "Guides Pratiques Immigration & Carrière Nichot",
+        url: pageUrl,
+        inLanguage: locale,
+        blogPost: posts.map((post) => ({
+          "@type": "BlogPosting",
+          headline: post.title,
+          url: `${siteUrl}${localizedHref("blogDetail", locale, { slug: post.slug })}`,
+          datePublished: post.publishedAt,
+          dateModified: post.updatedAt,
+          inLanguage: post.locale,
+          author: {
+            "@type": "Person",
+            name: post.authorName,
+          },
+        })),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isEn ? "Home" : "Accueil",
+            item: isEn ? `${siteUrl}/en` : siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Guides & Blog",
+            item: pageUrl,
+          },
+        ],
+      },
+    ],
+  };
 
   return (
     <div className="space-y-8">
+      <JsonLd data={jsonLd} />
       <PageBreadcrumb
         backHref={localizedHref("home", locale)}
         backLabel={isEn ? "<- Back to home" : "<- Retour à l'accueil"}

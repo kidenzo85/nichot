@@ -14,12 +14,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listBlogPosts(false),
   ]);
 
+  const allTimestamps = [
+    ...countries.map((c) => new Date(c.updatedAt).getTime()),
+    ...programs.map((p) => new Date(p.updatedAt).getTime()),
+    ...jobs.map((j) => new Date(j.syncedAt).getTime()),
+    ...posts.map((b) => new Date(b.updatedAt).getTime()),
+  ].filter((t) => !Number.isNaN(t));
+
+  const latestContentDate =
+    allTimestamps.length > 0
+      ? new Date(Math.max(...allTimestamps))
+      : new Date("2026-12-13T09:00:00.000Z");
+  const stableReviewDate = new Date("2026-12-13T09:00:00.000Z");
+
   const staticRoutes: MetadataRoute.Sitemap = [];
   for (const pair of STATIC_ROUTE_PAIRS) {
     if (!pair.indexable) continue;
     const frUrl = `${siteUrl}${pair.fr}`;
     const enUrl = `${siteUrl}${pair.en}`;
-    const lastModified = pair.key === "about" ? new Date("2026-12-06") : new Date();
+    const isDynamicHub =
+      pair.key === "home" ||
+      pair.key === "countries" ||
+      pair.key === "procedures" ||
+      pair.key === "jobs" ||
+      pair.key === "blog" ||
+      pair.key === "multinationals";
+    const lastModified = isDynamicHub ? latestContentDate : stableReviewDate;
     const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
 
     staticRoutes.push(
