@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowRight, Clock, Languages, UserCheck } from "lucide-react";
 import { listBlogPosts } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
 
@@ -10,7 +11,7 @@ export async function BlogListView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const otherLocale: Locale = isEn ? "fr" : "en";
   const posts = await listBlogPosts(false, locale);
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("blog", locale)}`;
 
   const jsonLd = {

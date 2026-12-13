@@ -10,7 +10,8 @@ import {
 import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeProgram } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { ProgramCopilotClient } from "@/components/program-copilot-client";
@@ -58,7 +59,7 @@ export async function ProgramDetailView({
     }
   }
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("programDetail", locale, {
     slug: country.slug,
     programSlug: program.slug,

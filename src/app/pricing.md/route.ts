@@ -1,9 +1,9 @@
-import { getSiteUrl } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
 
   const markdown = `# Nichot Pricing & Plans (FR / EN)
 

@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
 import { listBlogPosts, listCountries, listJobs, listPrograms } from "@/db/repository";
-import { STATIC_ROUTE_PAIRS, getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { STATIC_ROUTE_PAIRS, localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import type { BlogPostRecord } from "@/types/domain";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const [countries, programs, jobs, posts] = await Promise.all([
     listCountries(),
     listPrograms(),

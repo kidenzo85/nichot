@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getJobBySlugOrId } from "@/db/repository";
 import { localizeJob } from "@/lib/i18n/data-en";
-import { buildLanguageAlternates, getSiteUrl } from "@/lib/i18n/routes";
+import { buildLanguageAlternates } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { JobDetailView } from "@/components/views/job-detail-view";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function generateMetadata({
       `/emplois/${job.slug}`,
       `/en/jobs/${job.slug}`,
       "en",
-      getSiteUrl()
+      await resolveRequestSiteUrl()
     ),
     openGraph: {
       type: "website",

@@ -12,8 +12,8 @@ import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { SEO_KEYWORDS_BY_LOCALE } from "@/lib/i18n/keywords";
-import { buildLanguageAlternates, getSiteUrl } from "@/lib/i18n/routes";
-import { getRequestLocale } from "@/lib/i18n/server";
+import { buildLanguageAlternates } from "@/lib/i18n/routes";
+import { getRequestLocale, resolveRequestSiteUrl } from "@/lib/i18n/server";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -35,10 +35,12 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const locale = await getRequestLocale();
+  const [locale, siteUrl] = await Promise.all([
+    getRequestLocale(),
+    resolveRequestSiteUrl(),
+  ]);
   const homeSeo = SEO_KEYWORDS_BY_LOCALE[locale].home;
   const isEn = locale === "en";
-  const siteUrl = getSiteUrl();
   const googleVerification =
     process.env.GOOGLE_SITE_VERIFICATION?.trim() ||
     process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();

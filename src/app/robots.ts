@@ -1,8 +1,10 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 
-export default function robots(): MetadataRoute.Robots {
-  const siteUrl = getSiteUrl();
+export const dynamic = "force-dynamic";
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const siteUrl = await resolveRequestSiteUrl();
 
   const publicAllowList = [
     "/",

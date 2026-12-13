@@ -1,6 +1,7 @@
 import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
 import { JsonLd } from "@/components/json-ld";
@@ -8,7 +9,7 @@ import { JsonLd } from "@/components/json-ld";
 export async function PricingView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const session = await getCurrentSession().catch(() => null);
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("pricing", locale)}`;
 
   const jsonLd = {

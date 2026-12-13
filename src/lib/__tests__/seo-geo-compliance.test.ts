@@ -176,11 +176,12 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
     expect(urls.some((u) => u.includes("/en/blog/"))).toBe(true);
 
     const homeEntry = entries.find((e) => !e.url.includes("/en") && e.url.endsWith("/"));
+    expect(homeEntry?.url).toBe("https://www.nichot.com/");
     expect(homeEntry?.alternates?.languages).toHaveProperty("fr");
     expect(homeEntry?.alternates?.languages).toHaveProperty("en");
     expect(homeEntry?.alternates?.languages).toHaveProperty("x-default");
 
-    const robotsConfig = robots();
+    const robotsConfig = await robots();
     const rulesList = Array.isArray(robotsConfig.rules)
       ? robotsConfig.rules
       : [robotsConfig.rules];
@@ -193,7 +194,7 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
     expect(rulesList[1]?.userAgent).toContain("PerplexityBot");
     expect(rulesList[1]?.userAgent).toContain("Perplexity-User");
     expect(rulesList[1]?.userAgent).toContain("ClaudeBot");
-    expect(robotsConfig.sitemap).toMatch(/\/sitemap\.xml$/);
+    expect(robotsConfig.sitemap).toBe("https://www.nichot.com/sitemap.xml");
   });
 
   it("sert llms.txt, llms-full.txt et pricing.md bilingues FR + EN", async () => {

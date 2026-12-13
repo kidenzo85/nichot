@@ -3,7 +3,8 @@ import { ShieldCheck } from "lucide-react";
 import { listCountries, listPrograms } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { JsonLd } from "@/components/json-ld";
@@ -19,7 +20,7 @@ export async function ProceduresView({ locale }: { locale: Locale }) {
   const programs = localizePrograms(rawPrograms, locale);
   const countryBySlug = new Map(countries.map((c) => [c.slug, c]));
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("procedures", locale)}`;
   const jsonLd = {
     "@context": "https://schema.org",

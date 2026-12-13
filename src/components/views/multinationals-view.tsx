@@ -10,7 +10,8 @@ import {
   localizeCountries,
   localizeMultinationals,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { MultinationalsExplorerClient } from "@/components/multinationals-explorer-client";
 import { JsonLd } from "@/components/json-ld";
@@ -40,7 +41,7 @@ export async function MultinationalsView({
     (a) => a.targetCountrySlug
   );
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("multinationals", locale)}`;
 
   const jsonLd = {

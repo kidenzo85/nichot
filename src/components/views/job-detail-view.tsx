@@ -20,7 +20,8 @@ import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJob } from "@/lib/i18n/data-en";
 import { resolveJobContactEmail } from "@/lib/job-email";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
 import { JobApplyClient } from "@/components/job-apply-client";
@@ -66,7 +67,7 @@ export async function JobDetailView({
     // Ignore when session cookies are unavailable
   }
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("jobDetail", locale, { slug: job.slug })}`;
 
   const jsonLd = {

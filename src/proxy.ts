@@ -28,6 +28,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/|_next/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|llms-full\\.txt$|favicon\\.ico$|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|js|map|txt|xml)$).*)",
+    "/((?!api/|_next/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|llms-full\\.txt$|pricing\\.md$|favicon\\.ico$|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|js|map|txt|xml)$).*)",
   ],
 };

@@ -2,7 +2,8 @@ import { PASSPORT_MOBILITY_PROFILES } from "@/db/seed-passports";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import type { Locale } from "@/lib/i18n/config";
 import { localizePassports } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { VisaFreeExplorerClient } from "@/components/visa-free-explorer-client";
 import { JsonLd } from "@/components/json-ld";
@@ -18,7 +19,7 @@ export async function VisaFreeView({
   const detected = await detectVisitorCountryFromServer(geo);
   const visitorOption = getVisitorCountryOption(detected.slug);
   const profiles = localizePassports(PASSPORT_MOBILITY_PROFILES, locale);
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("visaFree", locale)}`;
 
   const jsonLd = {

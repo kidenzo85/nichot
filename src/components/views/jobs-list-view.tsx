@@ -10,7 +10,8 @@ import {
   localizeCountries,
   localizeJobs,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JobsExplorerClient } from "@/components/jobs-explorer-client";
 import { JsonLd } from "@/components/json-ld";
@@ -49,7 +50,7 @@ export async function JobsListView({
     (c) => c.slug
   );
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("jobs", locale)}`;
   const jsonLd = {
     "@context": "https://schema.org",

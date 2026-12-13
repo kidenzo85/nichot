@@ -13,7 +13,8 @@ import {
   localizeJobs,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { JobCard } from "@/components/job-card";
@@ -43,7 +44,7 @@ export async function CountryDetailView({
   const jobs = localizeJobs(rawJobs, locale);
   const relatedPosts = posts.filter((p) => p.countrySlug === country.slug);
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("countryDetail", locale, {
     slug: country.slug,
   })}`;

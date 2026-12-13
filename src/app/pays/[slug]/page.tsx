@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getCountryBySlug } from "@/db/repository";
-import { buildLanguageAlternates, getSiteUrl } from "@/lib/i18n/routes";
+import { buildLanguageAlternates } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { CountryDetailView } from "@/components/views/country-detail-view";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function generateMetadata({
       `/pays/${slug}`,
       `/en/countries/${slug}`,
       "fr",
-      getSiteUrl()
+      await resolveRequestSiteUrl()
     ),
     openGraph: {
       type: "website",

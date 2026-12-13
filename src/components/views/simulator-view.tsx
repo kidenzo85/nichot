@@ -2,7 +2,8 @@ import { listCountries, listPrograms } from "@/db/repository";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CostSimulatorClient } from "@/components/cost-simulator-client";
 import { JsonLd } from "@/components/json-ld";
@@ -26,7 +27,7 @@ export async function SimulatorView({
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
   const visitorOption = getVisitorCountryOption(detected.slug);
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("simulator", locale)}`;
 
   const jsonLd = {

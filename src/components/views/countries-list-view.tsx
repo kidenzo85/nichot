@@ -10,7 +10,8 @@ import {
   localizeCountries,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryCatalogClient } from "@/components/country-catalog-client";
 import { JsonLd } from "@/components/json-ld";
@@ -40,7 +41,7 @@ export async function CountriesListView({
     (c) => c.slug
   );
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("countries", locale)}`;
   const jsonLd = {
     "@context": "https://schema.org",

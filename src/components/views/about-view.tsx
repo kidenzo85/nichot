@@ -10,7 +10,8 @@ import {
 import { listCountries, listPrograms } from "@/db/repository";
 import { buildAboutJsonLd, getAboutContent } from "@/lib/about-content";
 import type { Locale } from "@/lib/i18n/config";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
 
@@ -21,7 +22,7 @@ export async function AboutView({ locale }: { locale: Locale }) {
     listPrograms(),
   ]);
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const { faq, steps } = getAboutContent(locale);
   const jsonLd = buildAboutJsonLd({
     siteUrl,

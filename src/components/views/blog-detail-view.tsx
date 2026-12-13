@@ -12,7 +12,8 @@ import { getBlogPostBySlug, getBlogPostTranslations } from "@/db/repository";
 import { markdownToBasicHtml } from "@/lib/markdown";
 import type { Locale } from "@/lib/i18n/config";
 import { COUNTRY_NAME_EN_BY_SLUG } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { AlternateRouteRegistrar } from "@/components/locale-provider";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { JsonLd } from "@/components/json-ld";
@@ -42,7 +43,7 @@ export async function BlogDetailView({
     ? localizedHref("blogDetail", otherPost.locale, { slug: otherPost.slug })
     : localizedHref("blog", otherLocale);
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("blogDetail", locale, {
     slug: post.slug,
   })}`;

@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { getBlogPostBySlug, getBlogPostTranslations } from "@/db/repository";
-import {
-  buildLanguageAlternates,
-  getSiteUrl,
-  localizedHref,
-} from "@/lib/i18n/routes";
+import { buildLanguageAlternates, localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { BlogDetailView } from "@/components/views/blog-detail-view";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +36,7 @@ export async function generateMetadata({
       frPath,
       enPath,
       post.locale,
-      getSiteUrl()
+      await resolveRequestSiteUrl()
     ),
     openGraph: {
       type: "article",

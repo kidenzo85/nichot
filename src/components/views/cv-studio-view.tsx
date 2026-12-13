@@ -13,7 +13,8 @@ import {
   localizeJobs,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CvStudioClient } from "@/components/cv-studio-client";
 import { JsonLd } from "@/components/json-ld";
@@ -88,7 +89,7 @@ export async function CvStudioView({
     initialStandard = resolveCountryStandard(standard || country);
   }
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("cvStudio", locale)}`;
   const jsonLd = {
     "@context": "https://schema.org",

@@ -12,12 +12,13 @@ import {
   localizeMultinationals,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
   const [countriesFr, programsFr, jobsFr, multinationalsFr, frPosts, enPosts] =
     await Promise.all([
       listCountries(),

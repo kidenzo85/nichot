@@ -49,7 +49,15 @@ export const STATIC_ROUTE_PAIRS: RoutePair[] = [
 const STATIC_MAP = new Map(STATIC_ROUTE_PAIRS.map((p) => [p.key, p]));
 
 export function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://nichot.vercel.app").replace(/\/+$/, "");
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit && !explicit.includes("nichot.vercel.app")) {
+    return explicit.replace(/\/+$/, "");
+  }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd && !vercelProd.endsWith(".vercel.app")) {
+    return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  }
+  return "https://www.nichot.com";
 }
 
 export function localizedHref(

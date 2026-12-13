@@ -29,7 +29,8 @@ import {
   localizeMultinationals,
   localizePrograms,
 } from "@/lib/i18n/data-en";
-import { getSiteUrl, localizedHref } from "@/lib/i18n/routes";
+import { localizedHref } from "@/lib/i18n/routes";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { JobCard } from "@/components/job-card";
@@ -66,7 +67,7 @@ export async function HomeView({
 
   const visitorOption = getVisitorCountryOption(detectedVisitor.slug);
   const visitorCountryLabel = getLocalizedCountryLabel(visitorOption, locale);
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveRequestSiteUrl();
 
   const sortedMultinationals = prioritizeByVisitorCountry(
     multinationals,
