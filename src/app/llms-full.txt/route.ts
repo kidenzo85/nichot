@@ -3,6 +3,7 @@ import {
   listCountries,
   listJobs,
   listMultinationalAlerts,
+  listOpportunities,
   listPrograms,
 } from "@/db/repository";
 import { getAboutContent } from "@/lib/about-content";
@@ -12,6 +13,7 @@ import {
   localizeMultinationals,
   localizePrograms,
 } from "@/lib/i18n/data-en";
+import { localizeOpportunities } from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 
@@ -19,10 +21,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteUrl = await resolveRequestSiteUrl();
-  const [countriesFr, programsFr, jobsFr, multinationalsFr, frPosts, enPosts] =
+  const [countriesFr, programsFr, opportunitiesFr, jobsFr, multinationalsFr, frPosts, enPosts] =
     await Promise.all([
       listCountries(),
       listPrograms(),
+      listOpportunities(),
       listJobs(),
       listMultinationalAlerts(),
       listBlogPosts(false, "fr"),
@@ -31,6 +34,7 @@ export async function GET() {
 
   const countriesEn = localizeCountries(countriesFr, "en");
   const programsEn = localizePrograms(programsFr, "en");
+  const opportunitiesEn = localizeOpportunities(opportunitiesFr, "en");
   const jobsEn = localizeJobs(jobsFr, "en");
   const multinationalsEn = localizeMultinationals(multinationalsFr, "en");
 
@@ -127,6 +131,23 @@ export async function GET() {
     "==================================================================",
     ...aboutFr.faq.map((f) => `- [FR] ${f.question} -> ${f.answer}`),
     ...aboutEn.faq.map((f) => `- [EN] ${f.question} -> ${f.answer}`),
+    "",
+    "==================================================================",
+    `SECTION 7: STUDY, SCHOLARSHIPS, VISITOR & BUSINESS OPPORTUNITIES (${opportunitiesFr.length} WEEKLY-SYNCED PATHWAYS)`,
+    "==================================================================",
+    ...opportunitiesFr.flatMap((oFr, i) => {
+      const oEn = opportunitiesEn[i];
+      return [
+        `### ${oFr.title} / ${oEn.title}`,
+        `- Category: ${oFr.category} | Country: ${oFr.countrySlug} | Status: ${oFr.status}`,
+        `- FR URL: ${siteUrl}${localizedHref("opportunityDetail", "fr", { slug: oFr.slug })}`,
+        `- EN URL: ${siteUrl}${localizedHref("opportunityDetail", "en", { slug: oFr.slug })}`,
+        `- Official Portal: ${oFr.officialUrl}`,
+        `- Funding / Cost: FR=${oFr.fundingOrBudgetLabel} | EN=${oEn.fundingOrBudgetLabel}`,
+        `- Intake Window: FR=${oFr.intakeWindowLabel} | EN=${oEn.intakeWindowLabel}`,
+        "",
+      ];
+    }),
   ];
 
   return new Response(lines.join("\n"), {

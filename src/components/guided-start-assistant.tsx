@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Briefcase, FileText, Globe2 } from "lucide-react";
+import { ArrowRight, Briefcase, FileText, Globe2, GraduationCap } from "lucide-react";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
 import type { CountryRecord } from "@/types/domain";
@@ -17,12 +17,18 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
   const isEn = locale === "en";
   const [selectedCountry, setSelectedCountry] = useState<string>("canada");
   const [profession, setProfession] = useState<string>("");
-  const [goal, setGoal] = useState<"jobs" | "programs" | "cv">("jobs");
+  const [goal, setGoal] = useState<"jobs" | "programs" | "opportunities" | "cv">("jobs");
 
   const handleGo = (e: React.FormEvent) => {
     e.preventDefault();
     if (goal === "programs") {
       router.push(localizedHref("countryDetail", locale, { slug: selectedCountry }));
+      return;
+    }
+    if (goal === "opportunities") {
+      const oppParams = new URLSearchParams();
+      oppParams.set("country", selectedCountry);
+      router.push(`${localizedHref("opportunities", locale)}?${oppParams.toString()}`);
       return;
     }
     if (goal === "cv") {
@@ -115,7 +121,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
         <p className="mb-2.5 text-sm font-bold text-[#0F2A4A]">
           {isEn ? "3. What do you want to see first?" : "3. Que veux-tu voir en premier ?"}
         </p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setGoal("jobs")}
@@ -139,6 +145,20 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
           >
             <Globe2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{isEn ? "Work visa guide" : "Je suis ma procédure"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setGoal("opportunities")}
+            className={`flex min-h-[56px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+              goal === "opportunities"
+                ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {isEn ? "Study, Grants & Visit" : "Études, Bourses & Visite"}
+            </span>
           </button>
           <button
             type="button"

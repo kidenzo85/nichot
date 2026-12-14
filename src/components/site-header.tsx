@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, Route, User } from "lucide-react";
+import { Briefcase, Compass, FileText, Globe2, GraduationCap, Home, Newspaper, Route, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
 import { useLocale } from "./locale-provider";
@@ -44,6 +44,11 @@ export function SiteHeader({
       href: localizedHref("procedures", locale),
       label: isEn ? "My Visa Guide" : "Je suis ma procédure",
       icon: Route,
+    },
+    {
+      href: localizedHref("opportunities", locale),
+      label: isEn ? "Opportunities" : "Opportunités",
+      icon: GraduationCap,
     },
     {
       href: localizedHref("cvStudio", locale),

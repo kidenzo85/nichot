@@ -5,6 +5,8 @@ export type RouteKey =
   | "countries"
   | "countryDetail"
   | "programDetail"
+  | "opportunities"
+  | "opportunityDetail"
   | "jobs"
   | "jobDetail"
   | "procedures"
@@ -21,7 +23,10 @@ export type RouteKey =
   | "admin";
 
 export interface RoutePair {
-  key: Exclude<RouteKey, "countryDetail" | "programDetail" | "jobDetail" | "blogDetail">;
+  key: Exclude<
+    RouteKey,
+    "countryDetail" | "programDetail" | "opportunityDetail" | "jobDetail" | "blogDetail"
+  >;
   fr: string;
   en: string;
   indexable: boolean;
@@ -33,6 +38,7 @@ export const STATIC_ROUTE_PAIRS: RoutePair[] = [
   { key: "home", fr: "/", en: "/en", indexable: true, changeFrequency: "hourly", priority: 1.0 },
   { key: "countries", fr: "/pays", en: "/en/countries", indexable: true, changeFrequency: "daily", priority: 0.9 },
   { key: "procedures", fr: "/procedures", en: "/en/procedures", indexable: true, changeFrequency: "daily", priority: 0.9 },
+  { key: "opportunities", fr: "/opportunites", en: "/en/opportunities", indexable: true, changeFrequency: "weekly", priority: 0.9 },
   { key: "jobs", fr: "/emplois", en: "/en/jobs", indexable: true, changeFrequency: "hourly", priority: 0.9 },
   { key: "simulator", fr: "/simulateur", en: "/en/cost-calculator", indexable: true, changeFrequency: "weekly", priority: 0.85 },
   { key: "visaFree", fr: "/sans-visa", en: "/en/visa-free", indexable: true, changeFrequency: "weekly", priority: 0.85 },
@@ -75,6 +81,10 @@ export function localizedHref(
     return locale === "en"
       ? `/en/countries/${slug}/${programSlug}`
       : `/pays/${slug}/${programSlug}`;
+  }
+  if (key === "opportunityDetail") {
+    const slug = params?.slug ?? "";
+    return locale === "en" ? `/en/opportunities/${slug}` : `/opportunites/${slug}`;
   }
   if (key === "jobDetail") {
     const slug = params?.slug ?? "";
@@ -130,6 +140,15 @@ export function switchLocalePathname(
   if (clean.startsWith("/en/jobs/")) {
     const rest = clean.slice("/en/jobs/".length);
     return targetLocale === "en" ? `/en/jobs/${rest}` : `/emplois/${rest}`;
+  }
+
+  if (clean.startsWith("/opportunites/")) {
+    const rest = clean.slice("/opportunites/".length);
+    return targetLocale === "en" ? `/en/opportunities/${rest}` : `/opportunites/${rest}`;
+  }
+  if (clean.startsWith("/en/opportunities/")) {
+    const rest = clean.slice("/en/opportunities/".length);
+    return targetLocale === "en" ? `/en/opportunities/${rest}` : `/opportunites/${rest}`;
   }
 
   if (clean.startsWith("/blog/")) {

@@ -11,9 +11,13 @@ import { VerifyEmailClient } from "@/components/verify-email-client";
 import { CostSimulatorClient } from "@/components/cost-simulator-client";
 import { SiteFooter } from "@/components/site-footer";
 import { AdminPanelClient } from "@/components/admin-panel-client";
+import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
+import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
 import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
+import { INITIAL_OPPORTUNITIES } from "@/db/seed-opportunities";
+import { localizeOpportunities } from "@/lib/opportunities-ui";
 
 const mockRefresh = vi.fn();
 const mockPush = vi.fn();
@@ -558,5 +562,46 @@ describe("Point discret Admin (5 clics) & Gouvernance Super Admin UI", () => {
     expect(getByRole("button", { name: /Définir Super Admin/i })).toBeInTheDocument();
   });
 });
+
+describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", () => {
+  it("filtre par catégorie Études, Bourses, Visa Visiteur, Visa d'Affaires et par pays", () => {
+    const localized = localizeOpportunities(INITIAL_OPPORTUNITIES, "fr");
+    const { getByRole, getByText, queryByText } = render(
+      <OpportunitiesExplorerClient
+        opportunities={localized}
+        countries={INITIAL_COUNTRIES}
+        lastWeeklySyncLabel="14 déc. 2026"
+      />
+    );
+
+    expect(getByText(/Mise à jour automatique chaque semaine/i)).toBeInTheDocument();
+    expect(
+      getByText("Visa Visiteur Dubaï / Émirats (30 ou 60 jours) : Prospection & Installation")
+    ).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /Visa d'Affaires/i }));
+    expect(
+      getByText("Visa d'Affaires Chine (Visa M) : Foire de Canton, Yiwu & Sourcing")
+    ).toBeInTheDocument();
+    expect(
+      queryByText("Bourse Gouvernementale Chinoise (CSC) 100 % Financée")
+    ).not.toBeInTheDocument();
+  });
+
+  it("permet de cocher les étapes d'une opportunité et affiche le pourcentage d'avancement", () => {
+    const dubai = INITIAL_OPPORTUNITIES.find(
+      (o) => o.slug === "visa-visiteur-dubai-emirats-30-60-jours"
+    )!;
+    const { getAllByRole, getByText } = render(
+      <OpportunityChecklistClient opportunitySlug={dubai.slug} steps={dubai.steps} />
+    );
+
+    expect(getByText("0 %")).toBeInTheDocument();
+    const buttons = getAllByRole("button", { name: /C'est fait/i });
+    fireEvent.click(buttons[0]);
+    expect(getByText("33 %")).toBeInTheDocument();
+  });
+});
+
 
 

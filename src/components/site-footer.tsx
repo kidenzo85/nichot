@@ -142,6 +142,11 @@ export function SiteFooter({
               </Link>
             </li>
             <li>
+              <Link href={localizedHref("opportunities", locale)} className="hover:text-white hover:underline">
+                {isEn ? "Study, Grants, Visitor & Business" : "Études, Bourses, Visiteur & Affaires"}
+              </Link>
+            </li>
+            <li>
               <Link href={localizedHref("simulator", locale)} className="hover:text-white hover:underline">
                 {isEn ? "Immigration Cost Calculator" : "Simulateur de coûts"}
               </Link>

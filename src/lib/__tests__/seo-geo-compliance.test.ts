@@ -45,11 +45,11 @@ describe("Governance Skills, Strict 2-Language Isolation & Keyword Architecture"
     expect([...SUPPORTED_LOCALES]).toEqual(["fr", "en"]);
   });
 
-  it("valide que toutes les 11 pages FR et 11 pages EN respectent les budgets metaTitle/metaDescription et séparent les mots-clés", () => {
+  it("valide que toutes les 12 pages FR et 12 pages EN respectent les budgets metaTitle/metaDescription et séparent les mots-clés", () => {
     const frEntries = Object.entries(SEO_KEYWORDS_BY_LOCALE.fr);
     const enEntries = Object.entries(SEO_KEYWORDS_BY_LOCALE.en);
-    expect(frEntries).toHaveLength(11);
-    expect(enEntries).toHaveLength(11);
+    expect(frEntries).toHaveLength(12);
+    expect(enEntries).toHaveLength(12);
 
     for (const [pageKey, frSpec] of frEntries) {
       const enSpec = SEO_KEYWORDS_BY_LOCALE.en[pageKey as keyof typeof SEO_KEYWORDS_BY_LOCALE.en];
@@ -154,6 +154,10 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
     expect(switchLocalePathname("/simulateur", "en")).toBe("/en/cost-calculator");
     expect(switchLocalePathname("/en/cost-calculator", "fr")).toBe("/simulateur");
     expect(switchLocalePathname("/pays/canada", "en")).toBe("/en/countries/canada");
+    expect(switchLocalePathname("/opportunites", "en")).toBe("/en/opportunities");
+    expect(switchLocalePathname("/en/opportunities/visa-visiteur-dubai-emirats-30-60-jours", "fr")).toBe(
+      "/opportunites/visa-visiteur-dubai-emirats-30-60-jours"
+    );
     expect(
       switchLocalePathname(
         "/blog/entree-express-canada-2026-fonds-c16",
@@ -169,6 +173,9 @@ describe("Hreflang, Routing, Sitemap, Robots & LLMs Endpoints", () => {
 
     expect(urls.some((u) => u.endsWith("/pays/canada"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/en/countries/canada"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/opportunites"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/en/opportunities"))).toBe(true);
+    expect(urls.some((u) => u.includes("/opportunites/visa-visiteur-dubai-emirats-30-60-jours"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/en/cost-calculator"))).toBe(true);
     expect(
       urls.some((u) => u.includes("/blog/") && !u.includes("/en/blog/"))

@@ -1,11 +1,14 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  Award,
+  Briefcase,
   Building2,
   Calculator,
   CheckCircle2,
   FileText,
   Globe2,
+  GraduationCap,
   Plane,
   ShieldCheck,
 } from "lucide-react";
@@ -14,6 +17,7 @@ import {
   listCountries,
   listJobs,
   listMultinationalAlerts,
+  listOpportunities,
   listPrograms,
 } from "@/db/repository";
 import {
@@ -29,6 +33,10 @@ import {
   localizeMultinationals,
   localizePrograms,
 } from "@/lib/i18n/data-en";
+import {
+  getOpportunityCategoryMeta,
+  localizeOpportunities,
+} from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
@@ -47,6 +55,7 @@ export async function HomeView({
   const [
     rawCountries,
     rawPrograms,
+    rawOpportunities,
     rawJobs,
     posts,
     rawMultinationals,
@@ -54,6 +63,7 @@ export async function HomeView({
   ] = await Promise.all([
     listCountries(),
     listPrograms(),
+    listOpportunities(),
     listJobs(),
     listBlogPosts(false, locale),
     listMultinationalAlerts(),
@@ -62,6 +72,8 @@ export async function HomeView({
 
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
+  const opportunities = localizeOpportunities(rawOpportunities, locale);
+  const featuredOpportunities = opportunities.filter((o) => o.isFeatured).slice(0, 4);
   const jobs = localizeJobs(rawJobs, locale);
   const multinationals = localizeMultinationals(rawMultinationals, locale);
 
@@ -523,6 +535,120 @@ export async function HomeView({
           {featuredJobs.map((job) => (
             <JobCard key={job.id} job={job} />
           ))}
+        </div>
+      </section>
+
+      {/* Study, Scholarships, Visitor & Business Opportunities (Weekly Synced) */}
+      <section aria-labelledby="section-opportunities">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
+              {isEn ? "Auto-updated every week" : "Mis à jour chaque semaine"}
+            </span>
+            <h2
+              id="section-opportunities"
+              className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A] sm:text-3xl"
+            >
+              {isEn
+                ? "Study, Scholarships, Visitor & Business Visas"
+                : "Autres opportunités : Études, Bourses, Visiteur & Affaires"}
+            </h2>
+            <p className="mt-1 text-base text-slate-600">
+              {isEn
+                ? "Prepare university admissions, 100% funded scholarships, Dubai or Canada visitor stays, and China M-Visa sourcing trips step by step."
+                : "Prépare seul tes études à l'étranger, une bourse financée, un visa visiteur (Dubaï, Canada, Chine) ou un visa d'affaires sans intermédiaire."}
+            </p>
+          </div>
+          <Link
+            href={localizedHref("opportunities", locale)}
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D9488] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0F766E]"
+          >
+            <span>
+              {isEn
+                ? `Explore ${opportunities.length} pathways`
+                : `Voir les ${opportunities.length} opportunités`}
+            </span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {(
+            [
+              {
+                category: "etudes",
+                label: isEn ? "Study Abroad" : "Études",
+                icon: GraduationCap,
+                tone: "bg-indigo-50 text-indigo-800 border-indigo-200",
+              },
+              {
+                category: "bourse",
+                label: isEn ? "Scholarships" : "Bourses",
+                icon: Award,
+                tone: "bg-amber-50 text-amber-900 border-amber-200",
+              },
+              {
+                category: "visiteur",
+                label: isEn ? "Visitor Visa" : "Visa Visiteur",
+                icon: Plane,
+                tone: "bg-teal-50 text-[#0F766E] border-teal-200",
+              },
+              {
+                category: "affaires",
+                label: isEn ? "Business Visa" : "Visa d'Affaires",
+                icon: Briefcase,
+                tone: "bg-blue-50 text-[#1D4ED8] border-blue-200",
+              },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.category}
+                href={`${localizedHref("opportunities", locale)}?category=${item.category}`}
+                className={`flex min-h-[56px] items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-bold transition hover:shadow-xs ${item.tone}`}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+          {featuredOpportunities.map((opp) => {
+            const catMeta = getOpportunityCategoryMeta(opp.category, locale);
+            const countryObj = countries.find((c) => c.slug === opp.countrySlug);
+            return (
+              <Link
+                key={opp.id}
+                href={localizedHref("opportunityDetail", locale, { slug: opp.slug })}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[#0D9488] hover:shadow-md"
+              >
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catMeta.badgeClass}`}
+                    >
+                      {catMeta.shortLabel}
+                    </span>
+                    <span className="text-sm" aria-hidden="true">
+                      {countryObj?.flagEmoji || "🌍"}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-extrabold leading-snug text-[#0F2A4A]">
+                    {opp.title}
+                  </h3>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                    {opp.shortSummary}
+                  </p>
+                </div>
+                <p className="mt-4 text-xs font-bold text-[#0F766E]">
+                  {isEn ? "View checklist ->" : "Voir les étapes ->"}
+                </p>
+              </Link>
+            );
+          })}
         </div>
       </section>
 

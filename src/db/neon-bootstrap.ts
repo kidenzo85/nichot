@@ -4,9 +4,10 @@ import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
+import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
 
-const BOOTSTRAP_VERSION = "2026-12-14-v3";
+const BOOTSTRAP_VERSION = "2026-12-14-v4";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -343,12 +344,64 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       sync_jobs_enabled BOOLEAN NOT NULL DEFAULT TRUE,
       sync_programs_enabled BOOLEAN NOT NULL DEFAULT TRUE,
       sync_blog_cache_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      sync_opportunities_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      weekly_interval_days INTEGER NOT NULL DEFAULT 7,
+      last_weekly_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      next_weekly_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       next_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_status TEXT NOT NULL DEFAULT 'success',
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE sync_settings ADD COLUMN IF NOT EXISTS sync_opportunities_enabled BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE sync_settings ADD COLUMN IF NOT EXISTS weekly_interval_days INTEGER NOT NULL DEFAULT 7`;
+  await sql`ALTER TABLE sync_settings ADD COLUMN IF NOT EXISTS last_weekly_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+  await sql`ALTER TABLE sync_settings ADD COLUMN IF NOT EXISTS next_weekly_sync_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS opportunities (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      external_id TEXT UNIQUE,
+      country_slug TEXT NOT NULL,
+      category TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ouvert',
+      title TEXT NOT NULL,
+      title_en TEXT NOT NULL,
+      short_summary TEXT NOT NULL,
+      short_summary_en TEXT NOT NULL,
+      funding_or_budget_label TEXT NOT NULL,
+      funding_or_budget_label_en TEXT NOT NULL,
+      estimated_cost_eur INTEGER NOT NULL DEFAULT 0,
+      intake_window_label TEXT NOT NULL,
+      intake_window_label_en TEXT NOT NULL,
+      processing_time_label TEXT NOT NULL,
+      processing_time_label_en TEXT NOT NULL,
+      eligibility_criteria JSONB NOT NULL,
+      eligibility_criteria_en JSONB NOT NULL,
+      required_documents JSONB NOT NULL,
+      required_documents_en JSONB NOT NULL,
+      arrival_support_note TEXT NOT NULL,
+      arrival_support_note_en TEXT NOT NULL,
+      steps JSONB NOT NULL,
+      steps_en JSONB NOT NULL,
+      faq JSONB NOT NULL,
+      faq_en JSONB NOT NULL,
+      official_url TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      seo_title TEXT NOT NULL,
+      seo_title_en TEXT NOT NULL,
+      seo_description TEXT NOT NULL,
+      seo_description_en TEXT NOT NULL,
+      is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_opportunities_country_category ON opportunities (country_slug, category)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sync_logs (
@@ -399,6 +452,33 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
         ${p.estimatedCostEur}, ${p.processingTimeLabel}, ${p.officialUrl}, ${p.isPaidGuide},
         ${p.guidePriceEur}, ${p.guidePriceXaf}, ${JSON.stringify(p.steps)}::jsonb,
         ${JSON.stringify(p.faq)}::jsonb, ${p.seoTitle}, ${p.seoDescription}
+      ) ON CONFLICT (slug) DO NOTHING
+    `;
+  }
+
+  for (const o of INITIAL_OPPORTUNITIES) {
+    await sql`
+      INSERT INTO opportunities (
+        id, slug, external_id, country_slug, category, status, title, title_en,
+        short_summary, short_summary_en, funding_or_budget_label, funding_or_budget_label_en,
+        estimated_cost_eur, intake_window_label, intake_window_label_en,
+        processing_time_label, processing_time_label_en,
+        eligibility_criteria, eligibility_criteria_en, required_documents, required_documents_en,
+        arrival_support_note, arrival_support_note_en, steps, steps_en, faq, faq_en,
+        official_url, source_name, seo_title, seo_title_en, seo_description, seo_description_en,
+        is_featured, is_active
+      ) VALUES (
+        ${o.id}, ${o.slug}, ${o.externalId}, ${o.countrySlug}, ${o.category}, ${o.status},
+        ${o.title}, ${o.titleEn}, ${o.shortSummary}, ${o.shortSummaryEn},
+        ${o.fundingOrBudgetLabel}, ${o.fundingOrBudgetLabelEn}, ${o.estimatedCostEur},
+        ${o.intakeWindowLabel}, ${o.intakeWindowLabelEn}, ${o.processingTimeLabel}, ${o.processingTimeLabelEn},
+        ${JSON.stringify(o.eligibilityCriteria)}::jsonb, ${JSON.stringify(o.eligibilityCriteriaEn)}::jsonb,
+        ${JSON.stringify(o.requiredDocuments)}::jsonb, ${JSON.stringify(o.requiredDocumentsEn)}::jsonb,
+        ${o.arrivalSupportNote}, ${o.arrivalSupportNoteEn},
+        ${JSON.stringify(o.steps)}::jsonb, ${JSON.stringify(o.stepsEn)}::jsonb,
+        ${JSON.stringify(o.faq)}::jsonb, ${JSON.stringify(o.faqEn)}::jsonb,
+        ${o.officialUrl}, ${o.sourceName}, ${o.seoTitle}, ${o.seoTitleEn},
+        ${o.seoDescription}, ${o.seoDescriptionEn}, ${o.isFeatured}, ${o.isActive}
       ) ON CONFLICT (slug) DO NOTHING
     `;
   }

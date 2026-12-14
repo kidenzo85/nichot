@@ -14,6 +14,7 @@ import {
   jobApplications,
   jobs,
   multinationalAlerts,
+  opportunities,
   orders,
   procedureProgress,
   syncLogs,
@@ -25,6 +26,7 @@ import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
+import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import {
   INITIAL_SUPER_ADMIN_EMAIL,
@@ -41,6 +43,8 @@ import type {
   JobRecord,
   JobScope,
   MultinationalAlertRecord,
+  OpportunityCategory,
+  OpportunityRecord,
   OrderRecord,
   ProcedureProgressRecord,
   SyncLogRecord,
@@ -51,6 +55,7 @@ import type {
 const CACHE_TAGS = {
   countries: "nichot-countries",
   programs: "nichot-programs",
+  opportunities: "nichot-opportunities",
   jobs: "nichot-jobs",
   blog: "nichot-blog",
   multinationals: "nichot-multinationals",
@@ -1217,6 +1222,10 @@ export async function getSyncSettings(
         syncJobsEnabled: true,
         syncProgramsEnabled: true,
         syncBlogCacheEnabled: true,
+        syncOpportunitiesEnabled: true,
+        weeklyIntervalDays: 7,
+        lastWeeklySyncAt: nowIso,
+        nextWeeklySyncAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
         lastSyncAt: nowIso,
         nextSyncAt: new Date(Date.now() + 15 * 60_000).toISOString(),
         lastStatus: "success",
@@ -1225,6 +1234,12 @@ export async function getSyncSettings(
     }
     return {
       ...row,
+      syncOpportunitiesEnabled: row.syncOpportunitiesEnabled ?? true,
+      weeklyIntervalDays: row.weeklyIntervalDays ?? 7,
+      lastWeeklySyncAt: row.lastWeeklySyncAt ? toIso(row.lastWeeklySyncAt) : toIso(row.lastSyncAt),
+      nextWeeklySyncAt: row.nextWeeklySyncAt
+        ? toIso(row.nextWeeklySyncAt)
+        : new Date(Date.now() + 7 * 86_400_000).toISOString(),
       lastSyncAt: toIso(row.lastSyncAt),
       nextSyncAt: toIso(row.nextSyncAt),
       lastStatus: row.lastStatus as SyncSettingsRecord["lastStatus"],
@@ -1246,6 +1261,10 @@ export async function getSyncSettings(
             syncJobsEnabled: true,
             syncProgramsEnabled: true,
             syncBlogCacheEnabled: true,
+            syncOpportunitiesEnabled: true,
+            weeklyIntervalDays: 7,
+            lastWeeklySyncAt: nowIso,
+            nextWeeklySyncAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
             lastSyncAt: nowIso,
             nextSyncAt: new Date(Date.now() + 15 * 60_000).toISOString(),
             lastStatus: "success",
@@ -1264,6 +1283,10 @@ export async function updateSyncSettings(
       | "syncJobsEnabled"
       | "syncProgramsEnabled"
       | "syncBlogCacheEnabled"
+      | "syncOpportunitiesEnabled"
+      | "weeklyIntervalDays"
+      | "lastWeeklySyncAt"
+      | "nextWeeklySyncAt"
       | "lastSyncAt"
       | "nextSyncAt"
       | "lastStatus"
@@ -1273,15 +1296,28 @@ export async function updateSyncSettings(
   const current = await getSyncSettings({ bypassCache: true });
   const nowIso = new Date().toISOString();
   const intervalMinutes = Math.max(1, Math.min(1440, patch.intervalMinutes ?? current.intervalMinutes));
+  const weeklyIntervalDays = Math.max(
+    1,
+    Math.min(30, patch.weeklyIntervalDays ?? current.weeklyIntervalDays ?? 7)
+  );
   const lastSyncAt = patch.lastSyncAt ?? current.lastSyncAt;
   const nextSyncAt =
     patch.nextSyncAt ??
     new Date(new Date(lastSyncAt).getTime() + intervalMinutes * 60_000).toISOString();
+  const lastWeeklySyncAt = patch.lastWeeklySyncAt ?? current.lastWeeklySyncAt ?? nowIso;
+  const nextWeeklySyncAt =
+    patch.nextWeeklySyncAt ??
+    new Date(new Date(lastWeeklySyncAt).getTime() + weeklyIntervalDays * 86_400_000).toISOString();
 
   const updated: SyncSettingsRecord = {
     ...current,
     ...patch,
     intervalMinutes,
+    weeklyIntervalDays,
+    syncOpportunitiesEnabled:
+      patch.syncOpportunitiesEnabled ?? current.syncOpportunitiesEnabled ?? true,
+    lastWeeklySyncAt,
+    nextWeeklySyncAt,
     lastSyncAt,
     nextSyncAt,
     updatedAt: nowIso,
@@ -1304,6 +1340,10 @@ export async function updateSyncSettings(
       syncJobsEnabled: updated.syncJobsEnabled,
       syncProgramsEnabled: updated.syncProgramsEnabled,
       syncBlogCacheEnabled: updated.syncBlogCacheEnabled,
+      syncOpportunitiesEnabled: updated.syncOpportunitiesEnabled ?? true,
+      weeklyIntervalDays: updated.weeklyIntervalDays ?? 7,
+      lastWeeklySyncAt: new Date(updated.lastWeeklySyncAt ?? nowIso),
+      nextWeeklySyncAt: new Date(updated.nextWeeklySyncAt ?? nowIso),
       lastSyncAt: new Date(updated.lastSyncAt),
       nextSyncAt: new Date(updated.nextSyncAt),
       lastStatus: updated.lastStatus,
@@ -1518,4 +1558,215 @@ export async function listJobApplicationsByUser(
     status: r.status as JobApplicationRecord["status"],
     createdAt: toIso(r.createdAt),
   }));
+}
+
+export interface OpportunityQueryFilters {
+  countrySlug?: string;
+  category?: OpportunityCategory | "all";
+  query?: string;
+}
+
+export async function listOpportunities(
+  filters: OpportunityQueryFilters = {},
+  options: { bypassCache?: boolean } = {}
+): Promise<OpportunityRecord[]> {
+  let rows: OpportunityRecord[];
+  if (!isNeonConfigured()) {
+    rows = readLocalSnapshot().opportunities.filter((o) => o.isActive);
+  } else {
+    const fetchActive = async (): Promise<OpportunityRecord[]> => {
+      await ensureNeonBootstrap();
+      const db = getNeonDb();
+      const dbRows = await db
+        .select()
+        .from(opportunities)
+        .where(eq(opportunities.isActive, true))
+        .orderBy(desc(opportunities.isFeatured), desc(opportunities.updatedAt));
+      return dbRows.map((r) => ({
+        ...r,
+        externalId: r.externalId ?? null,
+        category: r.category as OpportunityCategory,
+        status: r.status as OpportunityRecord["status"],
+        syncedAt: toIso(r.syncedAt),
+        updatedAt: toIso(r.updatedAt),
+      }));
+    };
+    rows = options.bypassCache
+      ? await fetchActive()
+      : await withSeedFallback(
+          "listOpportunities",
+          () =>
+            withDataCache(
+              fetchActive,
+              ["opportunities-active"],
+              [CACHE_TAGS.opportunities],
+              3600
+            ),
+          () => INITIAL_OPPORTUNITIES.filter((o) => o.isActive)
+        );
+  }
+
+  return rows.filter((opp) => {
+    if (
+      filters.countrySlug &&
+      filters.countrySlug !== "all" &&
+      opp.countrySlug !== filters.countrySlug
+    ) {
+      return false;
+    }
+    if (filters.category && filters.category !== "all" && opp.category !== filters.category) {
+      return false;
+    }
+    if (filters.query && filters.query.trim()) {
+      const q = filters.query.trim().toLowerCase();
+      const haystack = [
+        opp.title,
+        opp.titleEn,
+        opp.shortSummary,
+        opp.shortSummaryEn,
+        opp.countrySlug,
+        opp.category,
+        opp.sourceName,
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export async function getOpportunityBySlug(
+  slug: string
+): Promise<OpportunityRecord | null> {
+  const all = await listOpportunities();
+  return all.find((o) => o.slug === slug || o.id === slug) ?? null;
+}
+
+export interface OpportunitySyncRef {
+  id: string;
+  slug: string;
+  externalId: string | null;
+  syncedAt: string;
+}
+
+export async function listOpportunitySyncRefs(): Promise<OpportunitySyncRef[]> {
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot()
+      .opportunities.filter((o) => o.isActive)
+      .map((o) => ({
+        id: o.id,
+        slug: o.slug,
+        externalId: o.externalId ?? null,
+        syncedAt: o.syncedAt,
+      }));
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select({
+      id: opportunities.id,
+      slug: opportunities.slug,
+      externalId: opportunities.externalId,
+      syncedAt: opportunities.syncedAt,
+    })
+    .from(opportunities)
+    .where(eq(opportunities.isActive, true));
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    externalId: r.externalId ?? null,
+    syncedAt: toIso(r.syncedAt),
+  }));
+}
+
+export async function upsertOpportunitiesBatch(
+  items: OpportunityRecord[]
+): Promise<void> {
+  if (items.length === 0) return;
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    for (const item of items) {
+      const idx = snap.opportunities.findIndex(
+        (o) =>
+          o.id === item.id ||
+          o.slug === item.slug ||
+          Boolean(item.externalId && o.externalId === item.externalId)
+      );
+      if (idx >= 0) {
+        snap.opportunities[idx] = item;
+      } else {
+        snap.opportunities.unshift(item);
+      }
+    }
+    writeLocalSnapshot(snap);
+    return;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const chunkSize = 50;
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize).map((o) => ({
+      ...o,
+      syncedAt: new Date(o.syncedAt),
+      updatedAt: new Date(o.updatedAt),
+    }));
+    await db
+      .insert(opportunities)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: opportunities.slug,
+        set: {
+          status: sql`excluded.status`,
+          title: sql`excluded.title`,
+          titleEn: sql`excluded.title_en`,
+          shortSummary: sql`excluded.short_summary`,
+          shortSummaryEn: sql`excluded.short_summary_en`,
+          fundingOrBudgetLabel: sql`excluded.funding_or_budget_label`,
+          fundingOrBudgetLabelEn: sql`excluded.funding_or_budget_label_en`,
+          intakeWindowLabel: sql`excluded.intake_window_label`,
+          intakeWindowLabelEn: sql`excluded.intake_window_label_en`,
+          processingTimeLabel: sql`excluded.processing_time_label`,
+          processingTimeLabelEn: sql`excluded.processing_time_label_en`,
+          officialUrl: sql`excluded.official_url`,
+          sourceName: sql`excluded.source_name`,
+          isActive: sql`excluded.is_active`,
+          syncedAt: sql`excluded.synced_at`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
+  }
+  safeRevalidateTag(CACHE_TAGS.opportunities);
+}
+
+export async function deactivateOpportunitiesByIds(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const idSet = new Set(ids);
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    let changed = 0;
+    snap.opportunities = snap.opportunities.map((o) => {
+      if (idSet.has(o.id) && o.isActive) {
+        changed += 1;
+        return { ...o, isActive: false };
+      }
+      return o;
+    });
+    if (changed > 0) {
+      writeLocalSnapshot(snap);
+    }
+    return changed;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .update(opportunities)
+    .set({ isActive: false })
+    .where(inArray(opportunities.id, ids));
+  safeRevalidateTag(CACHE_TAGS.opportunities);
+  return ids.length;
 }

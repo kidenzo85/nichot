@@ -3,9 +3,11 @@ import {
   listCountries,
   listJobs,
   listMultinationalAlerts,
+  listOpportunities,
   listPrograms,
 } from "@/db/repository";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
+import { localizeOpportunities } from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 
@@ -13,10 +15,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteUrl = await resolveRequestSiteUrl();
-  const [countries, programs, jobs, multinationals, frPosts, enPosts] =
+  const [countries, programs, opportunities, jobs, multinationals, frPosts, enPosts] =
     await Promise.all([
       listCountries(),
       listPrograms(),
+      listOpportunities(),
       listJobs(),
       listMultinationalAlerts(),
       listBlogPosts(false, "fr"),
@@ -25,6 +28,7 @@ export async function GET() {
 
   const enCountries = localizeCountries(countries, "en");
   const enPrograms = localizePrograms(programs, "en");
+  const enOpportunities = localizeOpportunities(opportunities, "en");
 
   const lines: string[] = [
     "# Nichot | Bilingual Work Visa, Global Jobs & ATS Resume Platform (FR / EN)",
@@ -63,6 +67,13 @@ export async function GET() {
     ...programs.map((p, idx) => {
       const pEn = enPrograms[idx];
       return `- [${p.name} (FR)](${siteUrl}${localizedHref("programDetail", "fr", { slug: p.countrySlug, programSlug: p.slug })}) | [${pEn.name} (EN)](${siteUrl}${localizedHref("programDetail", "en", { slug: p.countrySlug, programSlug: p.slug })}): ${pEn.shortSummary} (${pEn.estimatedCostLabel})`;
+    }),
+    "",
+    `## Study, Scholarships, Visitor & Business Opportunities (${opportunities.length} Weekly-Synced Pathways · FR & EN)`,
+    `- [Opportunités (FR)](${siteUrl}${localizedHref("opportunities", "fr")}) | [Opportunities (EN)](${siteUrl}${localizedHref("opportunities", "en")}): University study permits, 100% funded scholarships, UAE/Canada/China visitor visas, and China M-Visa / UAE business visas.`,
+    ...opportunities.map((o, idx) => {
+      const oEn = enOpportunities[idx];
+      return `- [${o.title} (FR)](${siteUrl}${localizedHref("opportunityDetail", "fr", { slug: o.slug })}) | [${oEn.title} (EN)](${siteUrl}${localizedHref("opportunityDetail", "en", { slug: o.slug })}): ${oEn.shortSummary} (${oEn.fundingOrBudgetLabel})`;
     }),
     "",
     "## Guides Pratiques Vérifiés (Français /blog/*)",

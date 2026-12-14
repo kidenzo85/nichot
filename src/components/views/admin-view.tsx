@@ -6,6 +6,7 @@ import {
   listBlogPosts,
   listCountries,
   listJobs,
+  listOpportunities,
   listOrders,
   listPrograms,
   listSyncLogs,
@@ -67,13 +68,14 @@ export async function AdminView({ locale }: { locale: Locale }) {
 
   const isSuperAdmin = isSuperAdminRole(effectiveRole);
 
-  const [settings, logs, dbHealth, countries, programs, jobs, posts, orders, rawUsers] =
+  const [settings, logs, dbHealth, countries, programs, opportunities, jobs, posts, orders, rawUsers] =
     await Promise.all([
       getSyncSettings(),
       listSyncLogs(25),
       checkNeonHealth(),
       listCountries(),
       listPrograms(),
+      listOpportunities(),
       listJobs(),
       listBlogPosts(true),
       listOrders(),
@@ -140,6 +142,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
         initialStats={{
           countriesCount: countries.length,
           programsCount: programs.length,
+          opportunitiesCount: opportunities.length,
           jobsCount: jobs.length,
           blogPostsCount: posts.length,
           ordersCount: orders.length,

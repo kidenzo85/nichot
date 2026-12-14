@@ -1,5 +1,11 @@
 import type { MetadataRoute } from "next";
-import { listBlogPosts, listCountries, listJobs, listPrograms } from "@/db/repository";
+import {
+  listBlogPosts,
+  listCountries,
+  listJobs,
+  listOpportunities,
+  listPrograms,
+} from "@/db/repository";
 import { STATIC_ROUTE_PAIRS, localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import type { BlogPostRecord } from "@/types/domain";
@@ -8,9 +14,10 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = await resolveRequestSiteUrl();
-  const [countries, programs, jobs, posts] = await Promise.all([
+  const [countries, programs, opportunities, jobs, posts] = await Promise.all([
     listCountries(),
     listPrograms(),
+    listOpportunities(),
     listJobs(),
     listBlogPosts(false),
   ]);
@@ -18,6 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const allTimestamps = [
     ...countries.map((c) => new Date(c.updatedAt).getTime()),
     ...programs.map((p) => new Date(p.updatedAt).getTime()),
+    ...opportunities.map((o) => new Date(o.updatedAt).getTime()),
     ...jobs.map((j) => new Date(j.syncedAt).getTime()),
     ...posts.map((b) => new Date(b.updatedAt).getTime()),
   ].filter((t) => !Number.isNaN(t));
@@ -117,6 +125,35 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
   }
 
+  const opportunityRoutes: MetadataRoute.Sitemap = [];
+  for (const opp of opportunities) {
+    const frUrl = `${siteUrl}${localizedHref("opportunityDetail", "fr", {
+      slug: opp.slug,
+    })}`;
+    const enUrl = `${siteUrl}${localizedHref("opportunityDetail", "en", {
+      slug: opp.slug,
+    })}`;
+    const languages = { fr: frUrl, en: enUrl, "x-default": enUrl };
+    const lastModified = new Date(opp.updatedAt);
+
+    opportunityRoutes.push(
+      {
+        url: frUrl,
+        lastModified,
+        changeFrequency: "weekly",
+        priority: 0.85,
+        alternates: { languages },
+      },
+      {
+        url: enUrl,
+        lastModified,
+        changeFrequency: "weekly",
+        priority: 0.85,
+        alternates: { languages },
+      }
+    );
+  }
+
   const jobRoutes: MetadataRoute.Sitemap = [];
   for (const j of jobs) {
     const frUrl = `${siteUrl}${localizedHref("jobDetail", "fr", { slug: j.slug })}`;
@@ -190,6 +227,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...staticRoutes,
     ...countryRoutes,
     ...programRoutes,
+    ...opportunityRoutes,
     ...jobRoutes,
     ...blogRoutes,
   ];

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
-import { listCountries, listPrograms } from "@/db/repository";
+import { ArrowRight, GraduationCap, ShieldCheck } from "lucide-react";
+import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -11,9 +11,10 @@ import { JsonLd } from "@/components/json-ld";
 
 export async function ProceduresView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms] = await Promise.all([
+  const [rawCountries, rawPrograms, rawOpportunities] = await Promise.all([
     listCountries(),
     listPrograms(),
+    listOpportunities(),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
@@ -89,6 +90,35 @@ export async function ProceduresView({ locale }: { locale: Locale }) {
             : "Choisis un programme pour tester ton éligibilité en 60 secondes, voir les frais officiels et suivre les étapes pas à pas sans intermédiaire."}
         </p>
       </header>
+
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-teal-200 bg-teal-50/70 p-5 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0D9488] text-white">
+            <GraduationCap className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+              {isEn
+                ? `Looking for Study Permits, Scholarships, Visitor or Business Visas? (${rawOpportunities.length} pathways)`
+                : `Tu cherches Études, Bourses, Visa Visiteur ou Visa d'Affaires ? (${rawOpportunities.length} parcours)`}
+            </p>
+            <p className="text-sm text-slate-700">
+              {isEn
+                ? "Includes Dubai 60-day Visitor Visa, China M Business Visa, CSC & Eiffel Scholarships, and Canada/France/Germany study tracks, updated weekly."
+                : "Retrouve le Visa Visiteur Dubaï, le Visa d'Affaires Chine, les bourses CSC/Eiffel/DAAD et les études au Canada, France ou Allemagne, mis à jour chaque semaine."}
+            </p>
+          </div>
+        </div>
+        <Link
+          href={localizedHref("opportunities", locale)}
+          className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0F2A4A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1E3A5F]"
+        >
+          <span>
+            {isEn ? "Explore all opportunities" : "Voir ces opportunités"}
+          </span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
 
       <div className="grid gap-5 md:grid-cols-2">
         {programs.map((program) => {

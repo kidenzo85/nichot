@@ -328,9 +328,55 @@ export interface SyncSettingsRecord {
   syncJobsEnabled: boolean;
   syncProgramsEnabled: boolean;
   syncBlogCacheEnabled: boolean;
+  syncOpportunitiesEnabled?: boolean;
+  weeklyIntervalDays?: number;
+  lastWeeklySyncAt?: string;
+  nextWeeklySyncAt?: string;
   lastSyncAt: string;
   nextSyncAt: string;
   lastStatus: "success" | "partial" | "skipped" | "error";
+  updatedAt: string;
+}
+
+export type OpportunityCategory = "etudes" | "bourse" | "visiteur" | "affaires";
+
+export interface OpportunityRecord {
+  id: string;
+  slug: string;
+  externalId: string | null;
+  countrySlug: string;
+  category: OpportunityCategory;
+  status: OpenStatus;
+  title: string;
+  titleEn: string;
+  shortSummary: string;
+  shortSummaryEn: string;
+  fundingOrBudgetLabel: string;
+  fundingOrBudgetLabelEn: string;
+  estimatedCostEur: number;
+  intakeWindowLabel: string;
+  intakeWindowLabelEn: string;
+  processingTimeLabel: string;
+  processingTimeLabelEn: string;
+  eligibilityCriteria: string[];
+  eligibilityCriteriaEn: string[];
+  requiredDocuments: string[];
+  requiredDocumentsEn: string[];
+  arrivalSupportNote: string;
+  arrivalSupportNoteEn: string;
+  steps: ProgramStep[];
+  stepsEn: ProgramStep[];
+  faq: FaqItem[];
+  faqEn: FaqItem[];
+  officialUrl: string;
+  sourceName: string;
+  seoTitle: string;
+  seoTitleEn: string;
+  seoDescription: string;
+  seoDescriptionEn: string;
+  isFeatured: boolean;
+  isActive: boolean;
+  syncedAt: string;
   updatedAt: string;
 }
 

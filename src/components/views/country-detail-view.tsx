@@ -5,6 +5,7 @@ import {
   getCountryBySlug,
   listBlogPosts,
   listJobs,
+  listOpportunities,
   listPrograms,
 } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
@@ -13,6 +14,10 @@ import {
   localizeJobs,
   localizePrograms,
 } from "@/lib/i18n/data-en";
+import {
+  getOpportunityCategoryMeta,
+  localizeOpportunities,
+} from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
@@ -34,13 +39,15 @@ export async function CountryDetailView({
   }
 
   const country = localizeCountry(rawCountry, locale);
-  const [rawPrograms, rawJobs, posts] = await Promise.all([
+  const [rawPrograms, rawOpportunities, rawJobs, posts] = await Promise.all([
     listPrograms(country.slug),
+    listOpportunities({ countrySlug: country.slug }),
     listJobs({ countrySlug: country.slug }),
     listBlogPosts(false, locale),
   ]);
 
   const programs = localizePrograms(rawPrograms, locale);
+  const opportunities = localizeOpportunities(rawOpportunities, locale);
   const jobs = localizeJobs(rawJobs, locale);
   const relatedPosts = posts.filter((p) => p.countrySlug === country.slug);
 
@@ -258,6 +265,63 @@ export async function CountryDetailView({
           </div>
         )}
       </section>
+
+      {/* Other Opportunities: Study, Scholarships, Visitor & Business */}
+      {opportunities.length > 0 && (
+        <section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+            <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+              {isEn
+                ? `Study, Scholarships, Visitor & Business in ${country.name} (${opportunities.length})`
+                : `Études, Bourses, Visa Visiteur & Affaires : ${country.name} (${opportunities.length})`}
+            </h2>
+            <Link
+              href={`${localizedHref("opportunities", locale)}?country=${country.slug}`}
+              className="text-sm font-bold text-[#1D4ED8] hover:underline"
+            >
+              {isEn ? "All opportunities ->" : "Toutes les opportunités ->"}
+            </Link>
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            {opportunities.map((opp) => {
+              const catMeta = getOpportunityCategoryMeta(opp.category, locale);
+              return (
+                <article
+                  key={opp.id}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+                >
+                  <div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full border px-3 py-1 text-xs font-bold ${catMeta.badgeClass}`}
+                      >
+                        {catMeta.label}
+                      </span>
+                      <CountryStatusBadge status={opp.status} />
+                    </div>
+                    <h3 className="font-display text-xl font-bold text-[#0F2A4A]">
+                      {opp.title}
+                    </h3>
+                    <p className="mt-2 text-sm text-slate-700">{opp.shortSummary}</p>
+                    <p className="mt-3 text-xs font-semibold text-[#0F766E]">
+                      {opp.fundingOrBudgetLabel} · {opp.intakeWindowLabel}
+                    </p>
+                  </div>
+
+                  <Link
+                    href={localizedHref("opportunityDetail", locale, {
+                      slug: opp.slug,
+                    })}
+                    className="mt-5 flex min-h-[50px] items-center justify-center rounded-xl bg-[#0D9488] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0F766E]"
+                  >
+                    {isEn ? "View official steps ->" : "Voir les étapes ->"}
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Jobs in this country */}
       <section>

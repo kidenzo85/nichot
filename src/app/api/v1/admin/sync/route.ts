@@ -6,6 +6,7 @@ import {
   listBlogPosts,
   listCountries,
   listJobs,
+  listOpportunities,
   listOrders,
   listPrograms,
   listSyncLogs,
@@ -13,7 +14,7 @@ import {
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
-import { runScheduledSync } from "@/lib/sync-engine";
+import { runScheduledSync, runWeeklyOpportunitiesSync } from "@/lib/sync-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -33,13 +34,14 @@ export async function GET() {
   const guard = await ensureAdmin();
   if ("error" in guard && guard.error) return guard.error;
 
-  const [settings, logs, dbHealth, countries, programs, jobs, posts, orders] =
+  const [settings, logs, dbHealth, countries, programs, opportunities, jobs, posts, orders] =
     await Promise.all([
       getSyncSettings(),
       listSyncLogs(25),
       checkNeonHealth(),
       listCountries(),
       listPrograms(),
+      listOpportunities(),
       listJobs(),
       listBlogPosts(true),
       listOrders(),
@@ -59,6 +61,7 @@ export async function GET() {
     stats: {
       countriesCount: countries.length,
       programsCount: programs.length,
+      opportunitiesCount: opportunities.length,
       jobsCount: jobs.length,
       blogPostsCount: posts.length,
       ordersCount: orders.length,
@@ -75,6 +78,8 @@ const patchSyncSchema = z.object({
   syncJobsEnabled: z.boolean().optional(),
   syncProgramsEnabled: z.boolean().optional(),
   syncBlogCacheEnabled: z.boolean().optional(),
+  syncOpportunitiesEnabled: z.boolean().optional(),
+  weeklyIntervalDays: z.number().int().min(1).max(30).optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -103,13 +108,30 @@ export async function PATCH(request: Request) {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   const guard = await ensureAdmin();
   if ("error" in guard && guard.error) return guard.error;
+
+  let scope: string | undefined;
+  try {
+    const body = (await request.json().catch(() => ({}))) as { scope?: string };
+    scope = body?.scope;
+  } catch {
+    scope = undefined;
+  }
+
+  if (scope === "weekly") {
+    const result = await runWeeklyOpportunitiesSync({
+      triggerType: "manual",
+      force: true,
+    });
+    return apiSuccess(result, "Mise à jour hebdomadaire des opportunités exécutée.");
+  }
 
   const result = await runScheduledSync({
     triggerType: "manual",
     force: true,
+    includeWeeklyOpportunities: scope === "all",
   });
 
   return apiSuccess(result, "Mise à jour manuelle exécutée.");

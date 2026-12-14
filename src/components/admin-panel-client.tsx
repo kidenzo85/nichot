@@ -35,6 +35,7 @@ interface AdminPanelClientProps {
   initialStats: {
     countriesCount: number;
     programsCount: number;
+    opportunitiesCount?: number;
     jobsCount: number;
     blogPostsCount: number;
     ordersCount: number;
@@ -91,6 +92,12 @@ export function AdminPanelClient({
   );
   const [syncBlogCacheEnabled, setSyncBlogCacheEnabled] = useState(
     initialSettings?.syncBlogCacheEnabled ?? true
+  );
+  const [syncOpportunitiesEnabled, setSyncOpportunitiesEnabled] = useState(
+    initialSettings?.syncOpportunitiesEnabled ?? true
+  );
+  const [weeklyIntervalDays, setWeeklyIntervalDays] = useState(
+    initialSettings?.weeklyIntervalDays ?? 7
   );
 
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -224,6 +231,8 @@ export function AdminPanelClient({
           syncJobsEnabled,
           syncProgramsEnabled,
           syncBlogCacheEnabled,
+          syncOpportunitiesEnabled,
+          weeklyIntervalDays: Number(weeklyIntervalDays),
         }),
       });
       const json = await res.json();
@@ -242,11 +251,15 @@ export function AdminPanelClient({
     }
   };
 
-  const handleTriggerSyncNow = async () => {
+  const handleTriggerSyncNow = async (scope: "jobs" | "weekly" = "jobs") => {
     setSyncBusy(true);
     setSyncNotice(null);
     try {
-      const res = await fetch("/api/v1/admin/sync", { method: "POST" });
+      const res = await fetch("/api/v1/admin/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope }),
+      });
       const json = await res.json();
       if (json.success) {
         setSettings(json.data.settings);
@@ -458,7 +471,8 @@ export function AdminPanelClient({
           </p>
           <p className="mt-1 text-xs text-slate-600">
             {initialStats?.countriesCount ?? 0} {isEn ? "countries" : "pays"} ·{" "}
-            {initialStats?.programsCount ?? 0} {isEn ? "programs" : "programmes"}
+            {initialStats?.programsCount ?? 0} {isEn ? "programs" : "programmes"} ·{" "}
+            {initialStats?.opportunitiesCount ?? 0} {isEn ? "opportunities" : "opportunités"}
           </p>
         </div>
 
@@ -654,9 +668,36 @@ export function AdminPanelClient({
                       : "Actualiser le cache des pages bilingues, llms.txt et sitemap"}
                   </span>
                 </label>
+                <label className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={syncOpportunitiesEnabled}
+                    onChange={(e) => setSyncOpportunitiesEnabled(e.target.checked)}
+                    className="h-5 w-5 accent-[#0D9488]"
+                  />
+                  <span>
+                    {isEn
+                      ? "Weekly auto-sync: Study, Scholarships, Visitor & Business Visas"
+                      : "Mise à jour hebdomadaire auto : Études, Bourses, Visiteur & Affaires"}
+                  </span>
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label htmlFor="weekly-interval-days" className="text-xs font-bold text-[#0F2A4A]">
+                    {isEn ? "Opportunities cycle (days):" : "Cycle opportunités (jours) :"}
+                  </label>
+                  <input
+                    id="weekly-interval-days"
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={weeklyIntervalDays}
+                    onChange={(e) => setWeeklyIntervalDays(Number(e.target.value) || 7)}
+                    className="min-h-[40px] w-24 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
+                  />
+                </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <button
                   type="submit"
                   disabled={syncBusy}
@@ -664,18 +705,28 @@ export function AdminPanelClient({
                 >
                   <Save className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {isEn ? `Save (${intervalMinutes} min)` : `Enregistrer (${intervalMinutes} min)`}
+                    {isEn ? `Save (${intervalMinutes}m)` : `Enregistrer (${intervalMinutes}m)`}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   disabled={syncBusy}
-                  onClick={handleTriggerSyncNow}
+                  onClick={() => handleTriggerSyncNow("jobs")}
                   className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
                 >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span>{isEn ? "Sync now" : "Mettre à jour maintenant"}</span>
+                  <span>{isEn ? "Sync jobs now" : "Synchro offres"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  onClick={() => handleTriggerSyncNow("weekly")}
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[#0D9488] bg-teal-50 px-4 py-3 text-sm font-extrabold text-[#0F766E] hover:bg-teal-100 disabled:opacity-60"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>{isEn ? "Sync weekly opp." : "Synchro hebdo"}</span>
                 </button>
               </div>
             </form>

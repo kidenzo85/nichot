@@ -1,7 +1,7 @@
 import { getUserById } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
-import { runScheduledSync } from "@/lib/sync-engine";
+import { runScheduledSync, runWeeklyOpportunitiesSync } from "@/lib/sync-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -38,10 +38,20 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const force = searchParams.get("force") === "true";
+  const scope = searchParams.get("scope");
+
+  if (scope === "weekly") {
+    const result = await runWeeklyOpportunitiesSync({
+      triggerType: "cron",
+      force,
+    });
+    return apiSuccess(result);
+  }
 
   const result = await runScheduledSync({
     triggerType: "cron",
     force,
+    includeWeeklyOpportunities: scope === "all",
   });
 
   return apiSuccess(result);

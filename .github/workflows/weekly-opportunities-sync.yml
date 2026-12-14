@@ -1,0 +1,24 @@
+name: Weekly Opportunities Auto Sync
+
+on:
+  schedule:
+    # Tous les lundis a 06:00 UTC (mise a jour hebdomadaire etudes, bourses, visiteur, affaires)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  sync-weekly-opportunities:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger weekly opportunities sync endpoint
+        env:
+          SITE_URL: ${{ secrets.NICHOT_SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          BASE_URL="${SITE_URL:-https://www.nichot.com}"
+          ENDPOINT="${BASE_URL%/}/api/v1/cron/weekly-opportunities?force=true"
+          if [ -n "$CRON_SECRET" ]; then
+            curl --fail --silent --show-error -H "Authorization: Bearer $CRON_SECRET" "$ENDPOINT"
+          else
+            echo "CRON_SECRET secret is not set in GitHub repository secrets; skipping remote call."
+          fi

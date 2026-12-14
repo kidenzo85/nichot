@@ -7,6 +7,7 @@ export type PageSeoKey =
   | "countries"
   | "jobs"
   | "procedures"
+  | "opportunities"
   | "simulator"
   | "visaFree"
   | "multinationals"
@@ -91,6 +92,22 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       metaTitle: "Procédures Visa Travail 2026 : Étapes Officielles Sans Agence",
       metaDescription:
         "Suivez pas à pas 13 programmes officiels (Entrée Express, MIGRIS, Passeport Talent, Chancenkarte, Visa 482) avec frais légaux vérifiés.",
+    },
+    opportunities: {
+      primary: "bourses etudes visa visiteur affaires 2026",
+      highTrafficLowComp: [
+        "visa visiteur dubai prix 2026",
+        "visa affaires chine foire canton",
+        "bourse chine csc france eiffel daad",
+      ],
+      longTail: [
+        "comment partir etudier au canada france allemagne sans agence en 2026",
+        "visa visiteur dubai et visa affaires chine demarches officielles",
+        "bourses etudes 100 pourcent financees mises a jour chaque semaine",
+      ],
+      metaTitle: "Études, Bourses, Visiteur & Affaires 2026 | Nichot",
+      metaDescription:
+        "Explorez nos programmes officiels d'études, bourses financées, visas visiteur Dubaï/Canada et visas d'affaires Chine mis à jour chaque semaine.",
     },
     simulator: {
       primary: "cout immigration canada",
@@ -267,6 +284,22 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       metaTitle: "Work Visa Checklists 2026 : Official DIY Immigration Guides",
       metaDescription:
         "Check eligibility in 60 seconds and follow 13 official work visa checklists (Express Entry, MIGRIS, Skilled Worker, 482, Chancenkarte) DIY.",
+    },
+    opportunities: {
+      primary: "study abroad scholarships visitor business visa 2026",
+      highTrafficLowComp: [
+        "dubai visitor visa 60 days cost",
+        "china business m visa canton fair",
+        "fully funded scholarships 2026",
+      ],
+      longTail: [
+        "how to apply for study permits and fully funded scholarships without agency",
+        "dubai visitor visa job search rules and china m visa sourcing guide",
+        "weekly updated study scholarship visitor and business pathways 2026",
+      ],
+      metaTitle: "Study, Scholarships, Visitor & Business Visas 2026",
+      metaDescription:
+        "Explore verified 2026 study permits, fully funded scholarships, Dubai and Canada visitor visas, and China business M-visas updated weekly.",
     },
     simulator: {
       primary: "immigration cost calculator",

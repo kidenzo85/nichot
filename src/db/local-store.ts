@@ -9,6 +9,7 @@ import type {
   JobApplicationRecord,
   JobRecord,
   MultinationalAlertRecord,
+  OpportunityRecord,
   OrderRecord,
   ProcedureProgressRecord,
   SyncLogRecord,
@@ -19,11 +20,13 @@ import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
+import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
 
 export interface LocalDbSnapshot {
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
+  opportunities: OpportunityRecord[];
   jobs: JobRecord[];
   multinationalAlerts: MultinationalAlertRecord[];
   blogPosts: BlogPostRecord[];
@@ -101,10 +104,12 @@ export function createInitialSnapshot(): LocalDbSnapshot {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   const nextIso = new Date(now + 15 * 60_000).toISOString();
+  const nextWeeklyIso = new Date(now + 7 * 86_400_000).toISOString();
 
   return {
     countries: structuredClone(INITIAL_COUNTRIES),
     programs: structuredClone(INITIAL_PROGRAMS),
+    opportunities: structuredClone(INITIAL_OPPORTUNITIES),
     jobs: structuredClone(INITIAL_JOBS),
     multinationalAlerts: structuredClone(INITIAL_MULTINATIONAL_ALERTS),
     blogPosts: structuredClone(INITIAL_BLOG_POSTS),
@@ -144,6 +149,10 @@ export function createInitialSnapshot(): LocalDbSnapshot {
       syncJobsEnabled: true,
       syncProgramsEnabled: true,
       syncBlogCacheEnabled: true,
+      syncOpportunitiesEnabled: true,
+      weeklyIntervalDays: 7,
+      lastWeeklySyncAt: nowIso,
+      nextWeeklySyncAt: nextWeeklyIso,
       lastSyncAt: nowIso,
       nextSyncAt: nextIso,
       lastStatus: "success",
@@ -155,12 +164,16 @@ export function createInitialSnapshot(): LocalDbSnapshot {
         triggerType: "startup",
         status: "success",
         itemsAdded: INITIAL_JOBS.length,
-        itemsUpdated: INITIAL_COUNTRIES.length + INITIAL_PROGRAMS.length,
+        itemsUpdated:
+          INITIAL_COUNTRIES.length +
+          INITIAL_PROGRAMS.length +
+          INITIAL_OPPORTUNITIES.length,
         durationMs: 145,
-        summary: "Initialisation complète des pays, programmes, offres et articles SEO/AIO.",
+        summary: "Initialisation complète des pays, programmes, opportunités, offres et articles SEO/AIO.",
         details: {
           countries: INITIAL_COUNTRIES.length,
           programs: INITIAL_PROGRAMS.length,
+          opportunities: INITIAL_OPPORTUNITIES.length,
           jobs: INITIAL_JOBS.length,
           multinationals: INITIAL_MULTINATIONAL_ALERTS.length,
           blogPosts: INITIAL_BLOG_POSTS.length,
@@ -222,6 +235,7 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       return c;
     });
     const pMerge = mergeMissingBySlug(parsed.programs, INITIAL_PROGRAMS);
+    const oMerge = mergeMissingBySlug(parsed.opportunities, INITIAL_OPPORTUNITIES);
     const jMerge = mergeMissingBySlug(parsed.jobs, INITIAL_JOBS);
     const seedJobBySlug = new Map(INITIAL_JOBS.map((j) => [j.slug, j]));
     let jobsEmailsMigrated = false;
@@ -317,25 +331,46 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       usersMigrated = true;
     }
 
+    const weeklySettingsMigrated =
+      typeof parsed.syncSettings?.syncOpportunitiesEnabled !== "boolean" ||
+      typeof parsed.syncSettings?.weeklyIntervalDays !== "number" ||
+      !parsed.syncSettings?.lastWeeklySyncAt ||
+      !parsed.syncSettings?.nextWeeklySyncAt;
+
     if (
       cMerge.changed ||
       countryCodesUpdated ||
       pMerge.changed ||
+      oMerge.changed ||
       jMerge.changed ||
       jobsEmailsMigrated ||
       mMerge.changed ||
       bChanged ||
       usersMigrated ||
-      jobAppsMigrated
+      jobAppsMigrated ||
+      weeklySettingsMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
+      parsed.opportunities = oMerge.merged;
       parsed.jobs = jMerge.merged;
       parsed.multinationalAlerts = mMerge.merged;
       parsed.blogPosts = mergedBlogs;
       parsed.users = migratedUsers;
       if (!Array.isArray(parsed.jobApplications)) {
         parsed.jobApplications = [];
+      }
+      if (parsed.syncSettings && weeklySettingsMigrated) {
+        const nowIso = new Date().toISOString();
+        parsed.syncSettings = {
+          ...parsed.syncSettings,
+          syncOpportunitiesEnabled: parsed.syncSettings.syncOpportunitiesEnabled ?? true,
+          weeklyIntervalDays: parsed.syncSettings.weeklyIntervalDays ?? 7,
+          lastWeeklySyncAt: parsed.syncSettings.lastWeeklySyncAt ?? nowIso,
+          nextWeeklySyncAt:
+            parsed.syncSettings.nextWeeklySyncAt ??
+            new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        };
       }
       fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
     }
