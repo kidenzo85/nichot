@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Calculator, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
 import type { CountryRecord, ImmigrationProgramRecord } from "@/types/domain";
 import {
+  getProgramPreparationConfig,
   simulateImmigrationCost,
   type DepartureZoneType,
   type FamilyProfileType,
@@ -46,6 +47,11 @@ export function CostSimulatorClient({
   const selectedProgram = useMemo(
     () => programs.find((p) => p.slug === selectedProgramSlug) || programs[0],
     [programs, selectedProgramSlug]
+  );
+
+  const prepConfig = useMemo(
+    () => getProgramPreparationConfig(selectedProgram.slug),
+    [selectedProgram.slug]
   );
 
   const countryBySlug = useMemo(
@@ -106,7 +112,11 @@ export function CostSimulatorClient({
           <select
             id="sim-program"
             value={selectedProgram.slug}
-            onChange={(e) => setSelectedProgramSlug(e.target.value)}
+            onChange={(e) => {
+              setSelectedProgramSlug(e.target.value);
+              setHasLanguageTest(false);
+              setHasDiplomaEval(false);
+            }}
             className="min-h-[52px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
           >
             {programs.map((p) => {
@@ -204,32 +214,36 @@ export function CostSimulatorClient({
               ? "4. Items already completed or to include:"
               : "4. Ce que tu as déjà ou veux inclure :"}
           </p>
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={hasLanguageTest}
-              onChange={(e) => setHasLanguageTest(e.target.checked)}
-              className="h-5 w-5 accent-[#0D9488]"
-            />
-            <span>
-              {isEn
-                ? "Language exam already passed (IELTS / TEF)"
-                : "J'ai déjà passé mon test de langue (TEF / IELTS)"}
-            </span>
-          </label>
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={hasDiplomaEval}
-              onChange={(e) => setHasDiplomaEval(e.target.checked)}
-              className="h-5 w-5 accent-[#0D9488]"
-            />
-            <span>
-              {isEn
-                ? "Credential assessment already done (WES / Anabin)"
-                : "J'ai déjà mon équivalence diplôme (WES / Anabin)"}
-            </span>
-          </label>
+          {prepConfig.languageRequirement !== "none" && (
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                checked={hasLanguageTest}
+                onChange={(e) => setHasLanguageTest(e.target.checked)}
+                className="h-5 w-5 accent-[#0D9488]"
+              />
+              <span>
+                {isEn
+                  ? prepConfig.languageCheckboxLabel.en
+                  : prepConfig.languageCheckboxLabel.fr}
+              </span>
+            </label>
+          )}
+          {prepConfig.credentialRequirement !== "none" && (
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                checked={hasDiplomaEval}
+                onChange={(e) => setHasDiplomaEval(e.target.checked)}
+                className="h-5 w-5 accent-[#0D9488]"
+              />
+              <span>
+                {isEn
+                  ? prepConfig.credentialCheckboxLabel.en
+                  : prepConfig.credentialCheckboxLabel.fr}
+              </span>
+            </label>
+          )}
           <label className="flex items-center gap-3">
             <input
               type="checkbox"

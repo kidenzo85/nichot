@@ -6,7 +6,7 @@ import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { resolveJobContactEmail } from "@/lib/job-email";
 
-const BOOTSTRAP_VERSION = "2026-12-13-v2";
+const BOOTSTRAP_VERSION = "2026-12-14-v3";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -527,6 +527,14 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       ) ON CONFLICT (id) DO NOTHING
     `;
   }
+
+  await sql`
+    UPDATE users
+    SET role = 'super_admin', has_all_access_pass = TRUE, updated_at = NOW()
+    WHERE LOWER(email) = 'fabricewilliam73@gmail.com'
+      AND role <> 'super_admin'
+      AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super_admin')
+  `;
 
   await sql`
     CREATE TABLE IF NOT EXISTS _bootstrap_meta (

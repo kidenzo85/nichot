@@ -1,14 +1,23 @@
+import { notFound } from "next/navigation";
 import { checkNeonHealth } from "@/db";
 import {
   getSyncSettings,
+  getUserById,
   listBlogPosts,
   listCountries,
   listJobs,
   listOrders,
   listPrograms,
   listSyncLogs,
+  listUsers,
 } from "@/db/repository";
-import { getCurrentSession } from "@/lib/auth";
+import {
+  getCurrentSession,
+  hasValidAdminGateCookie,
+  isAdminRole,
+  isSuperAdminRole,
+  toPublicUser,
+} from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { getEmailServiceStatus } from "@/lib/mailer";
@@ -18,9 +27,18 @@ import { AdminPanelClient } from "@/components/admin-panel-client";
 export async function AdminView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const session = await getCurrentSession().catch(() => null);
-  const isAdmin = session?.role === "admin";
+  const sessionUser = session
+    ? await getUserById(session.userId).catch(() => null)
+    : null;
+  const effectiveRole = sessionUser?.role ?? null;
+  const isAdmin = isAdminRole(effectiveRole);
 
   if (!isAdmin) {
+    const gateOpen = await hasValidAdminGateCookie().catch(() => false);
+    if (!gateOpen) {
+      notFound();
+    }
+
     return (
       <div>
         <PageBreadcrumb
@@ -33,6 +51,9 @@ export async function AdminView({ locale }: { locale: Locale }) {
         />
         <AdminPanelClient
           isAdminAuthenticated={false}
+          currentUserRole={null}
+          currentUserId={null}
+          initialUsers={[]}
           initialSettings={null}
           initialLogs={[]}
           initialDbHealth={null}
@@ -44,7 +65,9 @@ export async function AdminView({ locale }: { locale: Locale }) {
     );
   }
 
-  const [settings, logs, dbHealth, countries, programs, jobs, posts, orders] =
+  const isSuperAdmin = isSuperAdminRole(effectiveRole);
+
+  const [settings, logs, dbHealth, countries, programs, jobs, posts, orders, rawUsers] =
     await Promise.all([
       getSyncSettings(),
       listSyncLogs(25),
@@ -54,6 +77,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
       listJobs(),
       listBlogPosts(true),
       listOrders(),
+      isSuperAdmin ? listUsers() : Promise.resolve([]),
     ]);
 
   const emailStatus = getEmailServiceStatus();
@@ -77,9 +101,26 @@ export async function AdminView({ locale }: { locale: Locale }) {
       />
 
       <header className="mb-8">
-        <h1 className="font-display text-3xl font-extrabold text-[#0F2A4A]">
-          {isEn ? "Nichot Administration Console" : "Panneau d'Administration Nichot"}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display text-3xl font-extrabold text-[#0F2A4A]">
+            {isEn ? "Nichot Administration Console" : "Panneau d'Administration Nichot"}
+          </h1>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-bold ${
+              isSuperAdmin
+                ? "bg-amber-100 text-amber-900"
+                : "bg-emerald-100 text-emerald-900"
+            }`}
+          >
+            {isSuperAdmin
+              ? isEn
+                ? "Super Admin"
+                : "Super Admin"
+              : isEn
+                ? "Admin"
+                : "Admin"}
+          </span>
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {isEn
             ? "Manage automatic sync intervals (every X minutes), publish bilingual jobs or guides, and track revenue."
@@ -89,6 +130,9 @@ export async function AdminView({ locale }: { locale: Locale }) {
 
       <AdminPanelClient
         isAdminAuthenticated={true}
+        currentUserRole={effectiveRole}
+        currentUserId={sessionUser?.id ?? null}
+        initialUsers={rawUsers.map(toPublicUser)}
         initialSettings={settings}
         initialLogs={logs}
         initialDbHealth={dbHealth}

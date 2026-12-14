@@ -2,14 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Database, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import { useLocale } from "./locale-provider";
-import type { OrderRecord, SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
+import { isAdminRole, isSuperAdminRole, type UserRole } from "@/lib/roles";
+import type {
+  OrderRecord,
+  PublicUser,
+  SyncLogRecord,
+  SyncSettingsRecord,
+} from "@/types/domain";
 
 interface AdminPanelClientProps {
   isAdminAuthenticated: boolean;
+  currentUserRole?: UserRole | null;
+  currentUserId?: string | null;
+  initialUsers?: PublicUser[];
   initialSettings: SyncSettingsRecord | null;
   initialLogs: SyncLogRecord[];
   initialDbHealth: {
@@ -39,6 +48,9 @@ const PRESET_MINUTES = [5, 10, 15, 30, 60, 180];
 
 export function AdminPanelClient({
   isAdminAuthenticated,
+  currentUserRole = null,
+  currentUserId = null,
+  initialUsers = [],
   initialSettings,
   initialLogs,
   initialDbHealth,
@@ -49,10 +61,19 @@ export function AdminPanelClient({
   const router = useRouter();
   const { locale } = useLocale();
   const isEn = locale === "en";
+  const isSuperAdmin = isSuperAdminRole(currentUserRole);
 
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
+
+  const [users, setUsers] = useState<PublicUser[]>(initialUsers);
+  const [userSearch, setUserSearch] = useState("");
+  const [roleBusyUserId, setRoleBusyUserId] = useState<string | null>(null);
+  const [roleNotice, setRoleNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const [settings, setSettings] = useState(initialSettings);
   const [logs, setLogs] = useState(initialLogs);
@@ -77,7 +98,9 @@ export function AdminPanelClient({
   const [countdownLabel, setCountdownLabel] = useState("");
 
   // Quick publish state (job / blog / multinational)
-  const [activeTab, setActiveTab] = useState<"sync" | "publish" | "orders">("sync");
+  const [activeTab, setActiveTab] = useState<
+    "sync" | "publish" | "orders" | "users"
+  >("sync");
   const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
   const [pubLocale, setPubLocale] = useState<"fr" | "en">(locale);
   const [pubTranslationGroup, setPubTranslationGroup] = useState("");
@@ -136,7 +159,7 @@ export function AdminPanelClient({
       );
       return;
     }
-    if (json.data.role !== "admin") {
+    if (!isAdminRole(json.data.role)) {
       setLoginError(
         isEn
           ? "This account does not have administrator privileges."
@@ -146,6 +169,45 @@ export function AdminPanelClient({
     }
     router.refresh();
     window.location.reload();
+  };
+
+  const handleChangeUserRole = async (userId: string, nextRole: UserRole) => {
+    setRoleBusyUserId(userId);
+    setRoleNotice(null);
+    try {
+      const res = await fetch("/api/v1/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, role: nextRole }),
+      });
+      const json = await res.json();
+      if (!json.success) {
+        setRoleNotice({
+          type: "error",
+          text:
+            json.error?.message ||
+            (isEn ? "Unable to update role." : "Impossible de modifier ce rôle."),
+        });
+        return;
+      }
+      const updatedUser = json.data.user as PublicUser;
+      setUsers((prev) => prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)));
+      setRoleNotice({
+        type: "success",
+        text:
+          json.message ||
+          (isEn
+            ? `Updated role for ${updatedUser.email}.`
+            : `Rôle mis à jour pour ${updatedUser.email}.`),
+      });
+    } catch {
+      setRoleNotice({
+        type: "error",
+        text: isEn ? "Network error while updating role." : "Erreur réseau lors de la mise à jour.",
+      });
+    } finally {
+      setRoleBusyUserId(null);
+    }
   };
 
   const handleSaveSyncConfig = async (e: React.FormEvent) => {
@@ -329,7 +391,7 @@ export function AdminPanelClient({
               required
               value={loginEmail}
               onChange={(e) => setLoginEmail(e.target.value)}
-              placeholder="admin@nichot.com"
+              placeholder={isEn ? "name@domain.com" : "nom@domaine.com"}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
             />
           </div>
@@ -461,6 +523,24 @@ export function AdminPanelClient({
         >
           {isEn ? "Orders & revenue" : "Commandes & revenus"}
         </button>
+        {isSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("users")}
+            className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+              activeTab === "users"
+                ? "bg-[#0F2A4A] text-white"
+                : "border border-slate-200 bg-white text-slate-700"
+            }`}
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {isEn
+                ? `Users & Roles (${users.length})`
+                : `Utilisateurs & Rôles (${users.length})`}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Tab 1: Sync configuration */}
@@ -952,6 +1032,213 @@ export function AdminPanelClient({
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {/* Tab 4: Super Admin User & Role Management */}
+      {activeTab === "users" && isSuperAdmin && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-[#0F2A4A]">
+                {isEn
+                  ? "Administrator & Super Admin Governance"
+                  : "Gestion des Administrateurs & Super Admins"}
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {isEn
+                  ? "Grant or revoke admin privileges and appoint another Super Admin account."
+                  : "Attribuez ou retirez le rôle administrateur à des utilisateurs et désignez d'autres super administrateurs."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs font-bold">
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">
+                {users.filter((u) => u.role === "super_admin").length}{" "}
+                {isEn ? "Super Admin(s)" : "Super Admin(s)"}
+              </span>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-900">
+                {users.filter((u) => u.role === "admin").length}{" "}
+                {isEn ? "Admin(s)" : "Admin(s)"}
+              </span>
+            </div>
+          </div>
+
+          {roleNotice && (
+            <p
+              className={`mt-4 rounded-xl p-3 text-sm font-bold ${
+                roleNotice.type === "success"
+                  ? "bg-emerald-50 text-emerald-900"
+                  : "bg-red-50 text-red-800"
+              }`}
+            >
+              {roleNotice.text}
+            </p>
+          )}
+
+          <div className="mt-4">
+            <label htmlFor="admin-user-search" className="sr-only">
+              {isEn ? "Search users by name or email" : "Rechercher par nom ou e-mail"}
+            </label>
+            <input
+              id="admin-user-search"
+              type="search"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder={
+                isEn
+                  ? "Filter users by name or email..."
+                  : "Filtrer les utilisateurs par nom ou e-mail..."
+              }
+              className="min-h-[48px] w-full max-w-md rounded-xl border border-slate-300 px-3.5 text-sm"
+            />
+          </div>
+
+          {(() => {
+            const superAdminsCount = users.filter((u) => u.role === "super_admin").length;
+            const query = userSearch.trim().toLowerCase();
+            const filteredUsers = query
+              ? users.filter(
+                  (u) =>
+                    u.email.toLowerCase().includes(query) ||
+                    u.fullName.toLowerCase().includes(query)
+                )
+              : users;
+
+            if (filteredUsers.length === 0) {
+              return (
+                <p className="mt-6 text-sm text-slate-600">
+                  {isEn
+                    ? "No users match this filter."
+                    : "Aucun utilisateur ne correspond à cette recherche."}
+                </p>
+              );
+            }
+
+            return (
+              <div className="mt-5 space-y-3">
+                {filteredUsers.map((u) => {
+                  const busy = roleBusyUserId === u.id;
+                  const isSelf = currentUserId === u.id;
+                  const roleBadge =
+                    u.role === "super_admin"
+                      ? {
+                          label: "Super Admin",
+                          cls: "bg-amber-100 text-amber-900",
+                        }
+                      : u.role === "admin"
+                        ? {
+                            label: "Admin",
+                            cls: "bg-emerald-100 text-emerald-900",
+                          }
+                        : {
+                            label: isEn ? "User" : "Utilisateur",
+                            cls: "bg-slate-100 text-slate-700",
+                          };
+
+                  return (
+                    <div
+                      key={u.id}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-[#FAF9F6] p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-[#0F2A4A]">{u.fullName}</p>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${roleBadge.cls}`}
+                          >
+                            {roleBadge.label}
+                          </span>
+                          {isSelf && (
+                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-900">
+                              {isEn ? "You" : "Vous"}
+                            </span>
+                          )}
+                          {!u.emailVerified && (
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              {isEn ? "Unverified" : "Non vérifié"}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-600">{u.email}</p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {u.role === "user" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleChangeUserRole(u.id, "admin")}
+                              className="min-h-[40px] rounded-xl bg-[#0D9488] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-60"
+                            >
+                              {isEn ? "Grant Admin" : "Nommer Admin"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleChangeUserRole(u.id, "super_admin")}
+                              className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                            >
+                              {isEn ? "Set Super Admin" : "Définir Super Admin"}
+                            </button>
+                          </>
+                        )}
+
+                        {u.role === "admin" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleChangeUserRole(u.id, "user")}
+                              className="min-h-[40px] rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 hover:bg-red-100 disabled:opacity-60"
+                            >
+                              {isEn ? "Demote to User" : "Rétrograder en Utilisateur"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleChangeUserRole(u.id, "super_admin")}
+                              className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                            >
+                              {isEn ? "Set Super Admin" : "Définir Super Admin"}
+                            </button>
+                          </>
+                        )}
+
+                        {u.role === "super_admin" &&
+                          (superAdminsCount > 1 ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleChangeUserRole(u.id, "admin")}
+                                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                              >
+                                {isEn ? "Demote to Admin" : "Rétrograder en Admin"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleChangeUserRole(u.id, "user")}
+                                className="min-h-[40px] rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 hover:bg-red-100 disabled:opacity-60"
+                              >
+                                {isEn ? "Demote to User" : "Rétrograder en Utilisateur"}
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs font-semibold text-slate-500">
+                              {isEn
+                                ? "Primary Super Admin (protected)"
+                                : "Super Admin principal (protégé)"}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </section>
       )}
     </div>

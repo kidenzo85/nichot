@@ -26,6 +26,11 @@ import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { resolveJobContactEmail } from "@/lib/job-email";
+import {
+  INITIAL_SUPER_ADMIN_EMAIL,
+  isValidUserRole,
+  type UserRole,
+} from "@/lib/roles";
 import type {
   BlogPostRecord,
   ContentLocale,
@@ -678,7 +683,7 @@ function toNullableIso(d: Date | string | null | undefined): string | null {
 function mapNeonUserRow(row: typeof users.$inferSelect): UserRecord {
   return {
     ...row,
-    role: row.role as "user" | "admin",
+    role: isValidUserRole(row.role) ? row.role : "user",
     emailVerified: Boolean(row.emailVerified),
     emailVerifiedAt: toNullableIso(row.emailVerifiedAt),
     verificationTokenHash: row.verificationTokenHash ?? null,
@@ -689,6 +694,91 @@ function mapNeonUserRow(row: typeof users.$inferSelect): UserRecord {
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
+}
+
+const ROLE_SORT_ORDER: Record<UserRole, number> = {
+  super_admin: 0,
+  admin: 1,
+  user: 2,
+};
+
+export async function listUsers(): Promise<UserRecord[]> {
+  if (!isNeonConfigured()) {
+    return [...readLocalSnapshot().users].sort((a, b) => {
+      const roleDiff = ROLE_SORT_ORDER[a.role] - ROLE_SORT_ORDER[b.role];
+      if (roleDiff !== 0) return roleDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db.select().from(users).orderBy(desc(users.createdAt));
+  return rows.map(mapNeonUserRow).sort((a, b) => {
+    const roleDiff = ROLE_SORT_ORDER[a.role] - ROLE_SORT_ORDER[b.role];
+    if (roleDiff !== 0) return roleDiff;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+export async function countSuperAdmins(): Promise<number> {
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().users.filter((u) => u.role === "super_admin").length;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db.select({ id: users.id }).from(users).where(eq(users.role, "super_admin"));
+  return rows.length;
+}
+
+export async function hasAnySuperAdmin(): Promise<boolean> {
+  return (await countSuperAdmins()) > 0;
+}
+
+export async function updateUserRole(
+  userId: string,
+  role: UserRole
+): Promise<UserRecord | null> {
+  const nowIso = new Date().toISOString();
+  const grantAllAccess = role === "admin" || role === "super_admin";
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx < 0) return null;
+    snap.users[idx] = {
+      ...snap.users[idx],
+      role,
+      ...(grantAllAccess ? { hasAllAccessPass: true } : {}),
+      updatedAt: nowIso,
+    };
+    writeLocalSnapshot(snap);
+    return snap.users[idx];
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .update(users)
+    .set({
+      role,
+      ...(grantAllAccess ? { hasAllAccessPass: true } : {}),
+      updatedAt: new Date(nowIso),
+    })
+    .where(eq(users.id, userId));
+  return getUserById(userId);
+}
+
+export async function ensureInitialSuperAdminForUser(
+  user: UserRecord
+): Promise<UserRecord> {
+  if (
+    user.email.trim().toLowerCase() !== INITIAL_SUPER_ADMIN_EMAIL ||
+    user.role === "super_admin"
+  ) {
+    return user;
+  }
+  if (await hasAnySuperAdmin()) {
+    return user;
+  }
+  return (await updateUserRole(user.id, "super_admin")) ?? user;
 }
 
 export async function getUserByEmail(email: string): Promise<UserRecord | null> {

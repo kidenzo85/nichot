@@ -6,7 +6,7 @@ import {
   saveProcedureProgress,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isAdminRole } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
   const unlocked = Boolean(
     user &&
-      (user.role === "admin" ||
+      (isAdminRole(user.role) ||
         user.hasAllAccessPass ||
         user.unlockedProgramSlugs.includes(programSlug))
   );
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
 
     const hasAccess = Boolean(
       user &&
-        (user.role === "admin" ||
+        (isAdminRole(user.role) ||
           user.hasAllAccessPass ||
           user.unlockedProgramSlugs.includes(program.slug))
     );

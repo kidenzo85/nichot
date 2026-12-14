@@ -8,15 +8,19 @@ import { SiteHeader } from "@/components/site-header";
 import { CvStudioClient } from "@/components/cv-studio-client";
 import { AccountPortalClient } from "@/components/account-portal-client";
 import { VerifyEmailClient } from "@/components/verify-email-client";
+import { CostSimulatorClient } from "@/components/cost-simulator-client";
+import { SiteFooter } from "@/components/site-footer";
+import { AdminPanelClient } from "@/components/admin-panel-client";
 import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 
 const mockRefresh = vi.fn();
+const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: mockPush,
     refresh: mockRefresh,
   }),
   usePathname: () => "/",
@@ -26,6 +30,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   mockRefresh.mockReset();
+  mockPush.mockReset();
 });
 
 describe("Composants UI & Accessibilité UX", () => {
@@ -336,3 +341,222 @@ describe("Studio CV : modèles modernes et conformité programme", () => {
     expect(queryByText("Moderne Bicolonne")).not.toBeInTheDocument();
   });
 });
+
+describe("Simulateur de coûts : options et postes adaptés par programme", () => {
+  it("masque la case test de langue et adapte le libellé pour Lituanie MIGRIS et Émirats MOFAIC", () => {
+    const { getByLabelText, getByText, queryByText } = render(
+      <CostSimulatorClient
+        countries={INITIAL_COUNTRIES}
+        programs={INITIAL_PROGRAMS}
+        initialProgramSlug="lituanie-permis-travail-migris"
+        initialDepartureZone="afrique_centrale"
+      />
+    );
+
+    expect(
+      getByText("Apostille / légalisation & traductions certifiées")
+    ).toBeInTheDocument();
+    expect(queryByText(/TEF|IELTS|WES|Anabin/i)).not.toBeInTheDocument();
+    expect(
+      getByText(/Mon casier judiciaire et mon diplôme sont déjà apostillés et traduits/i)
+    ).toBeInTheDocument();
+
+    fireEvent.change(getByLabelText(/Choisis le pays et le programme/i), {
+      target: { value: "emirats-visa-travail-green-visa" },
+    });
+
+    expect(
+      getByText("Attestation / légalisation de diplôme MOFAIC")
+    ).toBeInTheDocument();
+    expect(queryByText(/TEF|IELTS|WES|Anabin/i)).not.toBeInTheDocument();
+  });
+
+  it("affiche IELTS/PTE sans TEF ni WES pour Nouvelle-Zélande AEWV et réinitialise les cases au changement", () => {
+    const { getByLabelText, getByText, queryByText } = render(
+      <CostSimulatorClient
+        countries={INITIAL_COUNTRIES}
+        programs={INITIAL_PROGRAMS}
+        initialProgramSlug="canada-entree-express"
+        initialDepartureZone="afrique_centrale"
+      />
+    );
+
+    const langCheckbox = getByLabelText(
+      /J'ai déjà passé mon test de langue/i
+    ) as HTMLInputElement;
+    fireEvent.click(langCheckbox);
+    expect(langCheckbox.checked).toBe(true);
+
+    fireEvent.change(getByLabelText(/Choisis le pays et le programme/i), {
+      target: { value: "nouvelle-zelande-aewv" },
+    });
+
+    expect(
+      getByText("Test d'anglais (IELTS / PTE) & traductions certifiées")
+    ).toBeInTheDocument();
+    expect(queryByText(/TEF|WES|Anabin/i)).not.toBeInTheDocument();
+
+    const nzLangCheckbox = getByLabelText(
+      /J'ai déjà mon test d'anglais \(IELTS \/ PTE\)/i
+    ) as HTMLInputElement;
+    expect(nzLangCheckbox.checked).toBe(false);
+  });
+});
+
+describe("Point discret Admin (5 clics) & Gouvernance Super Admin UI", () => {
+  it("supprime tout lien public Administration du header/footer et déclenche le gate au 5e clic", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, data: { unlocked: true } }), {
+        status: 200,
+      })
+    );
+
+    const { queryByText, getByTestId } = render(
+      <div>
+        <SiteHeader
+          syncIntervalMinutes={15}
+          lastSyncLabel="à l'instant"
+          userRole="super_admin"
+          userName="Fabrice William"
+        />
+        <SiteFooter syncIntervalMinutes={15} lastSyncLabel="à l'instant" userRole={null} />
+      </div>
+    );
+
+    expect(queryByText(/Administration & Synchro/i)).not.toBeInTheDocument();
+    expect(queryByText(/^Admin$/i)).not.toBeInTheDocument();
+
+    const dot = getByTestId("discrete-admin-dot");
+    for (let i = 0; i < 4; i += 1) {
+      fireEvent.click(dot);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    fireEvent.click(dot);
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/admin/gate",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+    expect(mockPush).toHaveBeenCalledWith("/admin");
+  });
+
+  it("redirige directement vers /admin au 5e clic quand fabricewilliam73@gmail.com (super_admin) est authentifié", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch");
+    const { getByTestId } = render(
+      <SiteFooter
+        syncIntervalMinutes={15}
+        lastSyncLabel="à l'instant"
+        userRole="super_admin"
+      />
+    );
+
+    const dot = getByTestId("discrete-admin-dot");
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.click(dot);
+    }
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/admin");
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("affiche l'onglet Utilisateurs & Rôles uniquement au super_admin et masque admin@nichot.com", () => {
+    const { queryByPlaceholderText } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={false}
+        initialSettings={null}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={null}
+        initialOrders={[]}
+      />
+    );
+    expect(queryByPlaceholderText("admin@nichot.com")).not.toBeInTheDocument();
+    cleanup();
+
+    const sampleUsers = [
+      {
+        id: "u-super",
+        email: "fabricewilliam73@gmail.com",
+        fullName: "Fabrice William",
+        role: "super_admin" as const,
+        originCountry: "cameroun",
+        targetCountry: "canada",
+        profession: "Fondateur",
+        experienceYears: 6,
+        languages: ["Français"],
+        cvCredits: 10,
+        hasAllAccessPass: true,
+        unlockedProgramSlugs: [],
+        emailVerified: true,
+        emailVerifiedAt: new Date().toISOString(),
+        verificationSentAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "u-member",
+        email: "candidat@exemple.com",
+        fullName: "Samuel Ndongo",
+        role: "user" as const,
+        originCountry: "cameroun",
+        targetCountry: "canada",
+        profession: "Ingénieur",
+        experienceYears: 4,
+        languages: ["Français"],
+        cvCredits: 1,
+        hasAllAccessPass: false,
+        unlockedProgramSlugs: [],
+        emailVerified: true,
+        emailVerifiedAt: new Date().toISOString(),
+        verificationSentAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+
+    const { getByRole, getByText } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={true}
+        currentUserRole="super_admin"
+        currentUserId="u-super"
+        initialUsers={sampleUsers}
+        initialSettings={{
+          id: "default",
+          intervalMinutes: 15,
+          autoSyncEnabled: true,
+          syncJobsEnabled: true,
+          syncProgramsEnabled: true,
+          syncBlogCacheEnabled: true,
+          lastSyncAt: new Date().toISOString(),
+          nextSyncAt: new Date(Date.now() + 900_000).toISOString(),
+          lastStatus: "success",
+          updatedAt: new Date().toISOString(),
+        }}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={{
+          countriesCount: 16,
+          programsCount: 13,
+          jobsCount: 10,
+          blogPostsCount: 16,
+          ordersCount: 0,
+          totalRevenueEur: 0,
+          totalRevenueXaf: 0,
+        }}
+        initialOrders={[]}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: /Utilisateurs & Rôles/i }));
+    expect(getByText("fabricewilliam73@gmail.com")).toBeInTheDocument();
+    expect(getByRole("button", { name: /Nommer Admin/i })).toBeInTheDocument();
+    expect(getByRole("button", { name: /Définir Super Admin/i })).toBeInTheDocument();
+  });
+});
+
+

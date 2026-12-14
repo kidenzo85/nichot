@@ -7,7 +7,7 @@ import {
   getProgramBySlug,
   getUserById,
 } from "@/db/repository";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeProgram } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -47,7 +47,7 @@ export async function ProgramDetailView({
     const user = await getUserById(session.userId);
     if (
       user &&
-      (user.role === "admin" ||
+      (isAdminRole(user.role) ||
         user.hasAllAccessPass ||
         user.unlockedProgramSlugs.includes(program.slug))
     ) {

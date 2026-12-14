@@ -11,7 +11,10 @@ import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 import { INITIAL_MULTINATIONAL_ALERTS } from "@/db/seed-multinationals";
 import { PASSPORT_MOBILITY_PROFILES } from "@/db/seed-passports";
-import { simulateImmigrationCost } from "@/lib/cost-simulator";
+import {
+  getProgramPreparationConfig,
+  simulateImmigrationCost,
+} from "@/lib/cost-simulator";
 import {
   VISITOR_COUNTRY_OPTIONS,
   getVisitorCountryOption,
@@ -162,6 +165,97 @@ describe("Simulateur de coûts, Géolocalisation & Nouveaux Modules", () => {
       soloResult.proofOfFundsEur
     );
     expect(familyWithOfferResult.proofOfFundsEur).toBe(0);
+  });
+
+  it("adapte précisément les tests de langue et équivalences diplômes aux règles de chaque programme", () => {
+    const noLanguageSlugs = [
+      "lituanie-permis-travail-migris",
+      "france-passeport-talent",
+      "chine-visa-z-permis-travail",
+      "russie-specialiste-hqs-vks",
+      "portugal-visa-recherche-emploi",
+      "emirats-visa-travail-green-visa",
+    ];
+
+    for (const slug of noLanguageSlugs) {
+      const program = INITIAL_PROGRAMS.find((p) => p.slug === slug);
+      expect(program, `Programme manquant: ${slug}`).toBeDefined();
+      if (!program) continue;
+
+      const prep = getProgramPreparationConfig(slug);
+      expect(prep.languageRequirement).toBe("none");
+
+      const base = simulateImmigrationCost(program, {
+        familyType: "solo",
+        childrenCount: 0,
+        departureZone: "afrique_centrale",
+        hasLanguageTest: false,
+        hasDiplomaEval: false,
+        hasJobOffer: false,
+        includeFlightAndHousing: true,
+      });
+      const toggledLang = simulateImmigrationCost(program, {
+        familyType: "solo",
+        childrenCount: 0,
+        departureZone: "afrique_centrale",
+        hasLanguageTest: true,
+        hasDiplomaEval: false,
+        hasJobOffer: false,
+        includeFlightAndHousing: true,
+      });
+
+      expect(base.preparationFeesEur).toBe(toggledLang.preparationFeesEur);
+      expect(base.lineItems[1].label).not.toMatch(/TEF|IELTS/i);
+      expect(base.lineItems[1].label).not.toMatch(/WES|Anabin/i);
+    }
+
+    const nz = INITIAL_PROGRAMS.find((p) => p.slug === "nouvelle-zelande-aewv")!;
+    const nzResult = simulateImmigrationCost(nz, {
+      familyType: "solo",
+      childrenCount: 0,
+      departureZone: "afrique_centrale",
+      hasLanguageTest: false,
+      hasDiplomaEval: false,
+      hasJobOffer: false,
+      includeFlightAndHousing: true,
+    });
+    expect(nzResult.lineItems[1].label).toContain("IELTS");
+    expect(nzResult.lineItems[1].label).not.toMatch(/TEF|WES|Anabin/i);
+    expect(nzResult.lineItems[1].amountEur).toBe(340);
+
+    const canadaWork = INITIAL_PROGRAMS.find(
+      (p) => p.slug === "canada-contrat-travail-eimt"
+    )!;
+    const canadaWorkPrep = getProgramPreparationConfig(canadaWork.slug);
+    expect(canadaWorkPrep.credentialRequirement).toBe("none");
+    const canadaWorkResult = simulateImmigrationCost(canadaWork, {
+      familyType: "couple",
+      childrenCount: 0,
+      departureZone: "afrique_centrale",
+      hasLanguageTest: false,
+      hasDiplomaEval: false,
+      hasJobOffer: true,
+      includeFlightAndHousing: true,
+    });
+    expect(canadaWorkResult.lineItems[1].amountEur).toBe(280);
+    expect(canadaWorkResult.lineItems[1].label).not.toContain("WES");
+
+    const germany = INITIAL_PROGRAMS.find((p) => p.slug === "allemagne-chancenkarte")!;
+    const germanyEn = simulateImmigrationCost(
+      germany,
+      {
+        familyType: "solo",
+        childrenCount: 0,
+        departureZone: "afrique_centrale",
+        hasLanguageTest: false,
+        hasDiplomaEval: false,
+        hasJobOffer: false,
+        includeFlightAndHousing: true,
+      },
+      "en"
+    );
+    expect(germanyEn.lineItems[1].label).toContain("Anabin/ZAB");
+    expect(germanyEn.lineItems[1].label).not.toMatch(/TEF|WES/i);
   });
 
   it("détecte le pays du visiteur sur la liste mondiale et priorise les éléments locaux", () => {

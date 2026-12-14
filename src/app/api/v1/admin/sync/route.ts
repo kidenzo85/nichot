@@ -2,6 +2,7 @@ import { z } from "zod";
 import { checkNeonHealth } from "@/db";
 import {
   getSyncSettings,
+  getUserById,
   listBlogPosts,
   listCountries,
   listJobs,
@@ -11,7 +12,7 @@ import {
   updateSyncSettings,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { runScheduledSync } from "@/lib/sync-engine";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +22,11 @@ async function ensureAdmin() {
   if (!session) {
     return { error: apiError("UNAUTHORIZED", "Connexion administrateur requise.", 401) };
   }
-  if (session.role !== "admin") {
+  const user = await getUserById(session.userId);
+  if (!user || !isAdminRole(user.role)) {
     return { error: apiError("FORBIDDEN", "Accès réservé aux administrateurs.", 403) };
   }
-  return { session };
+  return { session, user };
 }
 
 export async function GET() {

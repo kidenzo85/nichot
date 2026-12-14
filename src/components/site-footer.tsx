@@ -1,17 +1,63 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
+import { isAdminRole, type UserRole } from "@/lib/roles";
 
 interface SiteFooterProps {
   syncIntervalMinutes: number;
   lastSyncLabel: string;
+  userRole?: UserRole | null;
 }
 
-export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterProps) {
+const DISCRETE_CLICK_THRESHOLD = 5;
+const DISCRETE_CLICK_WINDOW_MS = 5000;
+
+export function SiteFooter({
+  syncIntervalMinutes,
+  lastSyncLabel,
+  userRole = null,
+}: SiteFooterProps) {
+  const router = useRouter();
   const { locale } = useLocale();
   const isEn = locale === "en";
+  const clickTimestampsRef = useRef<number[]>([]);
+  const unlockingRef = useRef(false);
+
+  const handleDiscreteDotClick = async () => {
+    if (unlockingRef.current) return;
+    const now = Date.now();
+    const recent = clickTimestampsRef.current.filter(
+      (ts) => now - ts <= DISCRETE_CLICK_WINDOW_MS
+    );
+    recent.push(now);
+    clickTimestampsRef.current = recent;
+
+    if (recent.length < DISCRETE_CLICK_THRESHOLD) {
+      return;
+    }
+
+    clickTimestampsRef.current = [];
+    unlockingRef.current = true;
+    const adminPath = localizedHref("admin", locale);
+
+    try {
+      if (isAdminRole(userRole)) {
+        router.push(adminPath);
+        router.refresh();
+        return;
+      }
+
+      await fetch("/api/v1/admin/gate", { method: "POST" });
+      router.push(adminPath);
+      router.refresh();
+    } finally {
+      unlockingRef.current = false;
+    }
+  };
 
   const scamGuideHref = localizedHref("blogDetail", locale, {
     slug: isEn
@@ -153,11 +199,6 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
                 {isEn ? "My Applicant Account" : "Mon espace candidat"}
               </Link>
             </li>
-            <li>
-              <Link href={localizedHref("admin", locale)} className="hover:text-white hover:underline">
-                {isEn ? "Admin & Sync Monitor" : "Administration & Synchro"}
-              </Link>
-            </li>
           </ul>
         </div>
       </div>
@@ -169,11 +210,23 @@ export function SiteFooter({ syncIntervalMinutes, lastSyncLabel }: SiteFooterPro
             ? "Structured from official government immigration portals: we never sell visas or fake job contracts."
             : "Informations basées sur les portails officiels gouvernementaux : nous ne vendons jamais de visa ni de contrat fictif."}
         </p>
-        <p>
-          {isEn
-            ? "Nichot · Global careers & official procedures"
-            : "Nichot · Mobilité professionnelle & procédures officielles"}
-        </p>
+        <div className="flex items-center gap-0.5">
+          <span>Nichot</span>
+          <button
+            type="button"
+            data-testid="discrete-admin-dot"
+            aria-label="."
+            onClick={handleDiscreteDotClick}
+            className="inline-flex h-6 w-6 cursor-default select-none items-center justify-center rounded-full text-slate-500 transition hover:text-slate-300 focus:outline-none"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+          </button>
+          <span>
+            {isEn
+              ? "Global careers & official procedures"
+              : "Mobilité professionnelle & procédures officielles"}
+          </span>
+        </div>
       </div>
     </footer>
   );

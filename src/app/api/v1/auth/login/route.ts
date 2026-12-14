@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { getUserByEmail } from "@/db/repository";
+import { ensureInitialSuperAdminForUser, getUserByEmail } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { setSessionCookie, verifyPassword } from "@/lib/auth";
+import { clearAdminGateCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
 
 const loginSchema = z.object({
   email: z.string().email("Adresse e-mail invalide."),
@@ -21,28 +21,30 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await getUserByEmail(parsed.data.email);
-    if (!user) {
+    const rawUser = await getUserByEmail(parsed.data.email);
+    if (!rawUser) {
       return apiError("INVALID_CREDENTIALS", "E-mail ou mot de passe incorrect.", 401);
     }
 
-    const valid = await verifyPassword(parsed.data.password, user.passwordHash);
+    const valid = await verifyPassword(parsed.data.password, rawUser.passwordHash);
     if (!valid) {
       return apiError("INVALID_CREDENTIALS", "E-mail ou mot de passe incorrect.", 401);
     }
 
-    if (!user.emailVerified) {
+    if (!rawUser.emailVerified) {
       return apiError(
         "EMAIL_NOT_VERIFIED",
         "Votre adresse e-mail n'est pas encore confirmée. Saisissez votre code à 6 chiffres ou demandez un nouvel envoi.",
         403,
         {
-          email: user.email,
+          email: rawUser.email,
           requiresEmailVerification: true,
           verificationMethod: "otp",
         }
       );
     }
+
+    const user = await ensureInitialSuperAdminForUser(rawUser);
 
     await setSessionCookie({
       userId: user.id,
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
       fullName: user.fullName,
       role: user.role,
     });
+    await clearAdminGateCookie();
 
     return apiSuccess(
       {

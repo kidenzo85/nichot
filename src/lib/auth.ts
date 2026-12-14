@@ -2,14 +2,24 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import type { PublicUser, UserRecord } from "@/types/domain";
+import { isValidUserRole, type UserRole } from "@/lib/roles";
+
+export {
+  INITIAL_SUPER_ADMIN_EMAIL,
+  isAdminRole,
+  isSuperAdminRole,
+  isValidUserRole,
+  type UserRole,
+} from "@/lib/roles";
 
 export const SESSION_COOKIE_NAME = "nichot_session";
+export const ADMIN_GATE_COOKIE_NAME = "nichot_admin_gate";
 
 export interface SessionPayload {
   userId: string;
   email: string;
   fullName: string;
-  role: "user" | "admin";
+  role: UserRole;
 }
 
 export function toPublicUser(user: UserRecord): PublicUser {
@@ -66,7 +76,7 @@ export async function verifySessionToken(
       typeof payload.userId === "string" &&
       typeof payload.email === "string" &&
       typeof payload.fullName === "string" &&
-      (payload.role === "user" || payload.role === "admin")
+      isValidUserRole(payload.role)
     ) {
       return {
         userId: payload.userId,
@@ -103,4 +113,45 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);
+}
+
+export async function signAdminGateToken(): Promise<string> {
+  return new SignJWT({ adminGate: true })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(getJwtSecret());
+}
+
+export async function verifyAdminGateToken(token: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    return payload.adminGate === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function setAdminGateCookie(): Promise<void> {
+  const token = await signAdminGateToken();
+  const cookieStore = await cookies();
+  cookieStore.set(ADMIN_GATE_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 10,
+  });
+}
+
+export async function hasValidAdminGateCookie(): Promise<boolean> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(ADMIN_GATE_COOKIE_NAME)?.value;
+  if (!token) return false;
+  return verifyAdminGateToken(token);
+}
+
+export async function clearAdminGateCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(ADMIN_GATE_COOKIE_NAME);
 }

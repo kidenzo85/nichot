@@ -7,7 +7,7 @@ import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { SiteFooter } from "@/components/site-footer";
-import { getSyncSettings } from "@/db/repository";
+import { getSyncSettings, getUserById } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
@@ -90,6 +90,11 @@ export default async function RootLayout({
     })),
   ]);
 
+  const sessionUser = session
+    ? await getUserById(session.userId).catch(() => null)
+    : null;
+  const effectiveRole = sessionUser?.role ?? null;
+  const effectiveName = sessionUser?.fullName ?? session?.fullName ?? null;
   const lastSyncLabel = formatRelativeMinutes(syncSettings.lastSyncAt, locale);
 
   return (
@@ -101,8 +106,8 @@ export default async function RootLayout({
               <SiteHeader
                 syncIntervalMinutes={syncSettings.intervalMinutes}
                 lastSyncLabel={lastSyncLabel}
-                userRole={session?.role ?? null}
-                userName={session?.fullName ?? null}
+                userRole={effectiveRole}
+                userName={effectiveName}
               />
               <main className="mx-auto min-h-[70vh] max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
                 {children}
@@ -110,6 +115,7 @@ export default async function RootLayout({
               <SiteFooter
                 syncIntervalMinutes={syncSettings.intervalMinutes}
                 lastSyncLabel={lastSyncLabel}
+                userRole={effectiveRole}
               />
               <MobileBottomNav />
             </VisitorCountryProvider>

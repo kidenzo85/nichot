@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, Route, ShieldCheck, User } from "lucide-react";
+import { Briefcase, Compass, FileText, Globe2, Home, Newspaper, Route, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
 import { useLocale } from "./locale-provider";
@@ -10,20 +10,22 @@ import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import { localizedHref, switchLocalePathname } from "@/lib/i18n/routes";
 import { getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import type { CurrencyCode } from "@/types/domain";
+import type { UserRole } from "@/lib/roles";
 
 interface SiteHeaderProps {
   syncIntervalMinutes: number;
   lastSyncLabel: string;
-  userRole: "user" | "admin" | null;
+  userRole?: UserRole | null;
   userName: string | null;
 }
 
 export function SiteHeader({
   syncIntervalMinutes,
   lastSyncLabel,
-  userRole,
+  userRole: _userRole,
   userName,
 }: SiteHeaderProps) {
+  void _userRole;
   const pathname = usePathname() || "/";
   const { locale, alternatePath } = useLocale();
   const isEn = locale === "en";
@@ -193,16 +195,6 @@ export function SiteHeader({
           >
             {isEn ? "Packs & Pricing" : "Packs & Tarifs"}
           </Link>
-
-          {userRole === "admin" && (
-            <Link
-              href={localizedHref("admin", locale)}
-              className="hidden items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900 transition hover:bg-emerald-100 md:inline-flex"
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>Admin</span>
-            </Link>
-          )}
 
           <Link
             href={localizedHref("account", locale)}

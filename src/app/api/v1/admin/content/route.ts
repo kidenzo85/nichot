@@ -2,11 +2,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   createOrUpdateJob,
+  getUserById,
   upsertBlogPost,
   upsertMultinationalAlert,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import type {
   BlogPostRecord,
@@ -79,7 +80,8 @@ export async function POST(request: Request) {
   if (!session) {
     return apiError("UNAUTHORIZED", "Connexion requise.", 401);
   }
-  if (session.role !== "admin") {
+  const user = await getUserById(session.userId);
+  if (!user || !isAdminRole(user.role)) {
     return apiError("FORBIDDEN", "Accès administrateur requis.", 403);
   }
 

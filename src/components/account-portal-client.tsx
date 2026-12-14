@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, FileText, LogOut, Mail, ShieldCheck, Unlock } from "lucide-react";
+import { Briefcase, FileText, LogOut, Mail, Unlock } from "lucide-react";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import type {
   CountryRecord,
@@ -19,6 +19,7 @@ import { useLocale } from "./locale-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
+import { isAdminRole } from "@/lib/roles";
 
 interface AccountPortalClientProps {
   initialUser: PublicUser | null;
@@ -644,7 +645,7 @@ export function AccountPortalClient({
 
   const unlockedPrograms = programs.filter(
     (p) =>
-      user.role === "admin" ||
+      isAdminRole(user.role) ||
       user.hasAllAccessPass ||
       user.unlockedProgramSlugs.includes(p.slug)
   );
@@ -670,15 +671,6 @@ export function AccountPortalClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {user.role === "admin" && (
-            <Link
-              href={localizedHref("admin", locale)}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>{isEn ? "Open Admin Panel" : "Ouvrir Panneau Admin"}</span>
-            </Link>
-          )}
           <button
             type="button"
             onClick={handleLogout}

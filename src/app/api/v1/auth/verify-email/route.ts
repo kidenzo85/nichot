@@ -1,12 +1,13 @@
 import { z } from "zod";
 import {
+  ensureInitialSuperAdminForUser,
   getUserByEmail,
   incrementUserVerificationAttempts,
   markUserEmailVerified,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { checkRateLimit, getClientIp, VERIFY_IP_LIMIT } from "@/lib/anti-spam";
-import { setSessionCookie, toPublicUser } from "@/lib/auth";
+import { clearAdminGateCookie, setSessionCookie, toPublicUser } from "@/lib/auth";
 import {
   isValidOtpFormat,
   normalizeOtpCode,
@@ -123,10 +124,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const verifiedUser = await markUserEmailVerified(user.id);
-    if (!verifiedUser) {
+    const verifiedRaw = await markUserEmailVerified(user.id);
+    if (!verifiedRaw) {
       return apiError("NOT_FOUND", "Compte introuvable.", 404);
     }
+
+    const verifiedUser = await ensureInitialSuperAdminForUser(verifiedRaw);
 
     await setSessionCookie({
       userId: verifiedUser.id,
@@ -134,6 +137,7 @@ export async function POST(request: Request) {
       fullName: verifiedUser.fullName,
       role: verifiedUser.role,
     });
+    await clearAdminGateCookie();
 
     return apiSuccess(
       {

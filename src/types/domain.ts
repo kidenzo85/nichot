@@ -277,7 +277,7 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   fullName: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "super_admin";
   originCountry: string;
   targetCountry: string;
   profession: string;

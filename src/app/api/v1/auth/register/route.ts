@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { createUser, deleteUserById, getUserByEmail } from "@/db/repository";
+import {
+  createUser,
+  deleteUserById,
+  getUserByEmail,
+  hasAnySuperAdmin,
+} from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import {
   checkRateLimit,
@@ -11,7 +16,7 @@ import {
   REGISTER_IP_LIMIT,
   verifyEmailDomainHasMx,
 } from "@/lib/anti-spam";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, INITIAL_SUPER_ADMIN_EMAIL } from "@/lib/auth";
 import { createOtpChallenge, OTP_TTL_MINUTES } from "@/lib/email-verification";
 import { sendAccountOtpEmail } from "@/lib/mailer";
 import type { UserRecord } from "@/types/domain";
@@ -128,19 +133,22 @@ export async function POST(request: Request) {
     const passwordHash = await hashPassword(parsed.data.password);
     const otp = createOtpChallenge(cleanEmail);
 
+    const isInitialSuperAdmin =
+      cleanEmail === INITIAL_SUPER_ADMIN_EMAIL && !(await hasAnySuperAdmin());
+
     const user: UserRecord = {
       id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       email: cleanEmail,
       passwordHash,
       fullName: parsed.data.fullName.trim(),
-      role: "user",
+      role: isInitialSuperAdmin ? "super_admin" : "user",
       originCountry: parsed.data.originCountry,
       targetCountry: parsed.data.targetCountry,
       profession: parsed.data.profession.trim(),
       experienceYears: parsed.data.experienceYears,
       languages: parsed.data.languages,
       cvCredits: 1,
-      hasAllAccessPass: false,
+      hasAllAccessPass: isInitialSuperAdmin,
       unlockedProgramSlugs: [],
       emailVerified: false,
       emailVerifiedAt: null,

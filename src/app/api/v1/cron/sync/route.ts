@@ -1,5 +1,6 @@
+import { getUserById } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { runScheduledSync } from "@/lib/sync-engine";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,9 @@ async function isAuthorizedCronOrAdmin(request: Request): Promise<boolean> {
   }
 
   const session = await getCurrentSession();
-  return session?.role === "admin";
+  if (!session) return false;
+  const user = await getUserById(session.userId);
+  return isAdminRole(user?.role);
 }
 
 export async function GET(request: Request) {
