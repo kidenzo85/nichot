@@ -1,3 +1,5 @@
+import { resolveBlogImageUrl } from "./blog-images";
+
 /**
  * Convertit un document Markdown éditorial en HTML sémantique propre.
  * Élimine tout résidu d'astérisques orphelins ou de dièses bruts.
@@ -26,6 +28,13 @@ function sanitizeUrl(rawUrl: string): string {
 
 function formatInline(text: string): string {
   let out = escapeHtml(text.trim());
+
+  // Images inline éventuelles ![alt](url)
+  out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, url: string) => {
+    const resolved = resolveBlogImageUrl(url) ?? url;
+    const safeUrl = sanitizeUrl(resolved);
+    return `<img src="${safeUrl}" alt="${alt}" loading="lazy" decoding="async" />`;
+  });
 
   // Liens [texte](url)
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
@@ -99,6 +108,21 @@ export function markdownToBasicHtml(markdown: string): string {
     const line = lines[i].trim();
 
     if (!line) {
+      i += 1;
+      continue;
+    }
+
+    // Images autonomes ![alt](url)
+    const imageMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(line);
+    if (imageMatch) {
+      const altText = escapeHtml(imageMatch[1].trim());
+      const resolved = resolveBlogImageUrl(imageMatch[2].trim()) ?? imageMatch[2].trim();
+      const safeSrc = sanitizeUrl(resolved);
+      blocks.push(
+        `<figure><img src="${safeSrc}" alt="${altText}" loading="lazy" decoding="async" />${
+          altText ? `<figcaption>${altText}</figcaption>` : ""
+        }</figure>`
+      );
       i += 1;
       continue;
     }

@@ -44,6 +44,8 @@ const blogPayloadSchema = z.object({
   primaryKeyword: z.string().min(2),
   secondaryKeywords: z.array(z.string()).default([]),
   aioSummary: z.array(z.string()).default([]),
+  coverImageUrl: z.string().nullable().optional(),
+  coverImageAlt: z.string().nullable().optional(),
 });
 
 const multinationalPayloadSchema = z.object({
@@ -213,6 +215,8 @@ export async function POST(request: Request) {
       affiliateLinks: [],
       seoTitle: parsed.data.title,
       seoDescription: parsed.data.excerpt,
+      coverImageUrl: parsed.data.coverImageUrl ?? null,
+      coverImageAlt: parsed.data.coverImageAlt ?? null,
       isPublished: true,
       publishedAt: nowIso,
       updatedAt: nowIso,

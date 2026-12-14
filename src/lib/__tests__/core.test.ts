@@ -36,6 +36,18 @@ describe("Moteur Markdown SEO / AIO / GEO", () => {
     expect(html).not.toContain("**");
   });
 
+  it("compile les images Markdown ![alt](url) en figures sémantiques avec résolution Blob", () => {
+    const md =
+      "![Parcours officiel Arrima PSTQ 2026](/images/blog/chart-fr-canada-arrima-quebec.webp)";
+    const html = markdownToBasicHtml(md);
+
+    expect(html).toContain("<figure>");
+    expect(html).toContain(
+      "https://tgoaiadaqrxczn2l.public.blob.vercel-storage.com/blog/chart-fr-canada-arrima-quebec.webp"
+    );
+    expect(html).toContain("<figcaption>Parcours officiel Arrima PSTQ 2026</figcaption>");
+  });
+
   it("valide que tous les articles du blog respectent le protocole Zéro Trace d'IA", () => {
     const bannedPatterns = [
       "—",

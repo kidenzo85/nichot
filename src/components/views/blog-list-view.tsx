@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Clock, Languages, UserCheck } from "lucide-react";
 import { listBlogPosts } from "@/db/repository";
+import { resolveBlogImageUrl } from "@/lib/blog-images";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
@@ -24,18 +25,22 @@ export async function BlogListView({ locale }: { locale: Locale }) {
           : "Guides Pratiques Immigration & Carrière Nichot",
         url: pageUrl,
         inLanguage: locale,
-        blogPost: posts.map((post) => ({
-          "@type": "BlogPosting",
-          headline: post.title,
-          url: `${siteUrl}${localizedHref("blogDetail", locale, { slug: post.slug })}`,
-          datePublished: post.publishedAt,
-          dateModified: post.updatedAt,
-          inLanguage: post.locale,
-          author: {
-            "@type": "Person",
-            name: post.authorName,
-          },
-        })),
+        blogPost: posts.map((post) => {
+          const resolvedImg = resolveBlogImageUrl(post.coverImageUrl, siteUrl);
+          return {
+            "@type": "BlogPosting",
+            headline: post.title,
+            url: `${siteUrl}${localizedHref("blogDetail", locale, { slug: post.slug })}`,
+            ...(resolvedImg ? { image: resolvedImg } : {}),
+            datePublished: post.publishedAt,
+            dateModified: post.updatedAt,
+            inLanguage: post.locale,
+            author: {
+              "@type": "Person",
+              name: post.authorName,
+            },
+          };
+        }),
       },
       {
         "@type": "BreadcrumbList",
@@ -95,37 +100,58 @@ export async function BlogListView({ locale }: { locale: Locale }) {
       </header>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {posts.map((post) => (
-          <article
-            key={post.id}
-            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
-          >
-            <div>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                <span className="rounded-full bg-teal-50 px-3 py-1 text-[#0F766E]">
-                  {post.category}
-                </span>
-                <span className="inline-flex items-center gap-1 text-slate-500">
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  {post.readingTimeMinutes} min
-                </span>
+        {posts.map((post) => {
+          const coverSrc = resolveBlogImageUrl(post.coverImageUrl);
+          return (
+            <article
+              key={post.id}
+              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <div>
+                {coverSrc && (
+                  <Link
+                    href={localizedHref("blogDetail", locale, { slug: post.slug })}
+                    className="block aspect-[1200/630] w-full overflow-hidden border-b border-slate-100 bg-slate-100"
+                  >
+                    <img
+                      src={coverSrc}
+                      alt={post.coverImageAlt || post.title}
+                      width={1200}
+                      height={630}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition duration-300 hover:scale-[1.02]"
+                    />
+                  </Link>
+                )}
+
+                <div className="p-6 pb-0">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <span className="rounded-full bg-teal-50 px-3 py-1 text-[#0F766E]">
+                      {post.category}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      {post.readingTimeMinutes} min
+                    </span>
+                  </div>
+
+                  <h2 className="font-display text-xl font-bold leading-snug text-[#0F2A4A]">
+                    <Link
+                      href={localizedHref("blogDetail", locale, { slug: post.slug })}
+                      className="hover:underline"
+                    >
+                      {post.title}
+                    </Link>
+                  </h2>
+
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                    {post.excerpt}
+                  </p>
+                </div>
               </div>
 
-              <h2 className="font-display text-xl font-bold leading-snug text-[#0F2A4A]">
-                <Link
-                  href={localizedHref("blogDetail", locale, { slug: post.slug })}
-                  className="hover:underline"
-                >
-                  {post.title}
-                </Link>
-              </h2>
-
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
-                {post.excerpt}
-              </p>
-            </div>
-
-            <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="mt-5 border-t border-slate-100 p-6 pt-4">
               <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
                 <UserCheck className="h-3.5 w-3.5 text-[#0D9488]" aria-hidden="true" />
                 <span>
@@ -144,7 +170,8 @@ export async function BlogListView({ locale }: { locale: Locale }) {
               </Link>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

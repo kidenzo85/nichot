@@ -44,3 +44,10 @@ Règle stricte : n'utiliser **que** des mots-clés français sur les pages et ar
 8. **Portugal, Royaume-Uni, Australie (`uk-australia-portugal-work-visas-2026`)**
    - Principal : `visa recherche d emploi portugal 2026`
    - Secondaires : `travailler au royaume uni visa`, `travailler en australie visa`, `health and care visa royaume uni conditions`, `visa 482 australie skills in demand`, `visa d3 portugal travailleurs qualifiés`
+9. **Arrima Québec PSTQ (`canada-arrima-quebec-2026`)**
+   - Principal : `arrima quebec conditions 2026`
+   - Secondaires : `programme selection travailleurs qualifies quebec`, `combien coute csq quebec arrima 2026`, `capacite autonomie financiere quebec 2026`, `echelle quebecoise francais tef tcf`, `delai residence permanente apres csq`
+10. **Bourses Entièrement Financées 2026-2027 (`fully-funded-scholarships-2027`)**
+    - Principal : `bourse etude entierement financee 2026 2027`
+    - Secondaires : `bourse etude afrique francophone 2027`, `bourse gouvernementale europe chine canada 2027`, `erasmus mundus 1400 euros conditions`, `bourse france excellence eiffel montant 2026`, `calendrier candidatures bourses etrangeres`
+

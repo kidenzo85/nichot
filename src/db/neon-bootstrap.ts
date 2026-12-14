@@ -234,6 +234,8 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       affiliate_links JSONB NOT NULL,
       seo_title TEXT NOT NULL,
       seo_description TEXT NOT NULL,
+      cover_image_url TEXT,
+      cover_image_alt TEXT,
       is_published BOOLEAN NOT NULL DEFAULT TRUE,
       published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -243,6 +245,8 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'fr'`;
   await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS translation_group TEXT NOT NULL DEFAULT 'default'`;
   await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS secondary_keywords JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_image_url TEXT`;
+  await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_image_alt TEXT`;
   await sql`CREATE INDEX IF NOT EXISTS blog_posts_locale_group_idx ON blog_posts (locale, translation_group)`;
 
   await sql`
@@ -524,13 +528,13 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       INSERT INTO blog_posts (
         id, slug, locale, translation_group, title, excerpt, aio_summary, content_markdown, category, country_slug,
         author_name, author_role, reading_time_minutes, primary_keyword, secondary_keywords, faq,
-        affiliate_links, seo_title, seo_description, is_published
+        affiliate_links, seo_title, seo_description, cover_image_url, cover_image_alt, is_published
       ) VALUES (
         ${b.id}, ${b.slug}, ${b.locale}, ${b.translationGroup}, ${b.title}, ${b.excerpt}, ${JSON.stringify(b.aioSummary)}::jsonb,
         ${b.contentMarkdown}, ${b.category}, ${b.countrySlug}, ${b.authorName},
         ${b.authorRole}, ${b.readingTimeMinutes}, ${b.primaryKeyword}, ${JSON.stringify(b.secondaryKeywords)}::jsonb,
         ${JSON.stringify(b.faq)}::jsonb, ${JSON.stringify(b.affiliateLinks)}::jsonb,
-        ${b.seoTitle}, ${b.seoDescription}, ${b.isPublished}
+        ${b.seoTitle}, ${b.seoDescription}, ${b.coverImageUrl ?? null}, ${b.coverImageAlt ?? null}, ${b.isPublished}
       ) ON CONFLICT (slug) DO UPDATE SET
         locale = EXCLUDED.locale,
         translation_group = EXCLUDED.translation_group,
@@ -549,6 +553,8 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
         affiliate_links = EXCLUDED.affiliate_links,
         seo_title = EXCLUDED.seo_title,
         seo_description = EXCLUDED.seo_description,
+        cover_image_url = EXCLUDED.cover_image_url,
+        cover_image_alt = EXCLUDED.cover_image_alt,
         is_published = EXCLUDED.is_published,
         updated_at = NOW()
       WHERE blog_posts.id !~ '^blog-[0-9]{10,}$'

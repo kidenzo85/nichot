@@ -547,6 +547,8 @@ export async function listBlogPosts(
       locale: (p.locale === "en" ? "en" : "fr") as ContentLocale,
       translationGroup: p.translationGroup || p.slug,
       secondaryKeywords: Array.isArray(p.secondaryKeywords) ? p.secondaryKeywords : [],
+      coverImageUrl: p.coverImageUrl ?? null,
+      coverImageAlt: p.coverImageAlt ?? null,
     }));
     return posts.filter(
       (p) => (includeDrafts || p.isPublished) && (!locale || p.locale === locale)
@@ -567,6 +569,8 @@ export async function listBlogPosts(
       locale: (r.locale === "en" ? "en" : "fr") as ContentLocale,
       translationGroup: r.translationGroup || r.slug,
       secondaryKeywords: Array.isArray(r.secondaryKeywords) ? r.secondaryKeywords : [],
+      coverImageUrl: r.coverImageUrl ?? null,
+      coverImageAlt: r.coverImageAlt ?? null,
       publishedAt: toIso(r.publishedAt),
       updatedAt: toIso(r.updatedAt),
     }));
@@ -607,6 +611,8 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPostRecord | 
             locale: (r.locale === "en" ? "en" : "fr") as ContentLocale,
             translationGroup: r.translationGroup || r.slug,
             secondaryKeywords: Array.isArray(r.secondaryKeywords) ? r.secondaryKeywords : [],
+            coverImageUrl: r.coverImageUrl ?? null,
+            coverImageAlt: r.coverImageAlt ?? null,
             publishedAt: toIso(r.publishedAt),
             updatedAt: toIso(r.updatedAt),
           };
@@ -651,6 +657,8 @@ export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostReco
     .insert(blogPosts)
     .values({
       ...post,
+      coverImageUrl: post.coverImageUrl ?? null,
+      coverImageAlt: post.coverImageAlt ?? null,
       publishedAt: new Date(post.publishedAt),
       updatedAt: new Date(post.updatedAt),
     })
@@ -672,6 +680,8 @@ export async function upsertBlogPost(post: BlogPostRecord): Promise<BlogPostReco
         affiliateLinks: post.affiliateLinks,
         seoTitle: post.seoTitle,
         seoDescription: post.seoDescription,
+        coverImageUrl: post.coverImageUrl ?? null,
+        coverImageAlt: post.coverImageAlt ?? null,
         isPublished: post.isPublished,
         updatedAt: new Date(post.updatedAt),
       },

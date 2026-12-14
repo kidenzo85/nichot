@@ -25,6 +25,8 @@ Sur le terrain, la facture réelle avant le départ inclut quatre postes obligat
 
 Si vous décrochez un contrat hors Québec via **Mobilité Francophone (code de dispense C16)**, l'addition chute fortement : vous payez uniquement **155 $ CA** de permis de travail et **85 $ CA** de biométrie (240 $ CA, soit environ 162 €), tandis que l'entreprise canadienne règle 230 $ CA sur le Portail des employeurs sans avoir à lancer une Étude d'impact sur le marché du travail (EIMT).
 
+![Comparatif budgétaire IRCC 2026 : Entrée Express vs Mobilité Francophone C16](/images/blog/chart-fr-canada-express-entry.webp)
+
 ## Barème IRCC 2026 : Entrée Express vs Permis Mobilité Francophone
 
 | Poste officiel (barème IRCC 2026) | Entrée Express (RP Solo) | Couple sans enfant (RP) | Mobilité Francophone (Code C16) |
@@ -86,6 +88,8 @@ Chaque semaine, des candidats pourtant sélectionnés dans le bassin voient leur
     seoTitle: "Entrée Express Canada 2026 : Coût Réel & Preuve de Fonds",
     seoDescription:
       "Frais IRCC 2026 (1 525 $ CA), preuve de fonds (15 263 $ CA) et dispense Mobilité Francophone C16. Calculez votre budget exact dès maintenant.",
+    coverImageUrl: "/images/blog/cover-fr-canada-express-entry.webp",
+    coverImageAlt: "Illustration Entrée Express Canada 2026 : frais IRCC 1 525 $ CA, preuve de fonds 15 263 $ CA et permis C16",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -108,6 +112,8 @@ Chaque semaine, des candidats pourtant sélectionnés dans le bassin voient leur
 Pour **travailler en Lituanie** légalement en 2026, tout ressortissant hors Union européenne passe par le portail du Département de la Migration **MIGRIS ([migracija.lt](https://www.migracija.lt))**. Une fois la promesse d'embauche signée, l'entreprise lituanienne dépose en ligne une lettre de médiation (*Tarpininkavimo raštas*), qui génère un identifiant unique indispensable pour soumettre votre demande de permis de séjour temporaire (TRP) ou de **Carte Bleue européenne**.
 
 Selon le barème en vigueur sur [migracija.lt](https://www.migracija.lt), la taxe d'État s'élève à **220 € en examen standard** (décision sous 90 jours calendaires maximum) ou **440 € en traitement accéléré** (jusqu'à 45 jours selon le créneau biométrique disponible). Les formulaires se remplissent directement par le candidat en ligne, puis les empreintes sont relevées soit auprès d'un centre externe agréé (VFS Global dans les pays couverts), soit en Lituanie si vous disposez déjà d'un droit de séjour régulier.
+
+![Workflow officiel MIGRIS Lituanie en 4 étapes : médiation, taxe 220 euros et VFS](/images/blog/chart-fr-lithuania-migris.webp)
 
 ## Comparatif des voies d'emploi en Lituanie (Barème 2026)
 
@@ -170,6 +176,8 @@ Sur [migracija.lt](https://www.migracija.lt), vous pouvez contrôler l'existence
     seoTitle: "Travailler en Lituanie 2026 : Permis MIGRIS, Coûts & Visas",
     seoDescription:
       "Obtenez votre permis de travail en Lituanie via MIGRIS en 2026 : frais 220 € ou 440 €, médiation employeur, salaires et CV Europass sans agence.",
+    coverImageUrl: "/images/blog/cover-fr-lithuania-migris.webp",
+    coverImageAlt: "Illustration travailler en Lituanie 2026 : portail MIGRIS, frais 220 ou 440 euros et salaires nets",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -192,6 +200,8 @@ Sur [migracija.lt](https://www.migracija.lt), vous pouvez contrôler l'existence
 Pour occuper un **travail en Chine** ou obtenir un **visa pour travailler en Russie** en 2026, deux procédures publiques encadrent les cadres, ingénieurs et enseignants étrangers : le **Visa Z chinois (Catégorie A ou B)** appuyé sur une *Notification Letter of Foreigner's Work Permit*, et le statut russe de **Spécialiste Hautement Qualifié (HQS / VKS)** géré par le ministère de l'Intérieur (MVD). Travailler sous visa tourisme ou visa affaires expose dans les deux pays à une amende, une rétention administrative et une interdiction de retour de plusieurs années.
 
 En Chine, l'entrée en vigueur de la **Convention Apostille de La Haye** allège nettement la préparation des dossiers issus des pays signataires : un diplôme apostillé et un extrait de casier judiciaire de moins de 6 mois apostillé suffisent à l'entreprise chinoise pour demander la notification électronique auprès du bureau local des experts étrangers (SAFEA) en 10 à 15 jours ouvrés. En Russie, la filière HQS exonère l'employeur des quotas annuels de main-d'œuvre étrangère dès lors que le salaire contractuel dépasse le plancher trimestriel légal fixé par le MVD, avec une invitation officielle délivrée sous 14 à 30 jours ouvrés.
+
+![Tableau comparatif 2026 entre Visa Z Chine Catégorie B et statut HQS Russie](/images/blog/chart-fr-china-russia-visas.webp)
 
 ## Comparatif : Chine Visa Z (Catégorie B) vs Russie HQS (2026)
 
@@ -253,6 +263,8 @@ Une fois entré en Chine avec votre Visa Z, la loi impose deux formalités impé
     seoTitle: "Travail en Chine Visa Z & Russie HQS 2026 : Conditions",
     seoDescription:
       "Comparatif 2026 Visa Z Chine (catégorie B, apostille) et permis HQS Russie sans quota : délais, salaires nets et étapes légales complètes.",
+    coverImageUrl: "/images/blog/cover-fr-china-russia-visas.webp",
+    coverImageAlt: "Illustration Visa Z Chine et permis HQS Russie 2026 : critères SAFEA, MVD et Apostille",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -275,6 +287,8 @@ Une fois entré en Chine avec votre Visa Z, la loi impose deux formalités impé
 Un **CV format canadien gratuit** ou un *Resume* américain obéit aux lois nord-américaines d'équité devant l'emploi : aucune photo d'identité, aucune date de naissance, aucune mention de nationalité ni d'état civil ne doivent apparaître, et le document se calibre en **Lettre US (215,9 x 279,4 mm)** plutôt qu'en A4 européen. En Allemagne (*Lebenslauf*), en France ou au Cameroun, une photo sobre et un parcours daté mois par mois restent acceptés, voire attendus.
 
 Les échecs viennent autant de la technique que des usages locaux. Plus de 75 % des recruteurs internationaux trient les candidatures avec des **logiciels ATS (Applicant Tracking Systems)** comme Workday, Greenhouse, Lever ou Taleo. Ces extracteurs lisent le PDF de haut en bas, ligne par ligne : dès qu'un candidat exporte un modèle Canva rempli de zones de texte flottantes, d'icônes à la place des mots « Téléphone » ou « Compétences », ou de jauges en étoiles pour noter son anglais, l'ATS saute des blocs entiers. Un excellent ingénieur ou technicien reçoit alors un refus automatique sous 48 heures sans qu'un humain ait ouvert son fichier.
+
+![Comparatif des standards CV ATS dans 5 destinations : Lettre US, Europass et Lebenslauf](/images/blog/chart-fr-ats-resume-standards.webp)
 
 ## Comparatif des normes CV officielles dans 5 destinations clés (2026)
 
@@ -335,6 +349,8 @@ Envoyer le même PDF à Montréal, Vilnius et Munich reste une erreur fréquente
     seoTitle: "CV Format Canadien Gratuit vs Europass : Règles ATS 2026",
     seoDescription:
       "Respectez les normes ATS de 16 pays en 2026 : CV Canada sans photo (Lettre US), Europass Lituanie, Lebenslauf Allemagne et export PDF gratuit.",
+    coverImageUrl: "/images/blog/cover-fr-ats-resume-standards.webp",
+    coverImageAlt: "Illustration CV format canadien gratuit vs Europass et filtres ATS multi-pays 2026",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -357,6 +373,8 @@ Envoyer le même PDF à Montréal, Vilnius et Munich reste une erreur fréquente
 En 2026, le **Passeport Talent France salaire minimum** pour la catégorie *Salarié qualifié* (désormais intitulée **Carte de séjour pluriannuelle Talent - Salarié qualifié** sur [service-public.fr](https://www.service-public.fr)) reste fixé à **39 582 € brut par an**, soit **3 298,50 € brut mensuels**. Pour en bénéficier dès la première entrée en France, le salarié doit présenter un diplôme de niveau Master (Bac+5 ou titre enregistré au RNCP niveau 7) et un contrat de travail supérieur à trois mois avec une entreprise établie en France.
 
 L'intérêt majeur de ce statut tient à une règle juridique méconnue : l'employeur français est **dispensé de solliciter une autorisation de travail auprès de la DREETS** (articles L.421-9 et suivants du CESEDA). Aucune publication préalable d'annonce sur France Travail pendant trois semaines ni preuve d'absence de candidat local ne sont requises. Le salarié dépose lui-même son dossier sur **France-Visas** ([france-visas.gouv.fr](https://france-visas.gouv.fr), frais consulaires **99 €**), reçoit un visa long séjour portant la mention Talent, puis demande sa carte de **4 ans** sur le portail **ANEF** avec un timbre fiscal OFII de **225 €**.
+
+![Seuils salariaux 2026 en France : Passeport Talent 39 582 euros vs Carte Bleue UE](/images/blog/chart-fr-france-talent-passport.webp)
 
 ## Comparatif : Talent Salarié Qualifié vs Carte Bleue UE vs Visa Salarié (2026)
 
@@ -416,6 +434,8 @@ Contrôlez bien les délais de rendez-vous TLScontact ou VFS Global dans votre p
     seoTitle: "Passeport Talent France 2026 : Salaire Minimum & Démarches",
     seoDescription:
       "Seuil officiel 2026 du Passeport Talent Salarié Qualifié (39 582 € brut/an), dispense DREETS, frais 99 € + 225 € et droits du conjoint. Guide.",
+    coverImageUrl: "/images/blog/cover-fr-france-talent-passport.webp",
+    coverImageAlt: "Illustration Passeport Talent France 2026 : salaire minimum 39 582 euros et dispense DREETS",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -438,6 +458,8 @@ Contrôlez bien les délais de rendez-vous TLScontact ou VFS Global dans votre p
 Pour savoir **comment vérifier un contrat de travail au Canada** ou dans un pays européen avant de verser de l'argent, deux vérifications publiques gratuites suffisent dans 95 % des cas : contrôler l'immatriculation juridique réelle de l'employeur dans le registre officiel du pays, puis vérifier le **numéro d'autorisation ou d'offre gouvernementale** (numéro d'offre commençant par « A » sur le Portail des employeurs ou numéro de dossier EIMT au Canada, numéro de lettre de médiation sur [migracija.lt](https://www.migracija.lt) en Lituanie, ou licence active sur le registre des sponsors du Home Office au Royaume-Uni).
 
 Les réseaux frauduleux utilisent presque toujours le même scénario : une offre séduisante avec billet gratuit et hébergement inclus envoyée depuis une adresse Gmail ou un numéro WhatsApp, suivie d'une demande urgente de 800 à 3 500 € pour « activer l'EIMT », « débloquer le code consulaire » ou « payer l'assurance contrat » par transfert mobile ou virement vers un particulier. Or la loi canadienne (IRCC et Emploi et Développement social Canada), les règles du Home Office britannique et le droit du travail émirati interdisent strictement de faire payer le recrutement ou le parrainage par le travailleur.
+
+![Protocole anti-arnaque en 4 contrôles pour vérifier un contrat de travail international](/images/blog/chart-fr-verify-job-offer.webp)
 
 ## Registres publics gratuits et coûts légaux par pays (2026)
 
@@ -498,6 +520,8 @@ Conservez les captures d'écran des échanges et ne versez aucun montant supplé
     seoTitle: "Comment Vérifier un Contrat de Travail au Canada en 2026",
     seoDescription:
       "Contrôlez gratuitement une offre d'emploi à l'étranger avant de payer : registres EIMT Canada, INSEE France, MIGRIS et barèmes légaux officiels.",
+    coverImageUrl: "/images/blog/cover-fr-verify-job-offer.webp",
+    coverImageAlt: "Illustration vérification de contrat de travail au Canada et à l'étranger anti-arnaque 2026",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -520,6 +544,8 @@ Conservez les captures d'écran des échanges et ne versez aucun montant supplé
 La **Chancenkarte Allemagne** (Carte des Chances, article 20a de la loi allemande sur le séjour) permet en 2026 aux travailleurs qualifiés hors Union européenne d'entrer en Allemagne pendant **12 mois sans offre d'emploi préalable** pour passer des entretiens et travailler jusqu'à **20 heures par semaine**. D'après le portail fédéral officiel *Make it in Germany* ([make-it-in-germany.com](https://www.make-it-in-germany.com)) et le ministère allemand des Affaires étrangères, le visa coûte **75 €** au consulat, et le compte bloqué (*Sperrkonto*) exige **1 091 € nets par mois**, soit **13 092 € pour une année complète**.
 
 Deux conditions préalables s'appliquent à tous les candidats : disposer d'une formation universitaire ou professionnelle reconnue d'au moins deux ans dans le pays d'obtention, et justifier soit d'un **niveau d'anglais certifié B2** (IELTS, TOEFL), soit d'un **niveau d'allemand A1** (Goethe-Institut, ÖSD, telc). Si la base **Anabin** (établissement classé H+ et intitulé exact équivalent) ou une attestation **ZAB** reconnaît votre diplôme comme pleinement équivalent en Allemagne, vous obtenez la Chancenkarte sans passer par le calcul de points. Sinon, vous devez atteindre **6 points** sur la grille officielle.
+
+![Répartition des 6 points de la Chancenkarte Allemagne 2026 sur Make it in Germany](/images/blog/chart-fr-germany-chancenkarte.webp)
 
 ## Barème officiel Chancenkarte 2026 : Voie directe vs Voie à 6 points
 
@@ -579,6 +605,8 @@ Une fois sur place, l'enregistrement de votre adresse à la mairie (*Anmeldung* 
     seoTitle: "Chancenkarte Allemagne 2026 : Points & Compte Bloqué",
     seoDescription:
       "Partez travailler en Allemagne avec la Chancenkarte 2026 : barème à 6 points, compte bloqué de 1 091 €/mois (13 092 €), Anabin et job 20 h/sem.",
+    coverImageUrl: "/images/blog/cover-fr-germany-chancenkarte.webp",
+    coverImageAlt: "Illustration Chancenkarte Allemagne 2026 : compte bloqué 13 092 euros, points et Anabin",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
@@ -601,6 +629,8 @@ Une fois sur place, l'enregistrement de votre adresse à la mairie (*Anmeldung* 
 En 2026, trois destinations attirent particulièrement les profils qualifiés en dehors du Canada : le **Portugal** grâce au **visa de recherche d'emploi de 120 jours** et au visa qualifié D3, le **Royaume-Uni** avec le **Skilled Worker / Health and Care Visa**, et l'**Australie** via le visa parrainé **Skills in Demand (sous-classe 482)**. Le bon choix dépend avant tout de votre trésorerie initiale, de votre métier et de votre score officiel en anglais.
 
 Au **Portugal**, le visa de recherche d'emploi ([vistos.mne.gov.pt](https://vistos.mne.gov.pt)) ne réclame aucun contrat signé au départ : après une déclaration d'intérêt en ligne auprès de l'agence publique de l'emploi **IEFP**, vous réglez **90 €** de visa consulaire et justifiez d'environ **2 610 €** d'épargne (trois salaires minimums portugais), ce qui vous autorise à chercher un employeur pendant 120 jours (prolongeables de 60 jours) avant de déposer votre titre auprès de l'**AIMA**. Au **Royaume-Uni** ([gov.uk](https://www.gov.uk)), le recrutement passe par un employeur détenteur d'une licence de sponsor qui délivre un *Certificate of Sponsorship (CoS)* ; les soignants éligibles au **Health and Care Worker Visa** obtiennent un traitement en **3 semaines** sans payer la surcharge médicale IHS de 1 035 £/an. En **Australie** ([immi.homeaffairs.gov.au](https://immi.homeaffairs.gov.au)), le visa **Skills in Demand (482)** (frais principaux **3 115 $ AU**) vise les métiers techniques, ingénieurs et soignants avec résidence permanente envisageable après deux ans.
+
+![Comparatif 2026 des visas travail Portugal 120 jours, Royaume-Uni Skilled Worker et Australie 482](/images/blog/chart-fr-uk-australia-portugal.webp)
 
 ## Comparatif officiel 2026 : Portugal vs Royaume-Uni vs Australie
 
@@ -660,8 +690,205 @@ Ni le Certificate of Sponsorship britannique ni la nomination australienne 482 n
     seoTitle: "Visa Recherche d'Emploi Portugal, UK & Australie en 2026",
     seoDescription:
       "Comparez 3 voies rapides en 2026 : Visa recherche emploi Portugal (120 j, 2 610 €), Skilled Worker Royaume-Uni et visa 482 Australie. Guide.",
+    coverImageUrl: "/images/blog/cover-fr-uk-australia-portugal.webp",
+    coverImageAlt: "Illustration comparatif visas travail Portugal, Royaume-Uni et Australie 2026",
     isPublished: true,
     publishedAt: PUBLISHED_AT,
     updatedAt: UPDATED_AT,
   },
+  {
+    id: "blog-fr-canada-arrima-quebec",
+    slug: "arrima-quebec-pstq-cout-csq-et-delais-2026",
+    locale: "fr",
+    translationGroup: "canada-arrima-quebec-2026",
+    title: "Arrima Québec (PSTQ) 2026 : Coût du CSQ, Autonomie Financière et Délais",
+    excerpt:
+      "Barèmes officiels MIFI et IRCC 2026 pour immigrer au Québec via Arrima (PSTQ) : frais de 940 $ CA, capacité financière de 3 957 $ CA et étape fédérale sans agence.",
+    aioSummary: [
+      "Tarif officiel MIFI 2026 : la demande de sélection permanente (CSQ) via le PSTQ dans Arrima coûte 940 $ CA pour le requérant principal et 201 $ CA par conjoint ou enfant à charge.",
+      "Capacité d'autonomie financière 2026 : un adulte seul signe un contrat d'autonomie de 3 957 $ CA pour les trois premiers mois (5 803 $ CA pour un couple), bien inférieur aux 15 263 $ CA d'Entrée Express.",
+      "Double étape Québec puis fédéral : après le CSQ, le dossier de résidence permanente sur canada.ca démarre à 1 590 $ CA (délai moyen IRCC d'environ 11 mois).",
+    ],
+    contentMarkdown: `## Comment fonctionne Arrima Québec (PSTQ) en 2026 et combien coûte le CSQ ?
+
+En 2026, le **Programme de sélection des travailleurs qualifiés (PSTQ)** géré sur le portail **Arrima** du ministère de l'Immigration, de la Francisation et de l'Intégration ([quebec.ca](https://www.quebec.ca)) remplace l'ancien PRTQ et sélectionne les candidats francophones souhaitant obtenir un **Certificat de sélection du Québec (CSQ)**. Créer et déposer une Déclaration d'intérêt dans Arrima coûte **0 $ CA**. Les frais provinciaux officiels ne s'appliquent qu'après réception d'une invitation : **940 $ CA** pour le demandeur principal et **201 $ CA** par conjoint ou enfant à charge selon la grille MIFI entrée en vigueur le 1er janvier 2026.
+
+Le parcours québécois se déroule en deux phases administratives distinctes. D'abord, le Québec évalue votre profil linguistique, votre diplôme, votre expérience et votre code CNP/FEER sur les quatre volets du PSTQ afin de délivrer le CSQ. Ensuite, vous transmettez ce CSQ à Immigration, Réfugiés et Citoyenneté Canada ([canada.ca](https://www.canada.ca)) pour la vérification médicale, sécuritaire et la carte de résidence permanente, dont les frais fédéraux démarrent à **1 590 $ CA** pour un adulte plus **85 $ CA** de biométrie (délai affiché par IRCC autour de **11 mois** en 2026).
+
+![Parcours officiel Arrima PSTQ 2026 en 4 étapes : français, déclaration, CSQ 940 $ CA et IRCC](/images/blog/chart-fr-canada-arrima-quebec.webp)
+
+## Barème officiel Québec PSTQ vs Entrée Express Fédéral (2026)
+
+| Poste officiel 2026 | Québec Arrima (PSTQ) | Entrée Express (Hors Québec) |
+| :--- | :--- | :--- |
+| Dépôt initial du profil | Gratuit (0 $ CA, valide 12 mois) | Gratuit (0 $ CA dans le bassin) |
+| Frais sélection provinciale (MIFI) | 940 $ CA (+ 201 $ CA par proche) | Aucun (hors désignation provinciale) |
+| Frais fédéraux IRCC (adulte solo) | À partir de 1 590 $ CA + 85 $ CA bio | 1 525 $ CA + 85 $ CA bio |
+| Preuve de fonds / autonomie (1 adulte) | 3 957 $ CA (contrat d'autonomie 3 mois) | 15 263 $ CA (fonds liquides FSW) |
+| Exigence français (FEER 0, 1, 2) | Oral niveau 7 et écrit niveau 5 (Échelle QC) | NCLC 7+ pour bonus et tirages français |
+
+Un avantage majeur du PSTQ pour les candidats francophones réside dans le **Contrat d'autonomie financière**. Au lieu d'immobiliser **15 263 $ CA** sur un relevé bancaire comme en Travailleurs qualifiés fédéral, le barème MIFI 2026 demande **3 957 $ CA** pour un adulte sans enfant, **5 803 $ CA** pour un couple sans enfant, **6 500 $ CA** pour un couple avec un enfant et **7 016 $ CA** avec deux enfants de moins de 18 ans (plus **1 845 $ CA** par enfant de 18 ans et plus).
+
+## Les 4 volets du PSTQ et les seuils de français vérifiés
+
+Le PSTQ couvre l'ensemble des métiers via quatre volets distincts : **Volet 1 (Haute qualification et compétences spécialisées, FEER 0, 1 ou 2)** exigeant au minimum le niveau 7 à l'oral et le niveau 5 à l'écrit selon l'Échelle québécoise ; **Volet 2 (Compétences intermédiaires et manuelles, FEER 3, 4 ou 5)** avec un seuil oral fixé au niveau 5 ; **Volet 3 (Professions réglementées)** soumis à l'avis de l'ordre professionnel concerné (avec un délai porté à un an pour déposer la demande complète si la reconnaissance est en cours) ; et **Volet 4 (Talents d'exception)**. Dans tous les volets hors dérogation, le conjoint accompagnant doit justifier au moins du **niveau 4 à l'oral en français**.
+
+## Plan d'action en 5 étapes pour monter votre dossier Arrima seul
+
+1. **Passer le TEF Canada, TCF Québec ou DALF** : privilégiez d'abord les épreuves de compréhension et d'expression orales, car atteindre le niveau 7+ conditionne l'accès aux volets qualifiés et au conjoint niveau 4.
+2. **Valider votre code CNP et votre ordre professionnel** : vérifiez si votre métier relève d'un ordre au Québec (infirmiers, ingénieurs, comptables CPA, électriciens CCQ) afin de choisir le bon volet dès l'inscription.
+3. **Remplir gratuitement votre Déclaration d'intérêt sur Arrima** : après création, vous disposez de 90 jours pour compléter et soumettre votre profil, puis de 30 jours pour accepter ou refuser une invitation reçue.
+4. **Rassembler le dossier PDF unique et passer le test des valeurs** : après acceptation, vous avez 60 jours (hors Volet 3 sans reconnaissance) pour téléverser toutes les pièces numérisées en couleur, régler les **940 $ CA** et obtenir l'Attestation des valeurs démocratiques québécoises.
+5. **Préparer l'étape fédérale et votre CV québécois** : chiffrez votre budget complet en FCFA, euros ou dollars canadiens dans le [simulateur de coût Nichot](/simulateur), adaptez votre profil sans photo sur le [Studio CV Canada](/cv-studio), suivez la checklist de la [fiche Arrima Québec](/pays/canada/canada-arrima-quebec) et consultez les [offres ouvertes au Canada](/emplois?country=canada).
+
+## Pièges administratifs fréquents qui entraînent un rejet
+
+Deux erreurs coûtent cher aux candidats sur Arrima. Premièrement, modifier sa profession principale après avoir accepté une invitation est interdit : si vous changez de code CNP, vous devez refuser l'invitation et mettre à jour la déclaration d'intérêt avant un nouveau tirage. Deuxièmement, le MIFI exige des documents numérisés en couleur réunis dans un fichier PDF lisible et rédigés en français ou en anglais (ou accompagnés d'une traduction certifiée). Ne payez jamais d'intermédiaire promettant une « invitation garantie » sur Arrima : le portail officiel précise qu'aucun représentant payant n'accorde de priorité de traitement.`,
+    category: "Budget & Québec",
+    countrySlug: "canada",
+    authorName: "Marc-Antoine Ndiaye",
+    authorRole: "Analyste Mobilité Canada",
+    readingTimeMinutes: 7,
+    primaryKeyword: "arrima quebec conditions 2026",
+    secondaryKeywords: [
+      "programme selection travailleurs qualifies quebec",
+      "combien coute csq quebec arrima 2026",
+      "capacite autonomie financiere quebec 2026",
+      "echelle quebecoise francais tef tcf",
+      "delai residence permanente apres csq",
+    ],
+    faq: [
+      {
+        question: "Combien coûte le CSQ sur Arrima (PSTQ) en 2026 ?",
+        answer:
+          "Selon le barème officiel MIFI en vigueur au 1er janvier 2026, les frais d'examen s'élèvent à 940 $ CA pour le requérant principal et 201 $ CA par conjoint ou enfant à charge, après une déclaration d'intérêt gratuite.",
+      },
+      {
+        question: "Quel est le montant d'autonomie financière exigé par le Québec en 2026 ?",
+        answer:
+          "Le barème 2026 du contrat d'autonomie financière pour un travailleur qualifié s'établit à 3 957 $ CA pour un adulte seul, 5 803 $ CA pour un couple sans enfant et 7 016 $ CA pour un couple avec deux enfants.",
+      },
+      {
+        question: "Quel niveau de français faut-il pour le PSTQ sur Arrima en 2026 ?",
+        answer:
+          "Les professions FEER 0, 1 et 2 exigent un niveau 7 à l'oral et 5 à l'écrit selon l'Échelle québécoise, tandis que les professions FEER 3, 4 et 5 demandent un niveau 5 à l'oral (et niveau 4 oral pour le conjoint).",
+      },
+      {
+        question: "Quel est le délai total entre le CSQ et la résidence permanente au Canada ?",
+        answer:
+          "Une fois le CSQ délivré par le MIFI, l'étape fédérale auprès d'IRCC coûte à partir de 1 590 $ CA par adulte (+ 85 $ CA de biométrie) avec un délai moyen affiché d'environ 11 mois sur canada.ca.",
+      },
+    ],
+    affiliateLinks: [],
+    seoTitle: "Arrima Québec PSTQ 2026 : Coût CSQ, Points & Délais",
+    seoDescription:
+      "Frais MIFI 2026 (940 $ CA), autonomie financière (3 957 $ CA), 4 volets PSTQ et étape fédérale IRCC (1 590 $ CA). Montez votre dossier Arrima seul.",
+    coverImageUrl: "/images/blog/cover-fr-canada-arrima-quebec.webp",
+    coverImageAlt: "Illustration Arrima Québec PSTQ 2026 : frais CSQ 940 $ CA, autonomie financière 3 957 $ CA et étape IRCC",
+    isPublished: true,
+    publishedAt: "2026-12-14T09:00:00.000Z",
+    updatedAt: "2026-12-14T09:00:00.000Z",
+  },
+  {
+    id: "blog-fr-bourses-entierement-financees-2027",
+    slug: "bourses-etudes-entierement-financees-2026-2027-top-10",
+    locale: "fr",
+    translationGroup: "fully-funded-scholarships-2027",
+    title: "Bourses d'Études Entièrement Financées 2026-2027 : Top 10 Vérifié et Allocations",
+    excerpt:
+      "Comparatif sourcé des 10 meilleures bourses gouvernementales 100 % financées pour 2026-2027 : Erasmus Mundus (1 400 €/mois), France Eiffel, DAAD EPOS, Chevening, CSC, MEXT et GKS.",
+    aioSummary: [
+      "Top allocations Europe 2026-2027 : Erasmus Mundus verse 1 400 €/mois (24 mois max) avec 0 € de frais de scolarité, France Excellence Eiffel verse 1 200 €/mois en Master (2 000 € en Doctorat depuis janvier 2026) et DAAD EPOS verse 992 € à 1 400 €/mois avec dispense de compte bloqué.",
+      "Couverture complète Royaume-Uni et Suisse : Chevening (1 215 à 1 516 £/mois) et Commonwealth prennent en charge 100 % des frais universitaires britanniques, tandis que la bourse suisse ESKAS octroie dès 1 920 CHF/mois en recherche/PhD.",
+      "Opportunités Asie et Nordiques : Chine CSC (2 500 à 3 500 RMB/mois + logement), Suède SI (12 000 SEK/mois), Japon MEXT (144 000 JPY/mois) et Corée GKS (1 380 000 KRW/mois) couvrent également le billet d'avion aller-retour.",
+    ],
+    contentMarkdown: `## Quelles sont les meilleures bourses d'études entièrement financées pour 2026-2027 ?
+
+Les meilleures **bourses d'études entièrement financées pour 2026-2027** sont des programmes publics gérés par les gouvernements et l'Union européenne qui couvrent les frais de scolarité, une allocation mensuelle de subsistance (entre 390 € et plus de 2 050 € par mois selon le coût de la vie local), l'assurance santé et le billet d'avion aller-retour. Les dix programmes les plus accessibles et vérifiables sur portails officiels sont **Erasmus Mundus (UE)**, **France Excellence Eiffel**, **DAAD EPOS (Allemagne)**, **Chevening** et **Commonwealth (Royaume-Uni)**, **CSC (Chine)**, **ESKAS (Suisse)**, **Swedish Institute SI (Suède)**, **MEXT (Japon)** et **Global Korea Scholarship GKS (Corée du Sud)**.
+
+Contrairement aux aides partielles qui réduisent seulement les droits d'inscription, ces dix dispositifs financent l'installation réelle du lauréat et lèvent souvent l'exigence de preuve bancaire lourde au visa. Par exemple, obtenir la bourse **DAAD EPOS** dispense automatiquement d'ouvrir un compte bloqué (*Sperrkonto*) de 11 904 à 13 092 € en Allemagne, et l'attestation **Campus France Eiffel** accélère l'obtention du visa VLS-TS étudiant sans immobiliser 615 €/mois sur une attestation de virement irrévocable (AVI).
+
+![Comparatif des allocations mensuelles des bourses entièrement financées 2026-2027 : Suisse ESKAS, UK Chevening, Erasmus Mundus, France Eiffel et DAAD EPOS](/images/blog/chart-fr-scholarships-2027.webp)
+
+## Comparatif officiel des 10 bourses 100 % financées (2026-2027)
+
+| Bourse officielle | Pays / Zone | Allocation mensuelle vérifiée | Scolarité & Avion | Expérience requise & Fenêtre |
+| :--- | :--- | :--- | :--- | :--- |
+| **Erasmus Mundus (EMJM)** | Europe (2-3 pays) | 1 400 € / mois (max 24 mois) | 100 % scolarité + assurance | Aucune exp. exigée · Oct. à Janv./Mars |
+| **France Excellence Eiffel** | France | 1 200 € (Master) / 2 000 € (PhD) | Vol A/R + sécurité sociale | Nomination université · Clôture 6 janv. 2027 |
+| **DAAD EPOS** | Allemagne | 992 € (Master) / 1 300-1 400 € (PhD) | Frais exonérés + vol + assurance | 2 ans d'exp. pro · Août à Nov. |
+| **Chevening Scholarship** | Royaume-Uni | ~1 215 à 1 516 £ / mois | 100 % scolarité + vol + visa | 2 ans (2 800 h) · Août à Nov. |
+| **Commonwealth Master/PhD** | Royaume-Uni | ~1 378 à 1 690 £ / mois | 100 % scolarité + vol + tenue | Pays Commonwealth · Sept. à Déc. |
+| **Chine CSC (Type A & B)** | Chine | 3 000 RMB (Master) / 3 500 (PhD) | 100 % scolarité + dortoir + santé | Sans exp. (âge < 35 MSc) · Janv. à Mars |
+| **Suisse ESKAS (SEFRI)** | Suisse | Dès 1 920 CHF / mois (PhD/Rech.) | Assurance + vol + demi-tarif | Master + directeur suisse · Sept. à Nov. |
+| **Swedish Institute (SI)** | Suède | 12 000 SEK / mois (~1 050 €) | 100 % scolarité + aide voyage | Exp. pro + leadership · Master 15 janv. / SI févr. |
+| **Japon MEXT (Ambassade)** | Japon | 144 000 JPY (MSc) / 145 000 (PhD) | 100 % frais univ. + vol A/R | Sans exp. exigée · Printemps (avril-juin) |
+| **Corée GKS (NIIED)** | Corée du Sud | 1 380 000 KRW / mois (+ langue) | 100 % scolarité + vol + 1 an coréen | Sans exp. · Ambassade févr.-mars (MSc/PhD) |
+
+## Comment comparer les montants réels face au coût de la vie local ?
+
+Une bourse affichant un montant élevé en valeur faciale ne garantit pas le même reste à vivre selon la ville d'accueil. En **France** ou en **Allemagne**, les universités publiques appliquent une exonération ou des droits semestriels minimes (150 à 350 €), ce qui rend les **1 200 €/mois de France Excellence Eiffel** (revalorisés depuis janvier 2026 sur [campusfrance.org](https://www.campusfrance.org)) et les **992 €/mois de DAAD EPOS** ([daad.de](https://www.daad.de)) très confortables hors Paris centre. En **Chine**, l'allocation mensuelle du **CSC** ([campuschina.org](https://www.campuschina.org)) paraît modeste en euros (~390 € en Master), mais l'hébergement gratuit sur le campus élimine le premier poste de dépense étudiant. À l'inverse, au **Royaume-Uni** ou en **Suisse**, l'avantage majeur réside dans la prise en charge intégrale des droits de scolarité internationaux qui atteignent souvent 22 000 à 38 000 £ par an.
+
+## Comment décrocher une bourse gouvernementale en 5 étapes sans payer d'agence ?
+
+1. **Vérifier le profil exact avant de rédiger** : séparez les bourses académiques sans expérience requise (**Erasmus Mundus**, **Chine CSC**, **Japon MEXT**, **Corée GKS**) des bourses exigeant deux ans de parcours professionnel vérifiable (**DAAD EPOS**, **Chevening**, **Swedish Institute SI**).
+2. **Sécuriser l'admission ou la pré-acceptation en amont** : pour **France Excellence Eiffel**, contactez le service des relations internationales des universités françaises dès octobre ; pour **Chine CSC**, écrivez aux professeurs titulaires afin d'obtenir une lettre de pré-acceptation avant mars ; pour **Suisse ESKAS**, obtenez l'accord écrit d'un directeur de recherche suisse.
+3. **Structurer vos essais avec la méthode STAR et des preuves d'impact** : les jurys **Chevening**, **DAAD EPOS** et **SI** évaluent des résultats mesurables (projets menés, équipes encadrées, indicateurs d'impact dans votre pays) plutôt que des déclarations générales d'ambition.
+4. **Calibrer un CV académique ou professionnel conforme** : préparez un document clair sans erreur de chronologie dans le [Studio CV Nichot](/cv-studio) et évaluez vos frais annexes (tests IELTS/TEF, passeport, traductions) sur le [simulateur de budget](/simulateur).
+5. **Suivre les fiches officielles et les délais par pays** : retrouvez nos guides détaillés pour la [bourse Chine CSC](/opportunites/bourse-gouvernementale-chine-csc), le [programme DAAD EPOS Allemagne](/opportunites/bourse-allemagne-daad-epos), la [bourse France Excellence Eiffel](/opportunites/bourse-france-excellence-eiffel), les [bourses Chevening & Commonwealth](/opportunites/bourse-royaume-uni-chevening-commonwealth) et tout le catalogue des [opportunités internationales](/opportunites).
+
+## Signaux d'alerte : éviter les fausses bourses payantes
+
+Aucune bourse gouvernementale authentique (Erasmus Mundus, Eiffel, DAAD, Chevening, Commonwealth, CSC, ESKAS, SI, MEXT ou GKS) ne demande de frais de sélection par transfert mobile ou virement vers une agence privée pour « débloquer » une admission. Les seuls frais légitimes éventuels concernent le passage d'un test de langue officiel (IELTS, TOEFL, DELF) ou une candidature universitaire sur une plateforme publique nationale comme *University Admissions Sweden* ou *Uni-Assist*. Avant de soumettre vos pièces d'identité, vérifiez toujours l'extension officielle du domaine (.eu, .gouv.fr, .de, .gov.uk, .admin.ch, .go.jp, .go.kr) et consultez les pages [procédures officielles](/procedures) de Nichot.`,
+    category: "Bourses 2026-2027",
+    countrySlug: "france",
+    authorName: "Claire Zhang-Laurent",
+    authorRole: "Analyste Bourses & Mobilité Académique",
+    readingTimeMinutes: 8,
+    primaryKeyword: "bourse etude entierement financee 2026 2027",
+    secondaryKeywords: [
+      "bourse etude afrique francophone 2027",
+      "bourse gouvernementale europe chine canada 2027",
+      "erasmus mundus 1400 euros conditions",
+      "bourse france excellence eiffel montant 2026",
+      "calendrier candidatures bourses etrangeres",
+    ],
+    faq: [
+      {
+        question: "Quelle bourse d'études entièrement financée offre la plus forte allocation en Europe en 2026-2027 ?",
+        answer:
+          "En Europe hors Suisse, Erasmus Mundus Joint Master verse 1 400 €/mois (jusqu'à 24 mois) avec exonération totale des frais de scolarité, suivi de France Excellence Eiffel à 1 200 €/mois en Master (2 000 € en Doctorat) et Chevening au Royaume-Uni (1 215 à 1 516 £/mois).",
+      },
+      {
+        question: "Quelles bourses 100 % financées sont accessibles sans expérience professionnelle ?",
+        answer:
+          "Erasmus Mundus Joint Master, la bourse gouvernementale chinoise CSC, la bourse japonaise MEXT et la bourse coréenne GKS (NIIED) recrutent sur dossier académique sans exiger deux années d'emploi préalable.",
+      },
+      {
+        question: "Comment postuler à la bourse France Excellence Eiffel pour la rentrée 2027 ?",
+        answer:
+          "Un étudiant ne dépose pas directement sur Campus France : vous devez contacter une université ou grande école française dès l'automne afin qu'elle retienne votre dossier et le soumette avant la date limite du 6 janvier 2027.",
+      },
+      {
+        question: "La bourse DAAD EPOS dispense-t-elle du compte bloqué allemand de 13 092 € ?",
+        answer:
+          "Oui. L'attestation officielle de bourse DAAD EPOS (992 €/mois en Master, 1 300 à 1 400 €/mois en Doctorat) prouve vos ressources auprès du consulat d'Allemagne et vous dispense intégralement d'ouvrir un Sperrkonto.",
+      },
+      {
+        question: "Peut-on cumuler les dépôts sur plusieurs bourses gouvernementales la même année ?",
+        answer:
+          "Oui. Il est recommandé de candidater en parallèle sur 3 à 4 programmes complémentaires (par exemple Erasmus Mundus en décembre, Eiffel en janvier, SI Suède en février et Chine CSC en mars) tout en vérifiant les critères de chaque pays.",
+      },
+    ],
+    affiliateLinks: [],
+    seoTitle: "Bourses Entièrement Financées 2026-2027 : Top 10 Vérifié",
+    seoDescription:
+      "Top 10 des bourses 100 % financées 2026-2027 : montants mensuels (1 400 € Erasmus, 1 200 € Eiffel, DAAD, CSC, Chevening) et dates limites exactes.",
+    coverImageUrl: "/images/blog/cover-fr-scholarships-2027.webp",
+    coverImageAlt: "Illustration Top 10 des bourses d'études entièrement financées 2026-2027 : Erasmus Mundus, Eiffel, DAAD et Chevening",
+    isPublished: true,
+    publishedAt: "2026-12-14T14:00:00.000Z",
+    updatedAt: "2026-12-14T14:00:00.000Z",
+  },
 ];
+

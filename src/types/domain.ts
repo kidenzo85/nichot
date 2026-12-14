@@ -223,6 +223,8 @@ export interface BlogPostRecord {
   affiliateLinks: AffiliateLinkItem[];
   seoTitle: string;
   seoDescription: string;
+  coverImageUrl?: string | null;
+  coverImageAlt?: string | null;
   isPublished: boolean;
   publishedAt: string;
   updatedAt: string;

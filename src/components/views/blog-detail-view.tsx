@@ -9,6 +9,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { getBlogPostBySlug, getBlogPostTranslations } from "@/db/repository";
+import { resolveBlogImageUrl } from "@/lib/blog-images";
 import { markdownToBasicHtml } from "@/lib/markdown";
 import type { Locale } from "@/lib/i18n/config";
 import { COUNTRY_NAME_EN_BY_SLUG } from "@/lib/i18n/data-en";
@@ -47,6 +48,8 @@ export async function BlogDetailView({
   const pageUrl = `${siteUrl}${localizedHref("blogDetail", locale, {
     slug: post.slug,
   })}`;
+  const coverSrc = resolveBlogImageUrl(post.coverImageUrl);
+  const absoluteCoverUrl = resolveBlogImageUrl(post.coverImageUrl, siteUrl);
   const compiledHtml = markdownToBasicHtml(post.contentMarkdown);
 
   const countryLabel = post.countrySlug
@@ -64,6 +67,7 @@ export async function BlogDetailView({
         description: post.seoDescription,
         inLanguage: locale,
         keywords: [post.primaryKeyword, ...post.secondaryKeywords],
+        ...(absoluteCoverUrl ? { image: absoluteCoverUrl } : {}),
         author: {
           "@type": "Person",
           name: post.authorName,
@@ -195,6 +199,19 @@ export async function BlogDetailView({
             </span>
           </p>
         </header>
+
+        {coverSrc && (
+          <figure className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+            <img
+              src={coverSrc}
+              alt={post.coverImageAlt || post.title}
+              width={1200}
+              height={630}
+              decoding="async"
+              className="h-auto w-full object-cover"
+            />
+          </figure>
+        )}
 
         {/* Above-the-fold key takeaways summary */}
         {post.aioSummary.length > 0 && (

@@ -155,6 +155,30 @@
   color: #134e4a;
 }
 
+.editorial-prose figure {
+  margin: 1.75rem 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 42, 74, 0.05);
+}
+
+.editorial-prose figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.editorial-prose figcaption {
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #475569;
+  background: #faf9f6;
+  border-top: 1px solid #e2e8f0;
+}
+
 /* Optimisation impression PDF haute qualité pour le Studio CV */
 @media print {
   html,

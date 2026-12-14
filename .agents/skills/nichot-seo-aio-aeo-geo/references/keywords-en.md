@@ -44,3 +44,10 @@ Strict rule: use **only** English keywords on `/en/*` pages and `locale: "en"` b
 8. **UK, Australia & Portugal Work Visas (`uk-australia-portugal-work-visas-2026`)**
    - Primary: `easiest countries to get a work visa`
    - Secondary: `uk health and care worker visa requirements`, `australia skills in demand visa 482`, `portugal job seeker visa requirements 2026`, `uk skilled worker visa sponsor licence`, `portugal d3 qualified work visa`
+9. **Quebec Arrima PSTQ (`canada-arrima-quebec-2026`)**
+   - Primary: `quebec arrima points requirements 2026`
+   - Secondary: `skilled worker selection program quebec fees`, `how to immigrate to quebec via arrima 2026`, `quebec financial autonomy contract 2026`, `french test requirements pstq quebec`, `ircc processing time after csq`
+10. **Fully Funded Scholarships 2026-2027 (`fully-funded-scholarships-2027`)**
+    - Primary: `fully funded scholarships 2026 2027`
+    - Secondary: `government scholarships for international students 2027`, `erasmus mundus 1400 euro monthly stipend`, `daad chevening csc eiffel monthly allowance`, `how to win fully funded masters scholarship`, `europe asia uk fully funded scholarships deadlines`
+

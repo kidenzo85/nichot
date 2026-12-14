@@ -88,23 +88,35 @@ describe("Governance Skills, Strict 2-Language Isolation & Keyword Architecture"
   });
 });
 
-describe("Qualité éditoriale bilingue & Paires FR/EN des 16 articles de blog", () => {
-  it("vérifie les 8 paires (16 articles : 8 FR + 8 EN) avec slugs et mots-clés distincts", () => {
-    expect(INITIAL_BLOG_POSTS).toHaveLength(16);
-
+describe("Qualité éditoriale bilingue & Parité FR/EN des articles de blog", () => {
+  it("vérifie la parité dynamique des paires FR/EN (slugs, IDs, translationGroup et mots-clés distincts)", () => {
     const frPosts = INITIAL_BLOG_POSTS.filter((p) => p.locale === "fr");
     const enPosts = INITIAL_BLOG_POSTS.filter((p) => p.locale === "en");
-    expect(frPosts).toHaveLength(8);
-    expect(enPosts).toHaveLength(8);
 
-    const groups = new Map<string, { fr?: typeof INITIAL_BLOG_POSTS[number]; en?: typeof INITIAL_BLOG_POSTS[number] }>();
+    expect(frPosts.length).toBeGreaterThanOrEqual(8);
+    expect(enPosts.length).toBe(frPosts.length);
+    expect(INITIAL_BLOG_POSTS).toHaveLength(frPosts.length + enPosts.length);
+
+    const uniqueIds = new Set(INITIAL_BLOG_POSTS.map((p) => p.id));
+    const uniqueSlugs = new Set(INITIAL_BLOG_POSTS.map((p) => p.slug));
+    expect(uniqueIds.size).toBe(INITIAL_BLOG_POSTS.length);
+    expect(uniqueSlugs.size).toBe(INITIAL_BLOG_POSTS.length);
+
+    const groups = new Map<
+      string,
+      { fr?: (typeof INITIAL_BLOG_POSTS)[number]; en?: (typeof INITIAL_BLOG_POSTS)[number] }
+    >();
     for (const post of INITIAL_BLOG_POSTS) {
       const entry = groups.get(post.translationGroup) ?? {};
+      expect(
+        entry[post.locale],
+        `Duplicate ${post.locale} post in translationGroup "${post.translationGroup}"`
+      ).toBeUndefined();
       entry[post.locale] = post;
       groups.set(post.translationGroup, entry);
     }
 
-    expect(groups.size).toBe(8);
+    expect(groups.size).toBe(frPosts.length);
     for (const [group, pair] of groups.entries()) {
       expect(pair.fr, `Missing FR post for ${group}`).toBeDefined();
       expect(pair.en, `Missing EN post for ${group}`).toBeDefined();
@@ -117,7 +129,7 @@ describe("Qualité éditoriale bilingue & Paires FR/EN des 16 articles de blog",
     }
   });
 
-  it("valide les 16 articles contre validateArticleSeoGeo avec 0 erreur", () => {
+  it("valide tous les articles contre validateArticleSeoGeo avec 0 erreur", () => {
     for (const post of INITIAL_BLOG_POSTS) {
       const result = validateArticleSeoGeo(post);
       expect(
@@ -126,6 +138,28 @@ describe("Qualité éditoriale bilingue & Paires FR/EN des 16 articles de blog",
       ).toEqual([]);
       expect(result.valid).toBe(true);
       expect(result.wordCount).toBeGreaterThanOrEqual(450);
+    }
+  });
+
+  it("vérifie que chaque article possède un visuel de couverture et une infographie WebP valides", () => {
+    const publicDir = path.join(process.cwd(), "public");
+    for (const post of INITIAL_BLOG_POSTS) {
+      expect(post.coverImageUrl, `Missing coverImageUrl for ${post.slug}`).toMatch(
+        /^\/images\/blog\/cover-(fr|en)-.+\.webp$/
+      );
+      expect(post.coverImageAlt && post.coverImageAlt.length).toBeGreaterThan(15);
+
+      const coverAbs = path.join(publicDir, post.coverImageUrl!.replace(/^\//, ""));
+      expect(fs.existsSync(coverAbs), `Missing local cover WebP: ${coverAbs}`).toBe(true);
+
+      const inlineMatch = /!\[([^\]]+)\]\((\/images\/blog\/chart-[^)]+\.webp)\)/.exec(
+        post.contentMarkdown
+      );
+      expect(inlineMatch, `Missing inline chart WebP in ${post.slug}`).not.toBeNull();
+      if (inlineMatch) {
+        const chartAbs = path.join(publicDir, inlineMatch[2].replace(/^\//, ""));
+        expect(fs.existsSync(chartAbs), `Missing local chart WebP: ${chartAbs}`).toBe(true);
+      }
     }
   });
 });

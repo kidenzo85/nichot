@@ -115,6 +115,8 @@ export const blogPosts = pgTable("blog_posts", {
   affiliateLinks: jsonb("affiliate_links").$type<AffiliateLinkItem[]>().notNull(),
   seoTitle: text("seo_title").notNull(),
   seoDescription: text("seo_description").notNull(),
+  coverImageUrl: text("cover_image_url"),
+  coverImageAlt: text("cover_image_alt"),
   isPublished: boolean("is_published").notNull().default(true),
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

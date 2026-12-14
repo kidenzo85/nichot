@@ -13,10 +13,12 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "blob:upload-blog": "node scripts/upload-blog-images-to-blob.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.2",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.1.0",

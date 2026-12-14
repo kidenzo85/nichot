@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getBlogPostBySlug, getBlogPostTranslations } from "@/db/repository";
+import { resolveBlogImageUrl } from "@/lib/blog-images";
 import { buildLanguageAlternates, localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { BlogDetailView } from "@/components/views/blog-detail-view";
@@ -28,6 +29,9 @@ export async function generateMetadata({
     ? localizedHref("blogDetail", "en", { slug: enPost.slug })
     : "/en/blog";
 
+  const siteUrl = await resolveRequestSiteUrl();
+  const ogImageUrl = resolveBlogImageUrl(post.coverImageUrl, siteUrl);
+
   return {
     title: post.seoTitle,
     description: post.seoDescription,
@@ -36,7 +40,7 @@ export async function generateMetadata({
       frPath,
       enPath,
       post.locale,
-      await resolveRequestSiteUrl()
+      siteUrl
     ),
     openGraph: {
       type: "article",
@@ -47,6 +51,18 @@ export async function generateMetadata({
       publishedTime: post.publishedAt,
       modifiedTime: post.updatedAt,
       authors: [post.authorName],
+      ...(ogImageUrl
+        ? {
+            images: [
+              {
+                url: ogImageUrl,
+                width: 1200,
+                height: 630,
+                alt: post.coverImageAlt || post.title,
+              },
+            ],
+          }
+        : {}),
     },
   };
 }

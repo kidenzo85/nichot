@@ -41,13 +41,21 @@ export async function GET() {
   const aboutFr = getAboutContent("fr");
   const aboutEn = getAboutContent("en");
 
+  const allDates = [...frPosts, ...enPosts]
+    .map((p) => new Date(p.updatedAt).getTime())
+    .filter((t) => !Number.isNaN(t));
+  const latestIsoDate =
+    allDates.length > 0
+      ? new Date(Math.max(...allDates)).toISOString().slice(0, 10)
+      : "2026-12-14";
+
   const lines: string[] = [
     "# Nichot Full Bilingual Knowledge Compendium (FR / EN)",
     "",
     `Canonical domain: ${siteUrl}`,
     `Languages: French (${siteUrl}/) and English (${siteUrl}/en)`,
     `Machine-readable pricing: ${siteUrl}/pricing.md`,
-    "Last updated: 2026-12-13",
+    `Last updated: ${latestIsoDate}`,
     "Scope: International skilled employment, verified official immigration procedures, upfront settlement cost simulation, passport visa-free intelligence, multinational recruitment expansion alerts, and 16-country standard ATS resumes.",
     "",
     "==================================================================",
