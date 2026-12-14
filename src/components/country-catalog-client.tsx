@@ -3,6 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { CountryRecord, ImmigrationProgramRecord, RegionCode } from "@/types/domain";
+import {
+  getOpportunityCategoryMeta,
+  type LocalizedOpportunity,
+} from "@/lib/opportunities-ui";
 import { CountryStatusBadge } from "./country-status-badge";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -10,12 +14,14 @@ import { localizedHref } from "@/lib/i18n/routes";
 interface CountryCatalogClientProps {
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
+  opportunities?: LocalizedOpportunity[];
   visitorCountrySlug?: string;
 }
 
 export function CountryCatalogClient({
   countries,
   programs,
+  opportunities = [],
   visitorCountrySlug,
 }: CountryCatalogClientProps) {
   const { locale } = useLocale();
@@ -89,6 +95,10 @@ export function CountryCatalogClient({
           const countryPrograms = programs.filter(
             (p) => p.countrySlug === country.slug
           );
+          const countryOpportunities = opportunities.filter(
+            (o) => o.countrySlug === country.slug
+          );
+          const totalCount = countryPrograms.length + countryOpportunities.length;
           return (
             <article
               key={country.id}
@@ -111,8 +121,8 @@ export function CountryCatalogClient({
                             : "Votre pays · "
                           : ""}
                         {isEn
-                          ? `${countryPrograms.length} structured pathway(s)`
-                          : `${countryPrograms.length} programme(s) structuré(s)`}
+                          ? `${totalCount} structured pathway(s)`
+                          : `${totalCount} parcours structuré(s)`}
                       </p>
                     </div>
                   </div>
@@ -131,7 +141,7 @@ export function CountryCatalogClient({
                 {countryPrograms.length > 0 && (
                   <div className="mt-4 space-y-1.5">
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                      {isEn ? "Available visa pathways:" : "Programmes disponibles :"}
+                      {isEn ? "Work visa pathways:" : "Programmes travail :"}
                     </p>
                     <ul className="space-y-1.5">
                       {countryPrograms.map((prog) => (
@@ -147,6 +157,36 @@ export function CountryCatalogClient({
                           </Link>
                         </li>
                       ))}
+                    </ul>
+                  </div>
+                )}
+
+                {countryOpportunities.length > 0 && (
+                  <div className="mt-4 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
+                      {isEn
+                        ? "Study, Grants, Visitor & Business:"
+                        : "Études, Bourses, Visiteur & Affaires :"}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {countryOpportunities.slice(0, 3).map((opp) => {
+                        const catMeta = getOpportunityCategoryMeta(opp.category, locale);
+                        return (
+                          <li key={opp.id}>
+                            <Link
+                              href={localizedHref("opportunityDetail", locale, {
+                                slug: opp.slug,
+                              })}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-teal-100 bg-teal-50/60 px-3 py-2 text-xs font-bold text-[#0F2A4A] hover:border-[#0D9488] hover:bg-teal-50"
+                            >
+                              <span className="truncate">{opp.title}</span>
+                              <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-[#0F766E]">
+                                {catMeta.shortLabel}
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}

@@ -8,6 +8,7 @@ import {
   Calendar,
   Compass,
   GraduationCap,
+  Info,
   Plane,
   RefreshCw,
   ShieldCheck,
@@ -39,10 +40,6 @@ export function OpportunitiesExplorerClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
 
-  const [category, setCategory] = useState<OpportunityCategory | "all">(initialCategory);
-  const [countrySlug, setCountrySlug] = useState<string>(initialCountrySlug || "all");
-  const [search, setSearch] = useState("");
-
   const countryBySlug = useMemo(
     () => new Map(countries.map((c) => [c.slug, c])),
     [countries]
@@ -55,37 +52,71 @@ export function OpportunitiesExplorerClient({
       .filter((c): c is CountryRecord => Boolean(c));
   }, [opportunities, countryBySlug]);
 
+  const initialHasMatches =
+    !initialCountrySlug ||
+    initialCountrySlug === "all" ||
+    opportunities.some((o) => o.countrySlug === initialCountrySlug);
+
+  const [category, setCategory] = useState<OpportunityCategory | "all">(initialCategory);
+  const [countrySlug, setCountrySlug] = useState<string>(
+    initialHasMatches ? initialCountrySlug || "all" : "all"
+  );
+  const [search, setSearch] = useState("");
+
+  const fallbackCountryName =
+    !initialHasMatches && initialCountrySlug && initialCountrySlug !== "all"
+      ? countryBySlug.get(initialCountrySlug)?.name || initialCountrySlug
+      : null;
+
   const categories: Array<{
     value: OpportunityCategory | "all";
     label: string;
+    helper: string;
     icon: typeof Compass;
   }> = [
     {
       value: "all",
       label: isEn ? "All pathways" : "Tout voir",
+      helper: isEn
+        ? "Browse university studies, funded scholarships, visitor trips, and business visas."
+        : "Découvre les études, bourses financées, visas visiteur et visas d'affaires prêts à préparer seul.",
       icon: Compass,
     },
     {
       value: "etudes",
       label: isEn ? "Study Abroad" : "Études",
+      helper: isEn
+        ? "Enroll at a university or college abroad and work part-time during classes."
+        : "Pour t'inscrire à l'université ou en école à l'étranger et obtenir ton permis d'études.",
       icon: GraduationCap,
     },
     {
       value: "bourse",
       label: isEn ? "Scholarships" : "Bourses",
+      helper: isEn
+        ? "Apply for 100% funded government awards covering tuition, housing, and flights."
+        : "Pour étudier avec scolarité, logement et billet pris en charge par une bourse officielle.",
       icon: Award,
     },
     {
       value: "visiteur",
       label: isEn ? "Visitor Visa" : "Visa Visiteur",
+      helper: isEn
+        ? "Travel legally for tourism, family visits, or on-site networking (e.g. Dubai, Canada)."
+        : "Pour voyager, visiter des proches ou prospecter sur place (ex : Dubaï, Canada, Chine).",
       icon: Plane,
     },
     {
       value: "affaires",
       label: isEn ? "Business Visa" : "Visa d'Affaires",
+      helper: isEn
+        ? "Meet suppliers, attend trade fairs (Canton Fair, Dubai), or launch a company."
+        : "Pour visiter des usines, acheter des marchandises (ex : Chine) ou lancer un business.",
       icon: Briefcase,
     },
   ];
+
+  const activeCategoryMeta = categories.find((c) => c.value === category) ?? categories[0];
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -111,6 +142,17 @@ export function OpportunitiesExplorerClient({
 
   return (
     <div className="space-y-6">
+      {fallbackCountryName && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            {isEn
+              ? `No specific study, visitor, or business track is listed for ${fallbackCountryName} yet. Showing all active international destinations below (Dubai, China, Canada, France, Germany, UK, Portugal).`
+              : `Pas encore de parcours Études, Bourses, Visiteur ou Affaires spécifique pour ${fallbackCountryName}. Voici toutes nos destinations ouvertes ci-dessous (Dubaï, Chine, Canada, France, Allemagne, Royaume-Uni, Portugal).`}
+          </p>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#0F766E]">
@@ -149,6 +191,10 @@ export function OpportunitiesExplorerClient({
               );
             })}
           </div>
+
+          <p className="rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-semibold text-slate-700">
+            {activeCategoryMeta.helper}
+          </p>
 
           <div className="grid gap-3 md:grid-cols-2">
             <div>

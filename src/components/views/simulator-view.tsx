@@ -1,7 +1,8 @@
-import { listCountries, listPrograms } from "@/db/repository";
+import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
+import { localizeOpportunities } from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
@@ -18,14 +19,16 @@ export async function SimulatorView({
   geo?: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, detected] = await Promise.all([
+  const [rawCountries, rawPrograms, rawOpportunities, detected] = await Promise.all([
     listCountries(),
     listPrograms(),
+    listOpportunities(),
     detectVisitorCountryFromServer(geo),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
+  const opportunities = localizeOpportunities(rawOpportunities, locale);
   const visitorOption = getVisitorCountryOption(detected.slug);
   const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("simulator", locale)}`;
@@ -100,6 +103,7 @@ export async function SimulatorView({
       <CostSimulatorClient
         countries={countries}
         programs={programs}
+        opportunities={opportunities}
         initialProgramSlug={program}
         initialDepartureZone={visitorOption.departureZone}
       />

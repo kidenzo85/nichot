@@ -5,6 +5,10 @@ import Link from "next/link";
 import { Calculator, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
 import type { CountryRecord, ImmigrationProgramRecord } from "@/types/domain";
 import {
+  getOpportunityCategoryMeta,
+  type LocalizedOpportunity,
+} from "@/lib/opportunities-ui";
+import {
   getProgramPreparationConfig,
   simulateImmigrationCost,
   type DepartureZoneType,
@@ -17,23 +21,61 @@ import { localizedHref } from "@/lib/i18n/routes";
 interface CostSimulatorClientProps {
   countries: CountryRecord[];
   programs: ImmigrationProgramRecord[];
+  opportunities?: LocalizedOpportunity[];
   initialProgramSlug?: string;
   initialDepartureZone: DepartureZoneType;
+}
+
+interface SimulatorTarget {
+  kind: "program" | "opportunity";
+  slug: string;
+  countrySlug: string;
+  name: string;
+  category: string;
+  estimatedCostEur: number;
+  guidePriceEur: number;
+  processingTimeLabel: string;
 }
 
 export function CostSimulatorClient({
   countries,
   programs,
+  opportunities = [],
   initialProgramSlug,
   initialDepartureZone,
 }: CostSimulatorClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { formatEur } = useCurrency();
+
+  const allTargets: SimulatorTarget[] = useMemo(() => {
+    const workTargets: SimulatorTarget[] = programs.map((p) => ({
+      kind: "program",
+      slug: p.slug,
+      countrySlug: p.countrySlug,
+      name: p.name,
+      category: p.category,
+      estimatedCostEur: p.estimatedCostEur,
+      guidePriceEur: p.guidePriceEur,
+      processingTimeLabel: p.processingTimeLabel,
+    }));
+    const oppTargets: SimulatorTarget[] = opportunities.map((o) => ({
+      kind: "opportunity",
+      slug: o.slug,
+      countrySlug: o.countrySlug,
+      name: o.title,
+      category: getOpportunityCategoryMeta(o.category, locale).label,
+      estimatedCostEur: o.estimatedCostEur,
+      guidePriceEur: 0,
+      processingTimeLabel: o.processingTimeLabel,
+    }));
+    return [...workTargets, ...oppTargets];
+  }, [programs, opportunities, locale]);
+
   const [selectedProgramSlug, setSelectedProgramSlug] = useState(
-    initialProgramSlug && programs.some((p) => p.slug === initialProgramSlug)
+    initialProgramSlug && allTargets.some((t) => t.slug === initialProgramSlug)
       ? initialProgramSlug
-      : programs[0]?.slug || ""
+      : allTargets[0]?.slug || ""
   );
   const [familyType, setFamilyType] = useState<FamilyProfileType>("solo");
   const [childrenCount, setChildrenCount] = useState(1);
@@ -45,8 +87,8 @@ export function CostSimulatorClient({
   const [includeFlightAndHousing, setIncludeFlightAndHousing] = useState(true);
 
   const selectedProgram = useMemo(
-    () => programs.find((p) => p.slug === selectedProgramSlug) || programs[0],
-    [programs, selectedProgramSlug]
+    () => allTargets.find((p) => p.slug === selectedProgramSlug) || allTargets[0],
+    [allTargets, selectedProgramSlug]
   );
 
   const prepConfig = useMemo(
@@ -119,15 +161,48 @@ export function CostSimulatorClient({
             }}
             className="min-h-[52px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
           >
-            {programs.map((p) => {
-              const c = countryBySlug.get(p.countrySlug);
-              return (
-                <option key={p.slug} value={p.slug}>
-                  {c?.flagEmoji ? `${c.flagEmoji} ` : ""}
-                  {c?.name || p.countrySlug} - {p.name}
-                </option>
-              );
-            })}
+            {opportunities.length > 0 ? (
+              <>
+                <optgroup label={isEn ? "Work & Residency Visas" : "Visas de Travail & Résidence"}>
+                  {programs.map((p) => {
+                    const c = countryBySlug.get(p.countrySlug);
+                    return (
+                      <option key={p.slug} value={p.slug}>
+                        {c?.flagEmoji ? `${c.flagEmoji} ` : ""}
+                        {c?.name || p.countrySlug} - {p.name}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+                <optgroup
+                  label={
+                    isEn
+                      ? "Study, Scholarships, Visitor & Business"
+                      : "Études, Bourses, Visa Visiteur & Affaires"
+                  }
+                >
+                  {opportunities.map((o) => {
+                    const c = countryBySlug.get(o.countrySlug);
+                    return (
+                      <option key={o.slug} value={o.slug}>
+                        {c?.flagEmoji ? `${c.flagEmoji} ` : ""}
+                        {c?.name || o.countrySlug} - {o.title}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              </>
+            ) : (
+              programs.map((p) => {
+                const c = countryBySlug.get(p.countrySlug);
+                return (
+                  <option key={p.slug} value={p.slug}>
+                    {c?.flagEmoji ? `${c.flagEmoji} ` : ""}
+                    {c?.name || p.countrySlug} - {p.name}
+                  </option>
+                );
+              })
+            )}
           </select>
         </div>
 
@@ -244,19 +319,21 @@ export function CostSimulatorClient({
               </span>
             </label>
           )}
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={hasJobOffer}
-              onChange={(e) => setHasJobOffer(e.target.checked)}
-              className="h-5 w-5 accent-[#0D9488]"
-            />
-            <span>
-              {isEn
-                ? "I hold a valid written job offer"
-                : "J'ai une offre d'emploi ou promesse d'embauche"}
-            </span>
-          </label>
+          {selectedProgram.kind === "program" && (
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                checked={hasJobOffer}
+                onChange={(e) => setHasJobOffer(e.target.checked)}
+                className="h-5 w-5 accent-[#0D9488]"
+              />
+              <span>
+                {isEn
+                  ? "I hold a valid written job offer"
+                  : "J'ai une offre d'emploi ou promesse d'embauche"}
+              </span>
+            </label>
+          )}
           <label className="flex items-center gap-3">
             <input
               type="checkbox"
@@ -356,10 +433,16 @@ export function CostSimulatorClient({
 
           <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
             <Link
-              href={localizedHref("programDetail", locale, {
-                slug: selectedProgram.countrySlug,
-                programSlug: selectedProgram.slug,
-              })}
+              href={
+                selectedProgram.kind === "opportunity"
+                  ? localizedHref("opportunityDetail", locale, {
+                      slug: selectedProgram.slug,
+                    })
+                  : localizedHref("programDetail", locale, {
+                      slug: selectedProgram.countrySlug,
+                      programSlug: selectedProgram.slug,
+                    })
+              }
               className="flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />

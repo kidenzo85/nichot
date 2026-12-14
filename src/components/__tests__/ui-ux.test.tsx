@@ -13,6 +13,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { AdminPanelClient } from "@/components/admin-panel-client";
 import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
 import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
+import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
 import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
@@ -600,6 +601,58 @@ describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", (
     const buttons = getAllByRole("button", { name: /C'est fait/i });
     fireEvent.click(buttons[0]);
     expect(getByText("33 %")).toBeInTheDocument();
+  });
+
+  it("évite l'impasse quand un pays sans opportunité dédiée est pré-sélectionné et filtre les procédures travail", () => {
+    const localized = localizeOpportunities(INITIAL_OPPORTUNITIES, "fr");
+    const { getByText } = render(
+      <OpportunitiesExplorerClient
+        opportunities={localized}
+        countries={INITIAL_COUNTRIES}
+        initialCountrySlug="gabon"
+      />
+    );
+
+    expect(
+      getByText(/Pas encore de parcours Études, Bourses, Visiteur ou Affaires spécifique pour Gabon/i)
+    ).toBeInTheDocument();
+    expect(
+      getByText("Visa Visiteur Dubaï / Émirats (30 ou 60 jours) : Prospection & Installation")
+    ).toBeInTheDocument();
+
+    cleanup();
+
+    const { getByLabelText, getByText: getProcText, queryByText } = render(
+      <ProceduresExplorerClient
+        programs={INITIAL_PROGRAMS}
+        countries={INITIAL_COUNTRIES}
+      />
+    );
+    expect(getProcText("Entrée Express (Travailleurs Qualifiés)")).toBeInTheDocument();
+    fireEvent.change(getByLabelText(/Choisir un pays/i), {
+      target: { value: "emirats" },
+    });
+    expect(
+      getProcText("Visa de Travail Émirats & Green Visa 5 ans (Dubaï / Abou Dabi)")
+    ).toBeInTheDocument();
+    expect(queryByText("Entrée Express (Travailleurs Qualifiés)")).not.toBeInTheDocument();
+  });
+
+  it("simule les coûts d'un visa visiteur Dubaï dans le simulateur sans test de langue ni offre d'emploi", () => {
+    const localized = localizeOpportunities(INITIAL_OPPORTUNITIES, "fr");
+    const { getByText, queryByText } = render(
+      <CostSimulatorClient
+        countries={INITIAL_COUNTRIES}
+        programs={INITIAL_PROGRAMS}
+        opportunities={localized}
+        initialProgramSlug="visa-visiteur-dubai-emirats-30-60-jours"
+        initialDepartureZone="afrique_centrale"
+      />
+    );
+
+    expect(queryByText(/J'ai une offre d'emploi/i)).not.toBeInTheDocument();
+    expect(queryByText(/Test de langue/i)).not.toBeInTheDocument();
+    expect(getByText(/Billets d'avion & assurance visa initiale/i)).toBeInTheDocument();
   });
 });
 

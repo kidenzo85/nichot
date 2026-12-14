@@ -104,6 +104,9 @@ const PROOF_OF_FUNDS_BASE_EUR: Record<string, number> = {
   "allemagne-chancenkarte": 13092,
   "portugal-visa-recherche-emploi": 2610,
   "royaume-uni-skilled-worker": 1480,
+  "etudes-canada-permis-caq": 13500,
+  "etudes-france-campus-france": 7380,
+  "etudes-allemagne-visa-etudiant": 11904,
 };
 
 export interface ProgramPreparationConfig {
@@ -531,10 +534,64 @@ const PROGRAM_PREPARATION_CONFIGS: Record<string, ProgramPreparationConfig> = {
   },
 };
 
+const VISITOR_OR_BUSINESS_PREP_CONFIG: ProgramPreparationConfig = {
+  languageRequirement: "none",
+  languageTestEur: 0,
+  languageAppliesToSpouse: false,
+  languageCheckboxLabel: {
+    fr: "Aucun test de langue requis",
+    en: "No language exam required",
+  },
+  credentialRequirement: "none",
+  credentialPendingEur: 0,
+  credentialDoneResidualEur: 0,
+  credentialAppliesToSpouse: false,
+  credentialCheckboxLabel: {
+    fr: "Aucune équivalence de diplôme requise",
+    en: "No degree evaluation required",
+  },
+  lineItemTitle: {
+    fr: "Préparation voyage & assurance",
+    en: "Travel prep & insurance",
+  },
+  lineItemNotePending: {
+    fr: "Aucun test de langue ni équivalence de diplôme requis pour ce visa.",
+    en: "No language exam or credential evaluation required for this visa.",
+  },
+  lineItemNoteDone: {
+    fr: "Aucun test ni traduction requis.",
+    en: "No exam or translation required.",
+  },
+};
+
 export function getProgramPreparationConfig(
   programSlug: string
 ): ProgramPreparationConfig {
-  return PROGRAM_PREPARATION_CONFIGS[programSlug] ?? DEFAULT_PREPARATION_CONFIG;
+  if (PROGRAM_PREPARATION_CONFIGS[programSlug]) {
+    return PROGRAM_PREPARATION_CONFIGS[programSlug];
+  }
+  if (
+    programSlug.startsWith("visa-visiteur-") ||
+    programSlug.startsWith("visa-affaires-")
+  ) {
+    return VISITOR_OR_BUSINESS_PREP_CONFIG;
+  }
+  if (programSlug.startsWith("bourse-")) {
+    return {
+      ...DEFAULT_PREPARATION_CONFIG,
+      languageTestEur: 220,
+      credentialPendingEur: 110,
+      languageCheckboxLabel: {
+        fr: "J'ai déjà mon test de langue ou j'en suis dispensé",
+        en: "Language certificate already obtained or waived",
+      },
+      credentialCheckboxLabel: {
+        fr: "Mes diplômes et relevés sont déjà traduits / notariés",
+        en: "Degrees and transcripts already translated / notarized",
+      },
+    };
+  }
+  return DEFAULT_PREPARATION_CONFIG;
 }
 
 function buildPreparationLineNote(
@@ -573,11 +630,18 @@ function buildPreparationLineNote(
  * Calcule une estimation transparente du coût complet d'un départ autonome par programme.
  */
 export function simulateImmigrationCost(
-  program: ImmigrationProgramRecord,
+  program: Pick<
+    ImmigrationProgramRecord,
+    "slug" | "countrySlug" | "estimatedCostEur" | "guidePriceEur"
+  >,
   input: CostSimulationInput,
   locale: Locale = "fr"
 ): CostSimulationResult {
   const isEn = locale === "en";
+  const isShortStayOrBusiness =
+    program.slug.startsWith("visa-visiteur-") ||
+    program.slug.startsWith("visa-affaires-");
+  const isScholarship = program.slug.startsWith("bourse-");
   const adults = input.familyType === "solo" ? 1 : 2;
   const children = input.familyType === "famille" ? Math.max(1, input.childrenCount) : 0;
   const totalTravelers = adults + children;
@@ -600,7 +664,7 @@ export function simulateImmigrationCost(
       ? 0
       : credentialApplicants *
         (input.hasDiplomaEval ? prep.credentialDoneResidualEur : prep.credentialPendingEur);
-  const medicalAndPoliceEur = totalTravelers * 180;
+  const medicalAndPoliceEur = isShortStayOrBusiness ? 0 : totalTravelers * 180;
   const preparationFeesEur =
     languageTestEur + diplomaAndTranslationsEur + medicalAndPoliceEur;
 
@@ -608,10 +672,17 @@ export function simulateImmigrationCost(
   const unitFlight =
     FLIGHT_ESTIMATE_BY_ZONE_AND_DEST[input.departureZone]?.[program.countrySlug] ??
     800;
-  const flightsEur = Math.round(unitFlight * (adults + children * 0.75));
-  const insuranceEur = totalTravelers * 120;
-  const firstMonthBufferEur =
-    program.countrySlug === "emirats" || input.hasJobOffer ? 750 : 1200 + children * 300;
+  const flightsEur = isScholarship
+    ? 0
+    : Math.round(unitFlight * (adults + children * 0.75));
+  const insuranceEur = isScholarship ? 0 : totalTravelers * (isShortStayOrBusiness ? 60 : 120);
+  const firstMonthBufferEur = isScholarship
+    ? 250
+    : isShortStayOrBusiness
+      ? 650
+      : program.countrySlug === "emirats" || input.hasJobOffer
+        ? 750
+        : 1200 + children * 300;
   const travelAndHousingEur = input.includeFlightAndHousing
     ? flightsEur + insuranceEur + firstMonthBufferEur
     : 0;
@@ -633,9 +704,10 @@ export function simulateImmigrationCost(
     officialFeesEur + preparationFeesEur + travelAndHousingEur;
   const totalWithProofOfFundsEur = totalCashRequiredEur + proofOfFundsEur;
 
-  // Comparaison réaliste avec honoraires d'agences privées classiques (2 500 € à 5 500 €)
-  const estimatedAgencyFeeEur =
-    program.countrySlug === "canada" || program.countrySlug === "australie"
+  // Comparaison réaliste avec honoraires d'agences privées classiques (1 200 € à 3 800 €)
+  const estimatedAgencyFeeEur = isShortStayOrBusiness
+    ? 1200
+    : program.countrySlug === "canada" || program.countrySlug === "australie"
       ? 3800
       : 2600;
   const savingsWithNichotEur = Math.max(
@@ -663,15 +735,17 @@ export function simulateImmigrationCost(
     });
   }
 
-  lineItems.push({
-    label: isEn
-      ? "Panel physician medical exam & police clearance"
-      : "Visite médicale réglementaire & casiers judiciaires",
-    amountEur: medicalAndPoliceEur,
-    note: isEn
-      ? "Designated medical clinics and official criminal record certificates."
-      : "Centres médicaux désignés et légalisations.",
-  });
+  if (medicalAndPoliceEur > 0) {
+    lineItems.push({
+      label: isEn
+        ? "Panel physician medical exam & police clearance"
+        : "Visite médicale réglementaire & casiers judiciaires",
+      amountEur: medicalAndPoliceEur,
+      note: isEn
+        ? "Designated medical clinics and official criminal record certificates."
+        : "Centres médicaux désignés et légalisations.",
+    });
+  }
 
   if (input.includeFlightAndHousing) {
     lineItems.push(

@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  Calculator,
   Calendar,
   ExternalLink,
   FileText,
   MapPin,
+  Plane,
   RefreshCw,
 } from "lucide-react";
 import { getCountryBySlug, getOpportunityBySlug } from "@/db/repository";
@@ -146,6 +148,24 @@ export async function OpportunityDetailView({
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link
+              href={`${localizedHref("simulator", locale)}?program=${encodeURIComponent(
+                opp.slug
+              )}`}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
+            >
+              <Calculator className="h-4 w-4" aria-hidden="true" />
+              <span>{isEn ? "Estimate budget" : "Simuler mon budget"}</span>
+            </Link>
+            {opp.category === "visiteur" && (
+              <Link
+                href={localizedHref("visaFree", locale)}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-[#0F2A4A] hover:bg-slate-100"
+              >
+                <Plane className="h-4 w-4" aria-hidden="true" />
+                <span>{isEn ? "Visa-Free List" : "Pays sans visa"}</span>
+              </Link>
+            )}
             {country && (
               <Link
                 href={`${localizedHref("cvStudio", locale)}?standard=${
@@ -163,7 +183,7 @@ export async function OpportunityDetailView({
               href={opp.officialUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#0F2A4A] hover:bg-slate-50"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               <span>{isEn ? "Official portal" : "Portail officiel"}</span>

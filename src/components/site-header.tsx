@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Compass, FileText, Globe2, GraduationCap, Home, Newspaper, Route, User } from "lucide-react";
+import { Briefcase, Calculator, Compass, FileText, Globe2, GraduationCap, Home, Newspaper, Plane, Route, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
 import { useLocale } from "./locale-provider";
@@ -42,20 +42,43 @@ export function SiteHeader({
     { href: localizedHref("jobs", locale), label: isEn ? "Jobs" : "Emplois", icon: Briefcase },
     {
       href: localizedHref("procedures", locale),
-      label: isEn ? "My Visa Guide" : "Je suis ma procédure",
+      label: isEn ? "Work Visas" : "Procédures",
       icon: Route,
     },
     {
       href: localizedHref("opportunities", locale),
-      label: isEn ? "Opportunities" : "Opportunités",
+      label: isEn ? "Study & Visit" : "Opportunités",
       icon: GraduationCap,
     },
     {
       href: localizedHref("cvStudio", locale),
-      label: isEn ? "Resume Studio" : "Faire mon CV",
+      label: isEn ? "Resume" : "Mon CV",
       icon: FileText,
     },
     { href: localizedHref("blog", locale), label: isEn ? "Guides" : "Guides", icon: Newspaper },
+  ];
+
+  const mobileQuickLinks = [
+    {
+      href: localizedHref("procedures", locale),
+      label: isEn ? "Work Visas" : "Procédures",
+      icon: Route,
+    },
+    {
+      href: localizedHref("opportunities", locale),
+      label: isEn ? "Study, Grants & Visit" : "Études, Bourses & Visite",
+      icon: GraduationCap,
+    },
+    {
+      href: localizedHref("simulator", locale),
+      label: isEn ? "Cost Calculator" : "Simulateur",
+      icon: Calculator,
+    },
+    {
+      href: localizedHref("visaFree", locale),
+      label: isEn ? "Visa-Free" : "Sans visa",
+      icon: Plane,
+    },
   ];
 
   return (
@@ -169,7 +192,7 @@ export function SiteHeader({
         {/* Liens Desktop */}
         <nav
           aria-label={isEn ? "Main navigation" : "Navigation principale"}
-          className="hidden items-center gap-1 lg:flex"
+          className="hidden items-center gap-0.5 lg:flex xl:gap-1"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -179,7 +202,7 @@ export function SiteHeader({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition xl:px-3 xl:text-sm ${
                   active
                     ? "bg-[#0F2A4A] text-white shadow-sm"
                     : "text-slate-700 hover:bg-slate-100 hover:text-[#0F2A4A]"
@@ -196,7 +219,7 @@ export function SiteHeader({
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href={localizedHref("pricing", locale)}
-            className="hidden whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-100 sm:inline-flex"
+            className="hidden whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 sm:inline-flex xl:text-sm"
           >
             {isEn ? "Packs & Pricing" : "Packs & Tarifs"}
           </Link>
@@ -210,6 +233,31 @@ export function SiteHeader({
           </Link>
         </div>
       </div>
+
+      {/* Accès rapide mobile aux procédures, opportunités, simulateur et sans-visa */}
+      <nav
+        aria-label={isEn ? "Quick pathways menu" : "Accès rapide parcours"}
+        className="flex items-center gap-2 overflow-x-auto border-t border-slate-100 bg-slate-50/80 px-3 py-2 lg:hidden"
+      >
+        {mobileQuickLinks.map((item) => {
+          const Icon = item.icon;
+          const active = pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                active
+                  ? "border-[#0F2A4A] bg-[#0F2A4A] text-white"
+                  : "border-slate-200 bg-white text-[#0F2A4A] hover:bg-slate-100"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </header>
   );
 }

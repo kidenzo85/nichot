@@ -1,4 +1,4 @@
-import { listCountries, listPrograms } from "@/db/repository";
+import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
 import {
   detectVisitorCountryFromServer,
   getVisitorCountryOption,
@@ -10,6 +10,7 @@ import {
   localizeCountries,
   localizePrograms,
 } from "@/lib/i18n/data-en";
+import { localizeOpportunities } from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
@@ -24,14 +25,16 @@ export async function CountriesListView({
   geo?: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, detected] = await Promise.all([
+  const [rawCountries, rawPrograms, rawOpportunities, detected] = await Promise.all([
     listCountries(),
     listPrograms(),
+    listOpportunities(),
     detectVisitorCountryFromServer(geo),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
+  const opportunities = localizeOpportunities(rawOpportunities, locale);
 
   const visitorOption = getVisitorCountryOption(detected.slug);
   const visitorLabel = getLocalizedCountryLabel(visitorOption, locale);
@@ -116,6 +119,7 @@ export async function CountriesListView({
       <CountryCatalogClient
         countries={prioritizedCountries}
         programs={programs}
+        opportunities={opportunities}
         visitorCountrySlug={detected.slug}
       />
     </div>
