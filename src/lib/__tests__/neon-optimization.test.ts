@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetMemorySnapshotForTests } from "@/db/local-store";
 import {
@@ -92,5 +94,33 @@ describe("Optimisations bande passante Neon", () => {
 
   it("ensureNeonBootstrap s'exécute sans erreur sans DATABASE_URL", async () => {
     await expect(ensureNeonBootstrap()).resolves.toBeUndefined();
+  });
+
+  it("ensureNeonBootstrap crée toutes les tables référencées avant les tables qui en dépendent", () => {
+    const source = fs.readFileSync(
+      path.join(process.cwd(), "src/db/neon-bootstrap.ts"),
+      "utf8"
+    );
+    const createRegex = /CREATE TABLE IF NOT EXISTS\s+([a-z_]+)\s*\(([\s\S]*?)\)\s*`;/g;
+    const createdTables = new Set<string>();
+    let match: RegExpExecArray | null;
+
+    while ((match = createRegex.exec(source)) !== null) {
+      const tableName = match[1];
+      const body = match[2];
+      const refRegex = /REFERENCES\s+([a-z_]+)\s*\(/g;
+      let refMatch: RegExpExecArray | null;
+      while ((refMatch = refRegex.exec(body)) !== null) {
+        const targetTable = refMatch[1];
+        expect(
+          createdTables.has(targetTable),
+          `La table "${tableName}" référence "${targetTable}" avant sa création.`
+        ).toBe(true);
+      }
+      createdTables.add(tableName);
+    }
+
+    expect(createdTables.has("users")).toBe(true);
+    expect(createdTables.has("job_applications")).toBe(true);
   });
 });

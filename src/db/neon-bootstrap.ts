@@ -7,7 +7,7 @@ import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
 
-const BOOTSTRAP_VERSION = "2026-12-14-v4";
+const BOOTSTRAP_VERSION = "2026-12-15-v5";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -170,6 +170,43 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS contact_email TEXT`;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user',
+      origin_country TEXT NOT NULL DEFAULT 'cameroun',
+      target_country TEXT NOT NULL DEFAULT 'canada',
+      profession TEXT NOT NULL DEFAULT '',
+      experience_years INTEGER NOT NULL DEFAULT 2,
+      languages JSONB NOT NULL,
+      cv_credits INTEGER NOT NULL DEFAULT 1,
+      has_all_access_pass BOOLEAN NOT NULL DEFAULT FALSE,
+      unlocked_program_slugs JSONB NOT NULL,
+      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      email_verified_at TIMESTAMPTZ,
+      verification_token_hash TEXT,
+      verification_token_expires_at TIMESTAMPTZ,
+      verification_sent_at TIMESTAMPTZ,
+      verification_attempts INTEGER NOT NULL DEFAULT 0,
+      verification_resend_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_attempts INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_resend_count INTEGER NOT NULL DEFAULT 0`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_users_verification_token_hash ON users (verification_token_hash)`;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS job_applications (
       id TEXT PRIMARY KEY,
       job_id TEXT NOT NULL,
@@ -248,43 +285,6 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_image_url TEXT`;
   await sql`ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_image_alt TEXT`;
   await sql`CREATE INDEX IF NOT EXISTS blog_posts_locale_group_idx ON blog_posts (locale, translation_group)`;
-
-  await sql`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      full_name TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'user',
-      origin_country TEXT NOT NULL DEFAULT 'cameroun',
-      target_country TEXT NOT NULL DEFAULT 'canada',
-      profession TEXT NOT NULL DEFAULT '',
-      experience_years INTEGER NOT NULL DEFAULT 2,
-      languages JSONB NOT NULL,
-      cv_credits INTEGER NOT NULL DEFAULT 1,
-      has_all_access_pass BOOLEAN NOT NULL DEFAULT FALSE,
-      unlocked_program_slugs JSONB NOT NULL,
-      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
-      email_verified_at TIMESTAMPTZ,
-      verification_token_hash TEXT,
-      verification_token_expires_at TIMESTAMPTZ,
-      verification_sent_at TIMESTAMPTZ,
-      verification_attempts INTEGER NOT NULL DEFAULT 0,
-      verification_resend_count INTEGER NOT NULL DEFAULT 0,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
-
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE`;
-  await sql`ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash TEXT`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_attempts INTEGER NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_resend_count INTEGER NOT NULL DEFAULT 0`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_users_verification_token_hash ON users (verification_token_hash)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cv_profiles (
@@ -561,11 +561,13 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
     `;
   }
 
-  if (count === 0) {
-    const adminEmail = (process.env.ADMIN_EMAIL || "admin@nichot.com").toLowerCase();
+  const existingUsersCount = await sql`SELECT COUNT(*)::int AS cnt FROM users`;
+  const userCount = Number(existingUsersCount[0]?.cnt ?? 0);
+
+  if (count === 0 || userCount === 0) {
+    const adminEmail = (process.env.ADMIN_EMAIL?.trim() || "admin@nichot.com").toLowerCase();
     const adminPass = process.env.ADMIN_PASSWORD || "ChangeMe2026!";
     const adminHash = bcrypt.hashSync(adminPass, 10);
-    const demoHash = bcrypt.hashSync("NichotDemo2026!", 10);
 
     await sql`
       INSERT INTO users (
@@ -577,8 +579,12 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
         'cameroun', 'canada', 'Gestionnaire Plateforme', 6,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 99, TRUE,
         ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb, TRUE, NOW()
-      ) ON CONFLICT (email) DO NOTHING
+      ) ON CONFLICT DO NOTHING
     `;
+  }
+
+  if (count === 0) {
+    const demoHash = bcrypt.hashSync("NichotDemo2026!", 10);
 
     await sql`
       INSERT INTO users (
@@ -590,7 +596,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
         'cameroun', 'canada', 'Développeur Full-Stack & Logistique', 4,
         ${JSON.stringify(["Français", "Anglais"])}::jsonb, 2, FALSE,
         ${JSON.stringify(["canada-entree-express"])}::jsonb, TRUE, NOW()
-      ) ON CONFLICT (email) DO NOTHING
+      ) ON CONFLICT DO NOTHING
     `;
 
     await sql`

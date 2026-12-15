@@ -67,7 +67,8 @@ export async function POST(request: Request) {
       },
       "Connexion réussie."
     );
-  } catch {
+  } catch (error) {
+    console.error("[auth/login] Unexpected error:", error);
     return apiError("INTERNAL_ERROR", "Erreur serveur lors de la connexion.", 500);
   }
 }
