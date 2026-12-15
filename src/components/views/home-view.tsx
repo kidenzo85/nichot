@@ -13,7 +13,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
-  listBlogPosts,
+  getPlatformStats,
+  listBlogPostSummaries,
   listCountries,
   listJobs,
   listMultinationalAlerts,
@@ -59,16 +60,19 @@ export async function HomeView({
     rawJobs,
     posts,
     rawMultinationals,
+    stats,
     detectedVisitor,
   ] = await Promise.all([
     listCountries(),
     listPrograms(),
     listOpportunities(),
     listJobs(),
-    listBlogPosts(false, locale),
+    listBlogPostSummaries(false, locale),
     listMultinationalAlerts(),
+    getPlatformStats(),
     detectVisitorCountryFromServer(geo),
   ]);
+  const totalJobsCount = Math.max(stats.jobsCount, rawJobs.length);
 
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
@@ -90,10 +94,15 @@ export async function HomeView({
   const localVisitorJobs = jobs.filter(
     (j) => j.countrySlug === detectedVisitor.slug && j.jobScope === "local"
   );
-  const internationalFeatured = jobs.filter(
-    (j) => j.jobScope === "international" && j.isFeatured
-  );
-  const featuredJobs = [...localVisitorJobs.slice(0, 2), ...internationalFeatured].slice(
+  const regionalLocalJobs =
+    localVisitorJobs.length > 0
+      ? localVisitorJobs
+      : jobs.filter((j) => j.jobScope === "local");
+  const internationalPool = [
+    ...jobs.filter((j) => j.jobScope === "international" && j.isFeatured),
+    ...jobs.filter((j) => j.jobScope === "international" && !j.isFeatured),
+  ];
+  const featuredJobs = [...regionalLocalJobs.slice(0, 2), ...internationalPool].slice(
     0,
     6
   );
@@ -218,7 +227,7 @@ export async function HomeView({
               </div>
               <div className="rounded-2xl bg-white/10 p-3 backdrop-blur-xs">
                 <p className="font-display text-2xl font-extrabold text-amber-300">
-                  {jobs.length}+
+                  {totalJobsCount}+
                 </p>
                 <p className="text-xs text-slate-200">
                   {isEn ? "Active openings" : "Offres actives"}
@@ -525,7 +534,7 @@ export async function HomeView({
             className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0F2A4A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1E3A5F]"
           >
             <span>
-              {isEn ? `All job openings (${jobs.length})` : `Toutes les offres (${jobs.length})`}
+              {isEn ? `All job openings (${totalJobsCount})` : `Toutes les offres (${totalJobsCount})`}
             </span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>

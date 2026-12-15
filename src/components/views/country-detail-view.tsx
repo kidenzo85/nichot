@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ExternalLink, FileText, Globe2, ShieldCheck } from "lucide-react";
 import {
   getCountryBySlug,
-  listBlogPosts,
+  listBlogPostSummaries,
   listJobs,
   listOpportunities,
   listPrograms,
@@ -43,7 +43,7 @@ export async function CountryDetailView({
     listPrograms(country.slug),
     listOpportunities({ countrySlug: country.slug }),
     listJobs({ countrySlug: country.slug }),
-    listBlogPosts(false, locale),
+    listBlogPostSummaries(false, locale),
   ]);
 
   const programs = localizePrograms(rawPrograms, locale);

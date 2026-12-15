@@ -53,6 +53,12 @@ const FLIGHT_ESTIMATE_BY_ZONE_AND_DEST: Record<
     chine: 990,
     russie: 880,
     emirats: 680,
+    espagne: 710,
+    "pays-bas": 750,
+    irlande: 810,
+    suisse: 760,
+    belgique: 720,
+    luxembourg: 740,
   },
   afrique_ouest: {
     canada: 920,
@@ -67,6 +73,12 @@ const FLIGHT_ESTIMATE_BY_ZONE_AND_DEST: Record<
     chine: 960,
     russie: 860,
     emirats: 650,
+    espagne: 610,
+    "pays-bas": 690,
+    irlande: 750,
+    suisse: 700,
+    belgique: 670,
+    luxembourg: 690,
   },
   europe: {
     canada: 580,
@@ -81,6 +93,12 @@ const FLIGHT_ESTIMATE_BY_ZONE_AND_DEST: Record<
     chine: 740,
     russie: 420,
     emirats: 480,
+    espagne: 140,
+    "pays-bas": 145,
+    irlande: 165,
+    suisse: 160,
+    belgique: 120,
+    luxembourg: 135,
   },
   international: {
     canada: 680,
@@ -95,6 +113,12 @@ const FLIGHT_ESTIMATE_BY_ZONE_AND_DEST: Record<
     chine: 720,
     russie: 680,
     emirats: 590,
+    espagne: 600,
+    "pays-bas": 620,
+    irlande: 650,
+    suisse: 650,
+    belgique: 610,
+    luxembourg: 620,
   },
 };
 
@@ -104,6 +128,9 @@ const PROOF_OF_FUNDS_BASE_EUR: Record<string, number> = {
   "allemagne-chancenkarte": 13092,
   "portugal-visa-recherche-emploi": 2610,
   "royaume-uni-skilled-worker": 1480,
+  "espagne-carte-bleue-nomade": 2400,
+  "pays-bas-kennismigrant": 1200,
+  "irlande-critical-skills": 2200,
   "etudes-canada-permis-caq": 13500,
   "etudes-france-campus-france": 7380,
   "etudes-allemagne-visa-etudiant": 11904,
@@ -530,6 +557,209 @@ const PROGRAM_PREPARATION_CONFIGS: Record<string, ProgramPreparationConfig> = {
     lineItemNoteDone: {
       fr: "Diplôme déjà attesté MOFAIC : aucun frais de légalisation supplémentaire.",
       en: "Degree already MOFAIC-attested: no extra legalization fee.",
+    },
+  },
+  "usa-visa-h1b-eb3": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de langue officiel exigé par l'USCIS",
+      en: "No standardized USCIS language exam required",
+    },
+    credentialRequirement: "conditional",
+    credentialPendingEur: 170,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Mon évaluation académique US (WES / NACES) est déjà prête",
+      en: "US academic credential evaluation (WES / NACES) already completed",
+    },
+    lineItemTitle: {
+      fr: "Évaluation académique US & traductions certifiées",
+      en: "US degree evaluation & certified English translations",
+    },
+    lineItemNotePending: {
+      fr: "Évaluation US (si diplôme hors États-Unis) et traductions certifiées en anglais pour le dossier I-129 / DS-160.",
+      en: "US academic equivalency (for non-US degrees) and certified English translations for I-129 / DS-160.",
+    },
+    lineItemNoteDone: {
+      fr: "Évaluation académique et traductions en anglais déjà prêtes.",
+      en: "Academic equivalency and English translations already ready.",
+    },
+  },
+  "espagne-carte-bleue-nomade": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de langue exigé par l'UGE-CE",
+      en: "No official language exam required by UGE-CE",
+    },
+    credentialRequirement: "mandatory",
+    credentialPendingEur: 130,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Mon casier judiciaire et mes pièces sont déjà apostillés et traduits en espagnol",
+      en: "Criminal record and documents already apostilled and sworn-translated to Spanish",
+    },
+    lineItemTitle: {
+      fr: "Apostille casier judiciaire & traduction jurée espagnol",
+      en: "Criminal record apostille & sworn Spanish translation",
+    },
+    lineItemNotePending: {
+      fr: "Aucun test d'espagnol exigé : uniquement apostille et traduction assermentée en espagnol des pièces.",
+      en: "No Spanish language test required: Hague apostille and sworn Spanish translations only.",
+    },
+    lineItemNoteDone: {
+      fr: "Apostille et traductions jurées espagnoles déjà prêtes.",
+      en: "Apostille and sworn Spanish translations already ready.",
+    },
+  },
+  "pays-bas-kennismigrant": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de néerlandais exigé (IND)",
+      en: "No Dutch language test required (IND)",
+    },
+    credentialRequirement: "conditional",
+    credentialPendingEur: 95,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Mes actes et justificatifs sont déjà apostillés / traduits en anglais",
+      en: "Civil status & records already apostilled / translated into English",
+    },
+    lineItemTitle: {
+      fr: "Apostille & traductions certifiées en anglais (IND)",
+      en: "Apostille & certified English translations (IND)",
+    },
+    lineItemNotePending: {
+      fr: "Aucun test de langue requis par l'IND : uniquement légalisation/apostille éventuelle des actes civils et diplômes.",
+      en: "No IND language exam required: apostille/legalization and English translations of civil/degree records only.",
+    },
+    lineItemNoteDone: {
+      fr: "Pièces et traductions en anglais déjà prêtes.",
+      en: "Documents and English translations already ready.",
+    },
+  },
+  "irlande-critical-skills": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test officiel exigé par le DETE pour le permis",
+      en: "No official language test mandated by DETE",
+    },
+    credentialRequirement: "conditional",
+    credentialPendingEur: 85,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Mes diplômes et justificatifs sont déjà traduits en anglais",
+      en: "Degrees and supporting records already translated into English",
+    },
+    lineItemTitle: {
+      fr: "Traductions certifiées en anglais (DETE / Visa D)",
+      en: "Certified English translations (DETE / Visa D)",
+    },
+    lineItemNotePending: {
+      fr: "Traductions certifiées en anglais des diplômes et lettres d'expérience pour le dossier EPOS / Visa D.",
+      en: "Certified English translations of degrees and work history for EPOS / Visa D filing.",
+    },
+    lineItemNoteDone: {
+      fr: "Pièces et traductions en anglais déjà prêtes.",
+      en: "Documents and English translations already ready.",
+    },
+  },
+  "suisse-permis-b": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de langue officiel requis au dépôt cantonal initial",
+      en: "No mandatory initial cantonal language exam",
+    },
+    credentialRequirement: "conditional",
+    credentialPendingEur: 100,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Mes diplômes et extraits sont déjà traduits / légalisés",
+      en: "Degrees and civil records already translated / legalized",
+    },
+    lineItemTitle: {
+      fr: "Légalisation et traductions certifiées (Canton / SEM)",
+      en: "Document legalization & certified translations (Canton / SEM)",
+    },
+    lineItemNotePending: {
+      fr: "Traductions certifiées et légalisation du casier judiciaire pour l'office cantonal et le visa D.",
+      en: "Certified translations and legalized criminal record for cantonal & SEM approval.",
+    },
+    lineItemNoteDone: {
+      fr: "Pièces cantonales déjà traduites et légalisées.",
+      en: "Cantonal supporting documents already ready.",
+    },
+  },
+  "belgique-permis-unique": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de langue requis (Permis Unique)",
+      en: "No language exam required (Single Permit)",
+    },
+    credentialRequirement: "mandatory",
+    credentialPendingEur: 135,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Casier judiciaire apostillé, certificat médical et traductions prêts",
+      en: "Apostilled police record, medical certificate, and translations ready",
+    },
+    lineItemTitle: {
+      fr: "Apostille casier, certificat médical agréé & traductions",
+      en: "Police record apostille, approved medical & translations",
+    },
+    lineItemNotePending: {
+      fr: "Légalisation / apostille du casier judiciaire, visite médicale consulaire agréée et traductions si hors français.",
+      en: "Police clearance apostille, embassy-approved medical exam, and certified translations.",
+    },
+    lineItemNoteDone: {
+      fr: "Casier apostillé et certificat médical déjà prêts.",
+      en: "Apostilled police record and medical clearance already ready.",
+    },
+  },
+  "luxembourg-carte-bleue": {
+    languageRequirement: "none",
+    languageTestEur: 0,
+    languageAppliesToSpouse: false,
+    languageCheckboxLabel: {
+      fr: "Aucun test de langue officiel exigé (Carte Bleue UE)",
+      en: "No mandatory official language test (EU Blue Card)",
+    },
+    credentialRequirement: "mandatory",
+    credentialPendingEur: 110,
+    credentialDoneResidualEur: 0,
+    credentialAppliesToSpouse: false,
+    credentialCheckboxLabel: {
+      fr: "Casier judiciaire et diplômes déjà apostillés / légalisés",
+      en: "Criminal record and degrees already apostilled / legalized",
+    },
+    lineItemTitle: {
+      fr: "Apostille du casier judiciaire & copies certifiées",
+      en: "Criminal record apostille & certified diploma copies",
+    },
+    lineItemNotePending: {
+      fr: "Aucun examen linguistique exigé : uniquement apostille/légalisation des pièces et traductions certifiées si nécessaire.",
+      en: "No language test required: apostille/legalization and certified translations if applicable.",
+    },
+    lineItemNoteDone: {
+      fr: "Pièces officielles déjà apostillées et certifiées.",
+      en: "Official documents already apostilled and certified.",
     },
   },
 };

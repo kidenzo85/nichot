@@ -169,6 +169,12 @@ const COUNTRY_TLD_MAP: Record<string, string> = {
   portugal: "pt",
   "nouvelle-zelande": "co.nz",
   emirats: "ae",
+  espagne: "es",
+  "pays-bas": "nl",
+  irlande: "ie",
+  suisse: "ch",
+  belgique: "be",
+  luxembourg: "lu",
   gabon: "ga",
   "cote-divoire": "ci",
   senegal: "sn",
@@ -176,6 +182,9 @@ const COUNTRY_TLD_MAP: Record<string, string> = {
 
 const FRANCOPHONE_COUNTRIES = new Set([
   "france",
+  "suisse",
+  "belgique",
+  "luxembourg",
   "cameroun",
   "gabon",
   "cote-divoire",

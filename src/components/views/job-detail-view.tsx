@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   Briefcase,
+  Clock,
   ExternalLink,
   FileText,
   Globe2,
@@ -20,6 +21,10 @@ import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJob } from "@/lib/i18n/data-en";
 import { resolveJobContactEmail } from "@/lib/job-email";
+import {
+  formatJobExpirationBadge,
+  getProgramBadgeLabel,
+} from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
@@ -51,6 +56,8 @@ export async function JobDetailView({
       countrySlug: job.countrySlug,
       description: job.description,
     });
+  const expiryBadge = formatJobExpirationBadge(job.expiresAt, locale);
+  const programSlugs = job.programSlugs ?? [];
 
   let initialUser: { fullName: string; email: string } | null = null;
   let savedCvs: CvProfileRecord[] = [];
@@ -153,6 +160,18 @@ export async function JobDetailView({
           )}
           <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
             {job.sector}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+              expiryBadge.isExpired
+                ? "bg-rose-100 text-rose-900"
+                : expiryBadge.isExpiringSoon
+                  ? "bg-amber-100 text-amber-900"
+                  : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{expiryBadge.label}</span>
           </span>
         </div>
 
@@ -282,22 +301,40 @@ export async function JobDetailView({
               </a>
             </div>
 
-            {country && (
+            {(country || programSlugs.length > 0) && (
               <div className="border-t border-slate-200 pt-4">
                 <p className="text-xs font-bold uppercase text-slate-500">
-                  {isEn ? "Linked visa pathway" : "Procédure associée"}
+                  {isEn ? "Linked visa pathways" : "Programmes associés"}
                 </p>
-                <Link
-                  href={localizedHref("countryDetail", locale, { slug: country.slug })}
-                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-[#1D4ED8] hover:underline"
-                >
-                  <Globe2 className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {isEn
-                      ? `Explore work visas for ${country.name} ->`
-                      : `Voir les visas et démarches pour ${country.name} ->`}
-                  </span>
-                </Link>
+                {programSlugs.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {programSlugs.map((pSlug) => (
+                      <Link
+                        key={pSlug}
+                        href={localizedHref("programDetail", locale, {
+                          slug: job.countrySlug,
+                          programSlug: pSlug,
+                        })}
+                        className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-[#0F766E] transition hover:bg-teal-100"
+                      >
+                        {getProgramBadgeLabel(pSlug, locale)}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                {country && (
+                  <Link
+                    href={localizedHref("countryDetail", locale, { slug: country.slug })}
+                    className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-bold text-[#1D4ED8] hover:underline"
+                  >
+                    <Globe2 className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {isEn
+                        ? `Explore work visas for ${country.name} ->`
+                        : `Voir les visas et démarches pour ${country.name} ->`}
+                    </span>
+                  </Link>
+                )}
               </div>
             )}
           </aside>

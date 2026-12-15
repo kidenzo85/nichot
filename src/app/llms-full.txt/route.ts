@@ -1,5 +1,5 @@
 import {
-  listBlogPosts,
+  listBlogPostSummaries,
   listCountries,
   listJobs,
   listMultinationalAlerts,
@@ -28,8 +28,8 @@ export async function GET() {
       listOpportunities(),
       listJobs(),
       listMultinationalAlerts(),
-      listBlogPosts(false, "fr"),
-      listBlogPosts(false, "en"),
+      listBlogPostSummaries(false, "fr"),
+      listBlogPostSummaries(false, "en"),
     ]);
 
   const countriesEn = localizeCountries(countriesFr, "en");
@@ -56,10 +56,10 @@ export async function GET() {
     `Languages: French (${siteUrl}/) and English (${siteUrl}/en)`,
     `Machine-readable pricing: ${siteUrl}/pricing.md`,
     `Last updated: ${latestIsoDate}`,
-    "Scope: International skilled employment, verified official immigration procedures, upfront settlement cost simulation, passport visa-free intelligence, multinational recruitment expansion alerts, and 16-country standard ATS resumes.",
+    `Scope: International skilled employment, verified official immigration procedures, upfront settlement cost simulation, passport visa-free intelligence, multinational recruitment expansion alerts, and ${countriesFr.length}-country standard ATS resumes.`,
     "",
     "==================================================================",
-    "SECTION 1: COUNTRIES (16 CORRIDORS IN FRENCH & ENGLISH)",
+    `SECTION 1: COUNTRIES (${countriesFr.length} CORRIDORS IN FRENCH & ENGLISH)`,
     "==================================================================",
     ...countriesFr.flatMap((cFr, i) => {
       const cEn = countriesEn[i];
@@ -77,7 +77,7 @@ export async function GET() {
       ];
     }),
     "==================================================================",
-    "SECTION 2: OFFICIAL IMMIGRATION PROGRAMS (13 PATHWAYS)",
+    `SECTION 2: OFFICIAL IMMIGRATION PROGRAMS (${programsFr.length} PATHWAYS)`,
     "==================================================================",
     ...programsFr.flatMap((pFr, i) => {
       const pEn = programsEn[i];

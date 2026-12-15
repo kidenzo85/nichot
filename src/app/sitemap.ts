@@ -1,26 +1,14 @@
 import type { MetadataRoute } from "next";
-import {
-  listBlogPosts,
-  listCountries,
-  listJobs,
-  listOpportunities,
-  listPrograms,
-} from "@/db/repository";
+import { getSitemapSnapshot } from "@/db/repository";
 import { STATIC_ROUTE_PAIRS, localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
-import type { BlogPostRecord } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = await resolveRequestSiteUrl();
-  const [countries, programs, opportunities, jobs, posts] = await Promise.all([
-    listCountries(),
-    listPrograms(),
-    listOpportunities(),
-    listJobs(),
-    listBlogPosts(false),
-  ]);
+  const { countries, programs, opportunities, jobs, posts } =
+    await getSitemapSnapshot();
 
   const allTimestamps = [
     ...countries.map((c) => new Date(c.updatedAt).getTime()),
@@ -179,7 +167,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
   }
 
-  const postsByGroup = new Map<string, BlogPostRecord[]>();
+  const postsByGroup = new Map<string, typeof posts>();
   for (const post of posts) {
     const groupKey = post.translationGroup || post.slug;
     const list = postsByGroup.get(groupKey) ?? [];

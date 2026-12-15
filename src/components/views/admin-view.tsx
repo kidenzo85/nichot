@@ -1,14 +1,10 @@
 import { notFound } from "next/navigation";
 import { checkNeonHealth } from "@/db";
 import {
+  getPlatformStats,
   getSyncSettings,
   getUserById,
-  listBlogPosts,
-  listCountries,
-  listJobs,
-  listOpportunities,
-  listOrders,
-  listPrograms,
+  listRecentOrders,
   listSyncLogs,
   listUsers,
 } from "@/db/repository";
@@ -68,28 +64,16 @@ export async function AdminView({ locale }: { locale: Locale }) {
 
   const isSuperAdmin = isSuperAdminRole(effectiveRole);
 
-  const [settings, logs, dbHealth, countries, programs, opportunities, jobs, posts, orders, rawUsers] =
-    await Promise.all([
-      getSyncSettings(),
-      listSyncLogs(25),
-      checkNeonHealth(),
-      listCountries(),
-      listPrograms(),
-      listOpportunities(),
-      listJobs(),
-      listBlogPosts(true),
-      listOrders(),
-      isSuperAdmin ? listUsers() : Promise.resolve([]),
-    ]);
+  const [settings, logs, dbHealth, stats, recentOrders, rawUsers] = await Promise.all([
+    getSyncSettings(),
+    listSyncLogs(25),
+    checkNeonHealth(),
+    getPlatformStats(),
+    listRecentOrders(20),
+    isSuperAdmin ? listUsers() : Promise.resolve([]),
+  ]);
 
   const emailStatus = getEmailServiceStatus();
-
-  const totalRevenueEur = orders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.amountEur, 0);
-  const totalRevenueXaf = orders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.amountXaf, 0);
 
   return (
     <div>
@@ -140,16 +124,16 @@ export async function AdminView({ locale }: { locale: Locale }) {
         initialDbHealth={dbHealth}
         initialEmailStatus={emailStatus}
         initialStats={{
-          countriesCount: countries.length,
-          programsCount: programs.length,
-          opportunitiesCount: opportunities.length,
-          jobsCount: jobs.length,
-          blogPostsCount: posts.length,
-          ordersCount: orders.length,
-          totalRevenueEur,
-          totalRevenueXaf,
+          countriesCount: stats.countriesCount,
+          programsCount: stats.programsCount,
+          opportunitiesCount: stats.opportunitiesCount,
+          jobsCount: stats.jobsCount,
+          blogPostsCount: stats.blogPostsCount,
+          ordersCount: stats.ordersCount,
+          totalRevenueEur: stats.totalRevenueEur,
+          totalRevenueXaf: stats.totalRevenueXaf,
         }}
-        initialOrders={orders.slice(0, 20)}
+        initialOrders={recentOrders}
       />
     </div>
   );

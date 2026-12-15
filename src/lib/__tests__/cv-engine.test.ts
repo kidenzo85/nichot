@@ -33,9 +33,9 @@ const baseInput = {
   languages: [{ name: "Français", level: "Courant" }],
 };
 
-describe("Référentiel CV : 16 pays et 13 programmes", () => {
-  it("couvre les 16 pays de la plateforme sans retomber sur Canada", () => {
-    expect(ALL_COUNTRY_STANDARDS).toHaveLength(16);
+describe("Référentiel CV : 22 pays et 20 programmes", () => {
+  it("couvre les 22 pays de la plateforme sans retomber sur Canada", () => {
+    expect(ALL_COUNTRY_STANDARDS).toHaveLength(22);
     for (const country of INITIAL_COUNTRIES) {
       expect(CV_STANDARD_SPECS[country.cvStandardCode]).toBeDefined();
       expect(resolveCountryStandard(country.slug)).toBe(country.slug);
@@ -43,8 +43,8 @@ describe("Référentiel CV : 16 pays et 13 programmes", () => {
     }
   });
 
-  it("définit une règle CV pour chacun des 13 programmes officiels", () => {
-    expect(INITIAL_PROGRAMS).toHaveLength(13);
+  it("définit une règle CV pour chacun des 20 programmes officiels", () => {
+    expect(INITIAL_PROGRAMS).toHaveLength(20);
     for (const program of INITIAL_PROGRAMS) {
       const spec = CV_PROGRAM_SPECS[program.slug];
       expect(spec, `Programme sans règle CV : ${program.slug}`).toBeDefined();
@@ -53,8 +53,8 @@ describe("Référentiel CV : 16 pays et 13 programmes", () => {
     }
   });
 
-  it("interdit la photo pour Canada, USA, Royaume-Uni, Australie et Nouvelle-Zélande", () => {
-    for (const code of ["canada", "usa", "royaume-uni", "australie", "nouvelle-zelande"] as const) {
+  it("interdit la photo pour Canada, USA, Royaume-Uni, Irlande, Australie et Nouvelle-Zélande", () => {
+    for (const code of ["canada", "usa", "royaume-uni", "irlande", "australie", "nouvelle-zelande"] as const) {
       expect(CV_STANDARD_SPECS[code].photoAllowed).toBe(false);
       const result = buildTailoredCv({
         ...baseInput,

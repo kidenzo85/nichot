@@ -1,19 +1,25 @@
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import type { NeonQueryFunction } from "@neondatabase/serverless";
 import bcrypt from "bcryptjs";
+import { getNeonSqlClient } from "./index";
+import { isNeonQuotaCircuitOpen, tripNeonQuotaCircuit } from "./memory-cache";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "./seed-countries";
 import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
+import {
+  inferEligibleProgramSlugs,
+  resolveJobExpiresAt,
+} from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-15-v5";
+const BOOTSTRAP_VERSION = "2026-12-15-v8";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
 /**
- * Met à jour en masse (par lots de 500) toutes les offres Neon sans contact_email.
- * Évite les boucles de milliers de requêtes HTTP séquentielles sur 1000+ offres.
+ * Met à jour en masse (par lots de 500) les offres Neon sans contact_email.
+ * Évite les boucles de milliers de requêtes HTTP séquentielles et borne le SELECT.
  */
 export async function backfillMissingNeonJobContactEmails(
   sqlClient: NeonQueryFunction<false, false>
@@ -22,6 +28,7 @@ export async function backfillMissingNeonJobContactEmails(
     SELECT id, company, apply_url, country_slug, description
     FROM jobs
     WHERE contact_email IS NULL OR contact_email = ''
+    LIMIT 500
   `) as Array<Record<string, unknown>>;
 
   if (jobsMissingEmail.length === 0) {
@@ -61,13 +68,16 @@ export async function backfillMissingNeonJobContactEmails(
 export async function ensureNeonBootstrap(force = false): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
   if (!url || (bootstrappedUrl === url && !force)) return;
+  if (!force && isNeonQuotaCircuitOpen()) {
+    throw new Error("Neon quota circuit open; serving local fallback.");
+  }
 
   if (bootstrapInFlight && !force) {
     return bootstrapInFlight;
   }
 
   const run = async (): Promise<void> => {
-    const sql = neon(url);
+    const sql = getNeonSqlClient();
 
     if (!force) {
       try {
@@ -78,7 +88,11 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
           bootstrappedUrl = url;
           return;
         }
-      } catch {
+      } catch (err) {
+        tripNeonQuotaCircuit(err);
+        if (isNeonQuotaCircuitOpen()) {
+          throw err;
+        }
         // Table _bootstrap_meta absente : on exécute l'initialisation complète
       }
     }
@@ -163,11 +177,15 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       is_featured BOOLEAN NOT NULL DEFAULT FALSE,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
       published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ,
+      program_slugs JSONB NOT NULL DEFAULT '[]'::jsonb,
       synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
   await sql`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS contact_email TEXT`;
+  await sql`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS program_slugs JSONB NOT NULL DEFAULT '[]'::jsonb`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS users (
@@ -488,21 +506,34 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   }
 
   for (const j of INITIAL_JOBS) {
+    const expiresAtIso = resolveJobExpiresAt(j.publishedAt, j.expiresAt, 45);
+    const programSlugs =
+      j.programSlugs && j.programSlugs.length > 0
+        ? j.programSlugs
+        : inferEligibleProgramSlugs(j);
     await sql`
       INSERT INTO jobs (
         id, slug, external_id, title, company, country_slug, city, job_scope,
         visa_sponsorship, remote_allowed, sector, contract_type, salary_label,
         experience_level, languages, description, requirements, keywords,
-        apply_url, contact_email, source_name, is_featured, is_active
+        apply_url, contact_email, source_name, is_featured, is_active,
+        expires_at, program_slugs
       ) VALUES (
         ${j.id}, ${j.slug}, ${j.externalId}, ${j.title}, ${j.company}, ${j.countrySlug},
         ${j.city}, ${j.jobScope}, ${j.visaSponsorship}, ${j.remoteAllowed}, ${j.sector},
         ${j.contractType}, ${j.salaryLabel}, ${j.experienceLevel},
         ${JSON.stringify(j.languages)}::jsonb, ${j.description},
         ${JSON.stringify(j.requirements)}::jsonb, ${JSON.stringify(j.keywords)}::jsonb,
-        ${j.applyUrl}, ${j.contactEmail}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive}
+        ${j.applyUrl}, ${j.contactEmail}, ${j.sourceName}, ${j.isFeatured}, ${j.isActive},
+        ${expiresAtIso}::timestamptz, ${JSON.stringify(programSlugs)}::jsonb
       ) ON CONFLICT (slug) DO UPDATE SET
-        contact_email = COALESCE(NULLIF(jobs.contact_email, ''), EXCLUDED.contact_email)
+        contact_email = COALESCE(NULLIF(jobs.contact_email, ''), EXCLUDED.contact_email),
+        expires_at = COALESCE(jobs.expires_at, EXCLUDED.expires_at),
+        program_slugs = CASE
+          WHEN jsonb_array_length(COALESCE(jobs.program_slugs, '[]'::jsonb)) = 0
+          THEN EXCLUDED.program_slugs
+          ELSE jobs.program_slugs
+        END
     `;
   }
 
@@ -604,7 +635,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
         id, interval_minutes, auto_sync_enabled, sync_jobs_enabled,
         sync_programs_enabled, sync_blog_cache_enabled, last_sync_at, next_sync_at, last_status
       ) VALUES (
-        'default', 15, TRUE, TRUE, TRUE, TRUE, NOW(), NOW() + INTERVAL '15 minutes', 'success'
+        'default', 720, TRUE, TRUE, TRUE, TRUE, NOW(), NOW() + INTERVAL '720 minutes', 'success'
       ) ON CONFLICT (id) DO NOTHING
     `;
 
@@ -621,12 +652,29 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   }
 
   await sql`
+    UPDATE sync_settings
+    SET interval_minutes = 720,
+        next_sync_at = GREATEST(next_sync_at, NOW() + INTERVAL '720 minutes'),
+        updated_at = NOW()
+    WHERE id = 'default' AND interval_minutes = 15
+  `;
+
+  await sql`
     UPDATE users
     SET role = 'super_admin', has_all_access_pass = TRUE, updated_at = NOW()
     WHERE LOWER(email) = 'fabricewilliam73@gmail.com'
       AND role <> 'super_admin'
       AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super_admin')
   `;
+
+  await sql`CREATE INDEX IF NOT EXISTS idx_jobs_active_published ON jobs (is_active, is_featured DESC, published_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_jobs_country_active ON jobs (country_slug, is_active)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_blog_posts_published_at ON blog_posts (is_published, published_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_opportunities_active_featured ON opportunities (is_active, is_featured DESC, updated_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_immigration_programs_country_slug ON immigration_programs (country_slug)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_cv_profiles_user_id ON cv_profiles (user_id, updated_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders (user_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_procedure_progress_user_program ON procedure_progress (user_id, program_slug)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS _bootstrap_meta (
@@ -648,12 +696,20 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   };
 
   if (force) {
-    await run();
+    await run().catch((err) => {
+      tripNeonQuotaCircuit(err);
+      throw err;
+    });
     return;
   }
 
-  bootstrapInFlight = run().finally(() => {
-    bootstrapInFlight = null;
-  });
+  bootstrapInFlight = run()
+    .catch((err) => {
+      tripNeonQuotaCircuit(err);
+      throw err;
+    })
+    .finally(() => {
+      bootstrapInFlight = null;
+    });
   return bootstrapInFlight;
 }

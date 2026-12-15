@@ -5,9 +5,10 @@ import { getEmailServiceStatus } from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request?: Request) {
+  const fresh = request ? new URL(request.url).searchParams.get("fresh") === "true" : false;
   const [dbHealth, sync] = await Promise.all([
-    checkNeonHealth(),
+    checkNeonHealth({ force: fresh }),
     getSyncSettings(),
   ]);
 

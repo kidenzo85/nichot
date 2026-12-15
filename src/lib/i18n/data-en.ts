@@ -47,6 +47,12 @@ export const COUNTRY_NAME_EN_BY_SLUG: Record<string, string> = {
   portugal: "Portugal",
   "nouvelle-zelande": "New Zealand",
   emirats: "UAE / Dubai",
+  espagne: "Spain",
+  "pays-bas": "Netherlands",
+  irlande: "Ireland",
+  suisse: "Switzerland",
+  belgique: "Belgium",
+  luxembourg: "Luxembourg",
   gabon: "Gabon",
   "cote-divoire": "Ivory Coast",
   senegal: "Senegal",
@@ -275,6 +281,84 @@ const COUNTRY_EN_OVERRIDES: Record<string, CountryTranslation> = {
     seoTitle: "Jobs in Senegal 2026 | Dakar, Diamniadio & Career Paths",
     seoDescription:
       "Discover Dakar and Diamniadio job hubs, expanding multinational employers, and Senegal passport visa-free travel.",
+  },
+  espagne: {
+    name: "Spain",
+    summary:
+      "Fast-growing Southern European tech and corporate hub (Madrid, Barcelona, Valencia) offering the 3-year Digital Nomad Visa and EU Blue Card under the Startup Law (UGE-CE).",
+    heroHighlight: "20-business-day fast-track decisions through Spain's UGE-CE unit",
+    averageSalaryMonthly: "€2,300 to €5,200 gross / month",
+    processingSpeedLabel: "20 business days (UGE-CE) + consular visa",
+    languageRequirements: "Fluent business English (tech/global) or Spanish B1+",
+    cvStandardNotes: "Clean A4 European resume detailing CEFR English/Spanish fluency.",
+    seoTitle: "Work in Spain 2026 | EU Blue Card, Digital Nomad Visa & Jobs",
+    seoDescription:
+      "Official 2026 Spain work visa guide: UGE-CE EU Blue Card and Digital Nomad Visa in 20 days, consular fees, Madrid/Barcelona pay, and live openings.",
+  },
+  "pays-bas": {
+    name: "Netherlands",
+    summary:
+      "English-friendly European tech, logistics, and fintech powerhouse (Amsterdam, Rotterdam, Eindhoven) hiring via IND Recognized Sponsors (Highly Skilled Migrant / Kennismigrant).",
+    heroHighlight: "2 to 4 week IND permit approval with zero Dutch language exam required",
+    averageSalaryMonthly: "€3,500 to €6,800 gross / month",
+    processingSpeedLabel: "2 to 4 weeks via IND Recognized Sponsor",
+    languageRequirements: "Fluent English (B2/C1); Dutch not required for permit issuance",
+    cvStandardNotes: "Concise English A4 results-driven CV tailored for IND sponsor portals.",
+    seoTitle: "Work in Netherlands 2026 | Kennismigrant Visa, IND & English Jobs",
+    seoDescription:
+      "Official Netherlands 2026 immigration guide: IND Highly Skilled Migrant (Kennismigrant) fast track, salary thresholds, sponsors, and English jobs.",
+  },
+  irlande: {
+    name: "Ireland",
+    summary:
+      "English-speaking EU headquarters for global technology, biopharma, and finance in Dublin anchored by the 2-year Critical Skills Employment Permit leading to Stamp 4 PR.",
+    heroHighlight: "English-speaking EU hub granting unrestricted Stamp 4 after 21 months",
+    averageSalaryMonthly: "€3,600 to €7,200 gross / month",
+    processingSpeedLabel: "3 to 6 weeks (DETE) + visa",
+    languageRequirements: "Fluent business English required",
+    cvStandardNotes: "No-photo 2-page Irish A4 CV in English aligned with Critical Skills roles.",
+    seoTitle: "Work in Ireland 2026 | Critical Skills Permit & Dublin Jobs",
+    seoDescription:
+      "Ireland Critical Skills Employment Permit 2026 guide: labor market test waiver, Stamp 4 path in 21 months, DETE fees, and Dublin openings.",
+  },
+  suisse: {
+    name: "Switzerland",
+    summary:
+      "Premier French and German-speaking European corridor (Geneva, Lausanne, Zurich, Basel) offering top global compensation in pharma, quality, finance, and engineering.",
+    heroHighlight: "Top global salaries across Lake Geneva (Romandy) and Zurich hubs",
+    averageSalaryMonthly: "CHF 6,200 to 11,500 gross / month",
+    processingSpeedLabel: "6 to 12 weeks (Cantonal & SEM review)",
+    languageRequirements: "French (Geneva/Lausanne) or English / German (Zurich/Basel)",
+    cvStandardNotes: "Structured Swiss A4 CV with strict reverse chronology and certifications.",
+    seoTitle: "Work in Switzerland 2026 | Work Permit B, SEM Rules & Geneva Jobs",
+    seoDescription:
+      "Switzerland Work Permit B 2026 guide: cantonal & SEM approval steps, Geneva and Zurich salaries, Swiss CV rules, and live openings.",
+  },
+  belgique: {
+    name: "Belgium",
+    summary:
+      "French and English-friendly EU capital corridor (Brussels, Wallonia, Flanders) recruiting qualified finance, audit, IT, and engineering talent under the Single Permit.",
+    heroHighlight: "French-speaking Brussels hub with streamlined EU Blue Card pathways",
+    averageSalaryMonthly: "€2,900 to €5,600 gross / month",
+    processingSpeedLabel: "6 to 12 weeks (Regional Single Permit)",
+    languageRequirements: "French (Brussels/Wallonia) and/or English or Dutch",
+    cvStandardNotes: "Bilingual A4 Belgian CV stating CEFR French, English, and Dutch levels.",
+    seoTitle: "Work in Belgium 2026 | Single Permit, EU Blue Card & Brussels Jobs",
+    seoDescription:
+      "Official Belgium 2026 work guide: Single Permit & EU Blue Card rules, federal administrative fees, timelines, and Brussels job openings.",
+  },
+  luxembourg: {
+    name: "Luxembourg",
+    summary:
+      "High-compensation French and English-speaking European financial, fund compliance, and cloud center offering expedited EU Blue Cards without ADEM waiting periods.",
+    heroHighlight: "Work in French & English across Europe's leading investment fund hub",
+    averageSalaryMonthly: "€4,200 to €8,400 gross / month",
+    processingSpeedLabel: "4 to 10 weeks (Ministry / ADEM)",
+    languageRequirements: "Fluent French and/or English",
+    cvStandardNotes: "Executive multilingual A4 CV spotlighting Master's degrees and compliance/IT certs.",
+    seoTitle: "Work in Luxembourg 2026 | EU Blue Card & Bilingual Jobs",
+    seoDescription:
+      "Luxembourg 2026 immigration & career guide: EU Blue Card ADEM exemption, Guichet.lu steps, government fees, and finance/IT jobs.",
   },
 };
 
@@ -963,6 +1047,328 @@ const PROGRAM_EN_OVERRIDES: Record<string, ProgramTranslation> = {
     seoTitle: "Dubai & UAE Work Visa 2026 | MOFAIC Attestation & Green Visa",
     seoDescription:
       "UAE work visa and 5-year Green Visa guide: employer fee rules, MOFAIC degree attestation, Emirates ID timeline, and tax-free careers.",
+  },
+  "usa-visa-h1b-eb3": {
+    name: "USA Specialty Work Visa (H-1B / EB-3 & O-1)",
+    category: "Specialist Visa",
+    shortSummary:
+      "Federal USCIS sponsorship pathways enabling qualified engineers, doctors, researchers, and managers to work legally in the United States.",
+    eligibilityCriteria: [
+      "Qualified job offer backed by a US employer filing an I-129 or PERM petition.",
+      "Bachelor's degree (or 4-year foreign equivalency) aligned with the role.",
+      "Consular DS-160 approval and embassy visa stamping.",
+    ],
+    requiredDocuments: [
+      "USCIS I-797 Approval Notice (H-1B, L-1, or O-1)",
+      "DS-160 confirmation and valid passport",
+      "University degrees and US credential evaluation (if non-US)",
+    ],
+    estimatedCostLabel: "$205 DS-160 visa fee (~€190); employer pays I-129 USCIS filing fees",
+    processingTimeLabel: "2 to 6 months (15 business days with Premium Processing)",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Target H-1B Cap-Exempt or E-Verify sponsors",
+        description:
+          "Universities, teaching hospitals, and non-profit research labs are exempt from the annual H-1B lottery and sponsor year-round.",
+        tip: "Submit a strict 1-page no-photo US Letter ATS resume tailored to Greenhouse and Lever filters.",
+        estimatedDays: 30,
+      },
+      {
+        stepNumber: 2,
+        title: "Employer LCA & I-129 filing followed by DS-160 interview",
+        description:
+          "Once USCIS approves Form I-797, schedule your embassy appointment with supporting academic records.",
+        tip: "Clearly explain how your degree directly supports the technical duties of the sponsored role.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Are all H-1B visas subject to the annual March lottery?",
+        answer:
+          "No. Cap-Exempt employers such as universities, teaching hospitals, and non-profit research institutes sponsor H-1B roles year-round without entering the lottery.",
+      },
+    ],
+    seoTitle: "USA Work Visa 2026 | H-1B, Cap-Exempt Sponsors & EB-3",
+    seoDescription:
+      "Official US H-1B and EB-3 work visa guide: Cap-Exempt sponsors without lottery, DS-160 steps, and 1-page ATS resume standards.",
+  },
+  "espagne-carte-bleue-nomade": {
+    name: "Spain EU Blue Card & Digital Nomad Visa (UGE-CE)",
+    category: "Blue Card / Talent",
+    shortSummary:
+      "Fast-track 20-business-day authorization handled by Spain's UGE-CE unit for qualified local hires and international remote professionals.",
+    eligibilityCriteria: [
+      "Qualified EU Blue Card contract in Spain or eligible remote contract meeting UGE-CE thresholds.",
+      "Higher education degree (3+ years) or 3+ years of documented equivalent experience.",
+      "Clean apostilled criminal record and full private health insurance.",
+    ],
+    requiredDocuments: [
+      "Valid passport + apostilled criminal record sworn-translated into Spanish",
+      "Qualified employment contract or binding offer",
+      "Private zero-deductible health insurance policy",
+    ],
+    estimatedCostLabel: "€80 consular visa + €73.26 NIE/TIE card fee (~€155)",
+    processingTimeLabel: "20 business days (UGE-CE) + consular visa",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Apostille criminal record and arrange sworn Spanish translation",
+        description:
+          "Obtain your police clearance certificate, apostille it, and obtain an official sworn Spanish translation.",
+        tip: "UGE-CE applies a statutory 20-business-day processing clock once your employer submits the file.",
+        estimatedDays: 15,
+      },
+      {
+        stepNumber: 2,
+        title: "Collect visa D and complete TIE biometrics in Spain",
+        description:
+          "Pick up your consular D visa and register your TIE residence card upon arrival in Madrid or Barcelona.",
+        tip: "Spouses and dependent family members receive automatic work authorization under UGE-CE permits.",
+        estimatedDays: 25,
+      },
+    ],
+    faq: [
+      {
+        question: "Is Spanish fluency mandatory for Spain's EU Blue Card or Digital Nomad Visa?",
+        answer:
+          "No. No Spanish exam is required for permit approval, and many engineering and tech teams in Madrid and Barcelona operate in English.",
+      },
+    ],
+    seoTitle: "Spain Work Visa 2026 | EU Blue Card & Digital Nomad UGE-CE",
+    seoDescription:
+      "Complete 2026 Spain work permit guide: 20-day UGE-CE processing, EU Blue Card and Digital Nomad rules, fees, and open tech roles.",
+  },
+  "pays-bas-kennismigrant": {
+    name: "Netherlands Highly Skilled Migrant Permit (Kennismigrant IND)",
+    category: "Blue Card / Talent",
+    shortSummary:
+      "Fast 2 to 4 week IND sponsor permit with zero Dutch language exam required for engineering, IT, and finance talent.",
+    eligibilityCriteria: [
+      "Employment offer from an employer listed on the public IND Recognized Sponsor register.",
+      "Salary meeting the annual IND statutory tier (or reduced under-30 tier).",
+      "Valid passport and clean IND antecedents declaration.",
+    ],
+    requiredDocuments: [
+      "Valid passport + signed IND Antecedents Certificate",
+      "Employment contract with an IND Recognized Sponsor",
+      "Apostilled civil documents if bringing family",
+    ],
+    estimatedCostLabel: "€405 official 2026 IND application fee (usually employer-paid)",
+    processingTimeLabel: "2 to 4 weeks via TEV procedure",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Verify your employer on the public IND sponsor register",
+        description:
+          "Recognized Sponsors file the joint TEV entry visa and residence application directly with IND.",
+        tip: "Check ind.nl to confirm sponsor status before interviewing to avoid slow labor market tests.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Collect MVV entry visa and register BSN municipal number",
+        description:
+          "Pick up your MVV sticker at the embassy, then collect your IND card and BSN tax number in the Netherlands.",
+        tip: "Ask HR about eligibility for the 30% expat tax ruling when hired from abroad.",
+        estimatedDays: 21,
+      },
+    ],
+    faq: [
+      {
+        question: "Do I need to speak Dutch for the Kennismigrant permit?",
+        answer:
+          "No. Zero Dutch language test is required for initial approval or renewal, and English is widely used across Amsterdam, Eindhoven, and Rotterdam.",
+      },
+    ],
+    seoTitle: "Netherlands Kennismigrant Visa 2026 | IND Fast Track & Jobs",
+    seoDescription:
+      "Official Netherlands 2026 Highly Skilled Migrant guide: 2-4 week IND approval, recognized sponsors, €405 fee, and English jobs.",
+  },
+  "irlande-critical-skills": {
+    name: "Ireland Critical Skills Employment Permit (DETE)",
+    category: "Employer Work Permit",
+    shortSummary:
+      "Priority 2-year work permit in English-speaking Ireland for IT, biopharma, engineering, and finance, unlocking Stamp 4 permanent rights after 21 months.",
+    eligibilityCriteria: [
+      "2-year job offer in an eligible Critical Skills occupation (or higher salary tier).",
+      "Relevant degree or experience and fluent professional English.",
+      "Online filing approval via DETE's EPOS portal.",
+    ],
+    requiredDocuments: [
+      "Approved DETE Critical Skills Employment Permit",
+      "Signed 2-year contract and degree certificates",
+      "Valid passport and Irish D employment visa (if visa-required)",
+    ],
+    estimatedCostLabel: "€1,000 DETE permit (often employer-paid) + €300 IRP card",
+    processingTimeLabel: "3 to 6 weeks (DETE) + visa",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Apply via DETE EPOS without a Labour Market Needs Test",
+        description:
+          "Critical Skills occupations skip local advertising delays, speeding employer sponsorship in Dublin and Cork.",
+        tip: "Use a strict 2-page no-photo English CV detailing measurable systems or clinical results.",
+        estimatedDays: 25,
+      },
+      {
+        stepNumber: 2,
+        title: "Long-Stay D Visa, IRP registration, and Stamp 4 after 21 months",
+        description:
+          "Complete IRP registration on arrival; after 21 months of employment, transition to Stamp 4 with full labor market freedom.",
+        tip: "Spouses receive immediate open work permission under Stamp 1G.",
+        estimatedDays: 30,
+      },
+    ],
+    faq: [
+      {
+        question: "How quickly can Critical Skills holders work without an employer sponsor?",
+        answer:
+          "After 21 months on a Critical Skills Employment Permit, you qualify for Stamp 4 permission allowing unrestricted employment in Ireland.",
+      },
+    ],
+    seoTitle: "Ireland Critical Skills Permit 2026 | DETE Rules & Dublin Jobs",
+    seoDescription:
+      "Ireland 2026 Critical Skills Employment Permit guide: zero labor test, Stamp 4 PR in 21 months, DETE costs, and Dublin careers.",
+  },
+  "suisse-permis-b": {
+    name: "Switzerland Work & Residence Permit B (Canton / SEM)",
+    category: "Specialist Visa",
+    shortSummary:
+      "Employment-backed Swiss Permit B approved jointly by cantonal labor authorities and the State Secretariat for Migration (SEM).",
+    eligibilityCriteria: [
+      "Signed Swiss employment contract demonstrating specialist or management qualifications.",
+      "Salary aligned with Swiss cantonal and industry pay standards.",
+      "Recognized university degree and specialized track record.",
+    ],
+    requiredDocuments: [
+      "Signed Swiss employment contract + employer justification letter",
+      "Reverse-chronology Swiss CV, degree copies, and prior work certificates",
+      "Valid passport + criminal record extract",
+    ],
+    estimatedCostLabel: "CHF 90 D-visa + ~CHF 162 cantonal permit (~€260 total)",
+    processingTimeLabel: "6 to 12 weeks (Cantonal office + SEM)",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Prepare Swiss-format CV and employment certificates",
+        description:
+          "Employers in Geneva, Lausanne, Zurich, and Basel expect complete work certificates and uninterrupted dates.",
+        tip: "Highlight scarce regulatory, GMP quality, financial, or engineering skills to support cantonal approval.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Cantonal decision, federal SEM validation, and D-visa stamping",
+        description:
+          "Your employer files with the cantonal labor office; once SEM clears the quota decision, collect your D-visa.",
+        tip: "Register your residential address with your Swiss commune within 14 days of arrival.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Can non-EU specialists qualify for a Swiss Permit B?",
+        answer:
+          "Yes. Specialists, executives, and degree-qualified professionals qualify when an employer files the cantonal justification approved by SEM.",
+      },
+    ],
+    seoTitle: "Switzerland Work Permit B 2026 | SEM Approval & Geneva Jobs",
+    seoDescription:
+      "Switzerland 2026 Permit B work visa guide: cantonal & SEM approval timeline, Geneva and Zurich salaries, Swiss CV rules, and jobs.",
+  },
+  "belgique-permis-unique": {
+    name: "Belgium Single Permit & EU Blue Card",
+    category: "Employer Work Permit",
+    shortSummary:
+      "Combined Belgian residence and work authorization (Brussels, Wallonia, Flanders) tailored for qualified professionals and shortage roles.",
+    eligibilityCriteria: [
+      "Employment contract with a Belgian employer meeting regional salary floors or shortage lists.",
+      "Recognized degree and apostilled clean criminal record.",
+      "Approved embassy medical certificate.",
+    ],
+    requiredDocuments: [
+      "Federal Immigration Office fee payment receipt",
+      "Apostilled police clearance + approved medical certificate",
+      "Diplomas, signed contract, and valid passport",
+    ],
+    estimatedCostLabel: "€358 federal administrative fee + €180 D-visa (~€538)",
+    processingTimeLabel: "6 to 12 weeks",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Pay federal fee and deliver legalized records to employer",
+        description:
+          "Your employer lodges the combined Single Permit application through the Working in Belgium portal.",
+        tip: "Highly qualified and EU Blue Card categories are exempt from regional labor market testing.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Receive Annex 46/47, collect D-visa, and register municipally",
+        description:
+          "Once approved by both regional labor and federal IBZ offices, collect your D-visa and complete municipal registration.",
+        tip: "Start criminal record apostille early so medical and police documents do not expire mid-filing.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "How long does a Belgian Single Permit take for skilled talent?",
+        answer:
+          "Most highly qualified Single Permit applications conclude within 6 to 10 weeks after complete portal submission.",
+      },
+    ],
+    seoTitle: "Belgium Single Permit 2026 | EU Blue Card, Fees & Brussels Jobs",
+    seoDescription:
+      "Complete Belgium 2026 Single Permit & EU Blue Card guide: €358 federal fee, regional timelines, and Brussels finance/IT openings.",
+  },
+  "luxembourg-carte-bleue": {
+    name: "Luxembourg EU Blue Card & Salaried Work Permit",
+    category: "Blue Card / Talent",
+    shortSummary:
+      "Streamlined bilingual French/English work and residency authorization for finance, AML compliance, audit, and tech professionals in Luxembourg.",
+    eligibilityCriteria: [
+      "Employment contract of 6 to 12+ months meeting Luxembourg's EU Blue Card threshold (or ADEM salaried clearance).",
+      "University degree (3+ years) or documented equivalent seniority.",
+      "Clean apostilled/legalized criminal record.",
+    ],
+    requiredDocuments: [
+      "Valid passport and certified university degree copies",
+      "Clean criminal record extract + full CV",
+      "Dated and signed Luxembourg employment contract",
+    ],
+    estimatedCostLabel: "€80 authorization tax + €50 D-visa (~€130)",
+    processingTimeLabel: "4 to 10 weeks (Directorate of Immigration)",
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Secure Temporary Authorization to Stay (AST) prior to travel",
+        description:
+          "Submit contract, degree, and police clearance to Luxembourg's Directorate of Immigration before entry.",
+        tip: "Luxembourg EU Blue Card applicants skip the mandatory ADEM labor waiting period.",
+        estimatedDays: 30,
+      },
+      {
+        stepNumber: 2,
+        title: "Enter with D-visa, declare residence within 3 days, collect card",
+        description:
+          "Register your arrival at the local commune within 3 business days and complete medical screening.",
+        tip: "EU Blue Card holders benefit from rapid family reunification and intra-EU mobility rights.",
+        estimatedDays: 21,
+      },
+    ],
+    faq: [
+      {
+        question: "Why target Luxembourg's EU Blue Card instead of a standard salaried permit?",
+        answer:
+          "The EU Blue Card waives ADEM local-market wait periods and grants faster family and European mobility flexibility.",
+      },
+    ],
+    seoTitle: "Luxembourg EU Blue Card 2026 | Guichet.lu Steps & Jobs",
+    seoDescription:
+      "Official Luxembourg 2026 EU Blue Card process: ADEM exemption, €130 combined fees, Guichet.lu steps, and finance/IT jobs.",
   },
 };
 

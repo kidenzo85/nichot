@@ -198,4 +198,47 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
     expect(bulkResult.updated).toBe(1200);
     expect(readLocalSnapshot().jobs.every((j) => Boolean(j.contactEmail))).toBe(true);
   });
+
+  it("refuse les candidatures sur une offre expirée (HTTP 410 JOB_EXPIRED) et filtre par programme", async () => {
+    const expiredJob = {
+      ...INITIAL_JOBS[0],
+      id: "job-expired-test",
+      slug: "job-expired-test",
+      externalId: "expired-1",
+      title: "Expired Cloud Architect",
+      expiresAt: "2024-01-15T12:00:00.000Z",
+      programSlugs: ["canada-entree-express"],
+    };
+    await createOrUpdateJob(expiredJob);
+
+    // Offre expirée masquée par défaut dans listJobs et dates normalisées
+    const visibleJobs = await listJobs();
+    expect(visibleJobs.some((j) => j.id === "job-expired-test")).toBe(false);
+    expect(visibleJobs.every((j) => Boolean(j.expiresAt))).toBe(true);
+
+    // Filtre par programme retourne uniquement les offres actives correspondantes
+    const expressJobs = await listJobs({ programSlug: "canada-entree-express" });
+    expect(expressJobs.length).toBeGreaterThan(0);
+    expect(expressJobs.every((j) => (j.programSlugs ?? []).includes("canada-entree-express"))).toBe(
+      true
+    );
+
+    const res = await applyJobPost(
+      makeApplyRequest(
+        {
+          jobId: "job-expired-test",
+          candidateName: "Jean Mbarga",
+          candidateEmail: "jean.mbarga@gmail.com",
+          message: "Je souhaite soumettre ma candidature pour ce poste.",
+          locale: "fr",
+          formStartedAt: Date.now() - 8000,
+        },
+        "10.0.0.99"
+      )
+    );
+    expect(res.status).toBe(410);
+    const json = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.error?.code).toBe("JOB_EXPIRED");
+  });
 });

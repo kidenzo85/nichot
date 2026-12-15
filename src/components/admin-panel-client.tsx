@@ -45,7 +45,7 @@ interface AdminPanelClientProps {
   initialOrders: OrderRecord[];
 }
 
-const PRESET_MINUTES = [5, 10, 15, 30, 60, 180];
+const PRESET_MINUTES = [60, 180, 360, 720, 1440];
 
 export function AdminPanelClient({
   isAdminAuthenticated,
@@ -79,7 +79,7 @@ export function AdminPanelClient({
   const [settings, setSettings] = useState(initialSettings);
   const [logs, setLogs] = useState(initialLogs);
   const [intervalMinutes, setIntervalMinutes] = useState(
-    initialSettings?.intervalMinutes ?? 15
+    initialSettings?.intervalMinutes ?? 720
   );
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(
     initialSettings?.autoSyncEnabled ?? true
@@ -589,20 +589,38 @@ export function AdminPanelClient({
                     : "Fréquence de mise à jour (en minutes) :"}
                 </label>
                 <div className="mb-2 flex flex-wrap gap-2">
-                  {PRESET_MINUTES.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setIntervalMinutes(m)}
-                      className={`rounded-xl px-3 py-2 text-xs font-bold ${
-                        intervalMinutes === m
-                          ? "bg-[#0D9488] text-white"
-                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                      }`}
-                    >
-                      {isEn ? `Every ${m} min` : `Toutes les ${m} min`}
-                    </button>
-                  ))}
+                  {PRESET_MINUTES.map((m) => {
+                    const label =
+                      m === 720
+                        ? isEn
+                          ? "2x / day (12h)"
+                          : "2x / jour (12h)"
+                        : m === 1440
+                          ? isEn
+                            ? "1x / day (24h)"
+                            : "1x / jour (24h)"
+                          : m >= 60
+                            ? isEn
+                              ? `Every ${m / 60}h`
+                              : `Toutes les ${m / 60}h`
+                            : isEn
+                              ? `Every ${m} min`
+                              : `Toutes les ${m} min`;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setIntervalMinutes(m)}
+                        className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                          intervalMinutes === m
+                            ? "bg-[#0D9488] text-white"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <input
                   id="sync-interval-input"

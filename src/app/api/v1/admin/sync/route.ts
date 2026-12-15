@@ -1,14 +1,10 @@
 import { z } from "zod";
 import { checkNeonHealth } from "@/db";
 import {
+  getPlatformStats,
   getSyncSettings,
   getUserById,
-  listBlogPosts,
-  listCountries,
-  listJobs,
-  listOpportunities,
-  listOrders,
-  listPrograms,
+  listRecentOrders,
   listSyncLogs,
   updateSyncSettings,
 } from "@/db/repository";
@@ -34,41 +30,29 @@ export async function GET() {
   const guard = await ensureAdmin();
   if ("error" in guard && guard.error) return guard.error;
 
-  const [settings, logs, dbHealth, countries, programs, opportunities, jobs, posts, orders] =
-    await Promise.all([
-      getSyncSettings(),
-      listSyncLogs(25),
-      checkNeonHealth(),
-      listCountries(),
-      listPrograms(),
-      listOpportunities(),
-      listJobs(),
-      listBlogPosts(true),
-      listOrders(),
-    ]);
-
-  const totalRevenueEur = orders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.amountEur, 0);
-  const totalRevenueXaf = orders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.amountXaf, 0);
+  const [settings, logs, dbHealth, stats, recentOrders] = await Promise.all([
+    getSyncSettings(),
+    listSyncLogs(25),
+    checkNeonHealth(),
+    getPlatformStats(),
+    listRecentOrders(20),
+  ]);
 
   return apiSuccess({
     settings,
     logs,
     database: dbHealth,
     stats: {
-      countriesCount: countries.length,
-      programsCount: programs.length,
-      opportunitiesCount: opportunities.length,
-      jobsCount: jobs.length,
-      blogPostsCount: posts.length,
-      ordersCount: orders.length,
-      totalRevenueEur,
-      totalRevenueXaf,
+      countriesCount: stats.countriesCount,
+      programsCount: stats.programsCount,
+      opportunitiesCount: stats.opportunitiesCount,
+      jobsCount: stats.jobsCount,
+      blogPostsCount: stats.blogPostsCount,
+      ordersCount: stats.ordersCount,
+      totalRevenueEur: stats.totalRevenueEur,
+      totalRevenueXaf: stats.totalRevenueXaf,
     },
-    orders: orders.slice(0, 20),
+    orders: recentOrders,
   });
 }
 

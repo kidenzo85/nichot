@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   const countrySlug = searchParams.get("country") ?? undefined;
   const scopeParam = searchParams.get("scope") ?? "all";
   const sector = searchParams.get("sector") ?? undefined;
+  const programSlug = searchParams.get("program") ?? undefined;
   const visaOnly = searchParams.get("visa") === "true";
   const query = searchParams.get("q") ?? undefined;
 
@@ -19,11 +20,12 @@ export async function GET(request: Request) {
     countrySlug,
     jobScope,
     sector,
+    programSlug,
     visaOnly,
     query,
   });
 
   const res = apiSuccess(results, undefined, 200, { total: results.length });
-  res.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
+  res.headers.set("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
   return res;
 }

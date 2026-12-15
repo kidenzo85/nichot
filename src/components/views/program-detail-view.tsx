@@ -6,14 +6,16 @@ import {
   getProcedureProgress,
   getProgramBySlug,
   getUserById,
+  listJobs,
 } from "@/db/repository";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
-import { localizeCountry, localizeProgram } from "@/lib/i18n/data-en";
+import { localizeCountry, localizeJobs, localizeProgram } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CountryStatusBadge } from "@/components/country-status-badge";
+import { JobCard } from "@/components/job-card";
 import { ProgramCopilotClient } from "@/components/program-copilot-client";
 import { JsonLd } from "@/components/json-ld";
 
@@ -27,9 +29,10 @@ export async function ProgramDetailView({
   programSlug: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountry, rawProgram, session] = await Promise.all([
+  const [rawCountry, rawProgram, rawProgramJobs, session] = await Promise.all([
     getCountryBySlug(slug),
     getProgramBySlug(programSlug),
+    listJobs({ programSlug }),
     getCurrentSession().catch(() => null),
   ]);
 
@@ -39,6 +42,7 @@ export async function ProgramDetailView({
 
   const country = localizeCountry(rawCountry, locale);
   const program = localizeProgram(rawProgram, locale);
+  const matchingJobs = localizeJobs(rawProgramJobs, locale).slice(0, 6);
 
   let initialUnlocked = !program.isPaidGuide;
   let initialCompletedSteps: number[] = [];
@@ -242,6 +246,54 @@ export async function ProgramDetailView({
         initialCompletedSteps={initialCompletedSteps}
         isLoggedIn={Boolean(session)}
       />
+
+      {/* Live Matching Job Offers */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+              {isEn
+                ? `Active jobs eligible for ${program.name}`
+                : `Offres d'emploi compatibles avec ${program.name}`}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {isEn
+                ? "Verified openings refreshed twice daily with visible deadlines and direct email application."
+                : "Offres vérifiées et actualisées 2 fois par jour avec date d'expiration visible et candidature directe."}
+            </p>
+          </div>
+          <Link
+            href={`${localizedHref("jobs", locale)}?country=${encodeURIComponent(
+              country.slug
+            )}&program=${encodeURIComponent(program.slug)}`}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-bold text-[#0F766E] transition hover:bg-teal-100"
+          >
+            {isEn ? "View all matching jobs ->" : "Toutes les offres pour ce programme ->"}
+          </Link>
+        </div>
+
+        {matchingJobs.length > 0 ? (
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {matchingJobs.map((job) => (
+              <JobCard key={job.id} job={job} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-[#FAF9F6] p-6 text-center">
+            <p className="text-sm font-semibold text-slate-700">
+              {isEn
+                ? `No open positions are currently tagged directly under ${program.name}. Browse all roles in ${country.name} or globally.`
+                : `Aucune offre active n'est actuellement rattachée directement à ${program.name}. Consulte toutes les offres disponibles pour ${country.name}.`}
+            </p>
+            <Link
+              href={`${localizedHref("jobs", locale)}?country=${encodeURIComponent(country.slug)}`}
+              className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#0F2A4A] px-5 py-2 text-sm font-bold text-white"
+            >
+              {isEn ? `Browse jobs in ${country.name}` : `Voir les offres (${country.name})`}
+            </Link>
+          </div>
+        )}
+      </section>
 
       {/* Structured FAQ */}
       {program.faq.length > 0 && (

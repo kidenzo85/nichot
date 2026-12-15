@@ -17,6 +17,12 @@ export type CvCountryStandard =
   | "portugal"
   | "emirats"
   | "nouvelle-zelande"
+  | "espagne"
+  | "pays-bas"
+  | "irlande"
+  | "suisse"
+  | "belgique"
+  | "luxembourg"
   | "gabon"
   | "cote-divoire"
   | "senegal";
@@ -158,6 +164,8 @@ export interface JobRecord {
   isFeatured: boolean;
   isActive: boolean;
   publishedAt: string;
+  expiresAt?: string | null;
+  programSlugs?: string[];
   syncedAt: string;
 }
 

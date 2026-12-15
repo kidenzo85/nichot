@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { listCountries, listPrograms } from "@/db/repository";
+import { getPlatformStats } from "@/db/repository";
 import { buildAboutJsonLd, getAboutContent } from "@/lib/about-content";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -17,17 +17,14 @@ import { JsonLd } from "@/components/json-ld";
 
 export async function AboutView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
-  const [countries, programs] = await Promise.all([
-    listCountries(),
-    listPrograms(),
-  ]);
+  const stats = await getPlatformStats();
 
   const siteUrl = await resolveRequestSiteUrl();
   const { faq, steps } = getAboutContent(locale);
   const jsonLd = buildAboutJsonLd({
     siteUrl,
-    countriesCount: countries.length,
-    programsCount: programs.length,
+    countriesCount: stats.countriesCount,
+    programsCount: stats.programsCount,
     locale,
   });
 

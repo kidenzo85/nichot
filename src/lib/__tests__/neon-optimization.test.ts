@@ -1,18 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetMemorySnapshotForTests } from "@/db/local-store";
 import {
+  clearMemoryCache,
+  getOrSetMemoryCache,
+  invalidateMemoryTag,
+  isNeonQuotaError,
+  isWithinDataCacheSizeLimit,
+} from "@/db/memory-cache";
+import {
+  getBlogPostTranslations,
+  getPlatformStats,
+  getSitemapSnapshot,
+  listBlogPostSummaries,
   listJobSyncRefs,
   listJobs,
+  updateSyncSettings,
   upsertJobsBatch,
 } from "@/db/repository";
 import { ensureNeonBootstrap } from "@/db/neon-bootstrap";
+import { runScheduledSync } from "@/lib/sync-engine";
 import type { JobRecord } from "@/types/domain";
 
 describe("Optimisations bande passante Neon", () => {
   beforeEach(() => {
     resetMemorySnapshotForTests();
+    clearMemoryCache();
+    vi.restoreAllMocks();
   });
 
   it("listJobSyncRefs retourne uniquement les champs légers nécessaires à la synchronisation", async () => {
@@ -122,5 +137,170 @@ describe("Optimisations bande passante Neon", () => {
 
     expect(createdTables.has("users")).toBe(true);
     expect(createdTables.has("job_applications")).toBe(true);
+  });
+
+  it("getOrSetMemoryCache coalesces les requêtes concurrentes et invalide par tag", async () => {
+    let calls = 0;
+    const loader = async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return { ok: true, count: calls };
+    };
+
+    const [a, b] = await Promise.all([
+      getOrSetMemoryCache({
+        key: "test-singleflight",
+        tags: ["tag-a"],
+        ttlMs: 10_000,
+        fn: loader,
+        bypassInTests: false,
+      }),
+      getOrSetMemoryCache({
+        key: "test-singleflight",
+        tags: ["tag-a"],
+        ttlMs: 10_000,
+        fn: loader,
+        bypassInTests: false,
+      }),
+    ]);
+
+    expect(calls).toBe(1);
+    expect(a.count).toBe(1);
+    expect(b.count).toBe(1);
+
+    const c = await getOrSetMemoryCache({
+      key: "test-singleflight",
+      tags: ["tag-a"],
+      ttlMs: 10_000,
+      fn: loader,
+      bypassInTests: false,
+    });
+    expect(calls).toBe(1);
+    expect(c.count).toBe(1);
+
+    invalidateMemoryTag("tag-a");
+    const d = await getOrSetMemoryCache({
+      key: "test-singleflight",
+      tags: ["tag-a"],
+      ttlMs: 10_000,
+      fn: loader,
+      bypassInTests: false,
+    });
+    expect(calls).toBe(2);
+    expect(d.count).toBe(2);
+  });
+
+  it("protège Next.js Data Cache contre les entrées dépassant 1.8 Mo et détecte les erreurs quota Neon", () => {
+    expect(isWithinDataCacheSizeLimit({ small: "ok" })).toBe(true);
+    const oversized = { payload: "x".repeat(1_900_000) };
+    expect(isWithinDataCacheSizeLimit(oversized)).toBe(false);
+
+    expect(
+      isNeonQuotaError(new Error("You have exceeded your monthly public network transfer quota"))
+    ).toBe(true);
+    expect(isNeonQuotaError(new Error("Connection timeout"))).toBe(false);
+  });
+
+  it("listBlogPostSummaries, getBlogPostTranslations, getPlatformStats et getSitemapSnapshot restent légers", async () => {
+    const summaries = await listBlogPostSummaries(false, "fr");
+    expect(summaries.length).toBeGreaterThan(0);
+    for (const post of summaries) {
+      expect(post.contentMarkdown).toBe("");
+      expect(post.title.length).toBeGreaterThan(5);
+      expect(post.excerpt.length).toBeGreaterThan(10);
+    }
+
+    const firstGroup = summaries[0].translationGroup;
+    const pair = await getBlogPostTranslations(firstGroup);
+    expect(pair.fr?.slug).toBe(summaries[0].slug);
+    expect(pair.en?.translationGroup).toBe(firstGroup);
+
+    const stats = await getPlatformStats();
+    expect(stats.countriesCount).toBeGreaterThanOrEqual(16);
+    expect(stats.programsCount).toBeGreaterThanOrEqual(10);
+    expect(stats.jobsCount).toBeGreaterThan(0);
+
+    const sitemap = await getSitemapSnapshot();
+    expect(sitemap.countries.length).toBe(stats.countriesCount);
+    expect(sitemap.posts.length).toBeGreaterThanOrEqual(summaries.length * 2);
+  });
+
+  it("runScheduledSync ignore les offres déjà synchronisées récemment et évite de toucher les tables statiques en cron auto", async () => {
+    const nowIso = new Date().toISOString();
+    await upsertJobsBatch([
+      {
+        id: "ext-an-unchanged-job",
+        slug: "ext-unchanged-job",
+        externalId: "arbeitnow:unchanged-job",
+        title: "Cloud Platform Engineer",
+        company: "Berlin Cloud GmbH",
+        countrySlug: "allemagne",
+        city: "Berlin, Germany",
+        jobScope: "international",
+        visaSponsorship: true,
+        remoteAllowed: true,
+        sector: "Informatique & Tech",
+        contractType: "CDI / Temps plein",
+        salaryLabel: "Selon profil",
+        experienceLevel: "2+ ans",
+        languages: ["Anglais"],
+        description: "Cloud role.",
+        requirements: ["Cloud"],
+        keywords: ["Cloud"],
+        applyUrl: "https://example.com/unchanged",
+        contactEmail: "jobs@berlincloud.example",
+        sourceName: "Arbeitnow Live Feed",
+        isFeatured: false,
+        isActive: true,
+        publishedAt: nowIso,
+        syncedAt: nowIso,
+      },
+    ]);
+
+    await updateSyncSettings({
+      autoSyncEnabled: true,
+      syncJobsEnabled: true,
+      syncProgramsEnabled: true,
+      nextSyncAt: new Date(Date.now() - 5_000).toISOString(),
+      nextWeeklySyncAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    });
+
+    vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+
+      if (url.includes("arbeitnow.com")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                slug: "unchanged-job",
+                title: "Cloud Platform Engineer",
+                company_name: "Berlin Cloud GmbH",
+                location: "Berlin, Germany",
+                remote: true,
+                tags: ["Cloud"],
+                url: "https://example.com/unchanged",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify({ jobs: [], content: [] }), { status: 200 });
+    });
+
+    const result = await runScheduledSync({ triggerType: "cron", force: false });
+    expect(result.executed).toBe(true);
+    expect(result.log?.itemsAdded).toBe(0);
+    expect(result.log?.details.jobsUpserted).toBe(0);
+    expect(result.log?.details.jobsSkippedUnchanged).toBe(1);
+    expect(result.log?.details.programsAndCountriesRefreshed).toBeUndefined();
+    expect(result.log?.details.isrRevalidated).toBeUndefined();
   });
 });

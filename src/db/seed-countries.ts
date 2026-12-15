@@ -419,6 +419,162 @@ export const INITIAL_COUNTRIES: CountryRecord[] = [
     syncedAt: NOW_ISO,
     updatedAt: NOW_ISO,
   },
+  {
+    id: "country-espagne",
+    slug: "espagne",
+    name: "Espagne",
+    flagEmoji: "🇪🇸",
+    countryCode: "ES",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Marché européen dynamique (Madrid, Barcelone, Valence) offrant le Visa Nomade Digital (3 ans) et la Carte Bleue UE via la Loi Startups (UGE-CE).",
+    heroHighlight: "Décision rapide sous 20 jours ouvrés via l'unité UGE-CE en Espagne",
+    averageSalaryMonthly: "2 300 € à 5 200 € brut / mois",
+    processingSpeedLabel: "20 jours ouvrés (UGE-CE) + visa consulaire",
+    officialPortalUrl: "https://www.inclusion.gob.es/",
+    languageRequirements: "Anglais professionnel (tech/international) ou Espagnol B1+",
+    cvStandardCode: "espagne",
+    cvStandardNotes:
+      "CV européen A4 clair précisant le niveau d'anglais/espagnol (CECRL) et la mobilité.",
+    seoTitle: "Travailler en Espagne 2026 : Visa Travail, Carte Bleue UE et Emplois",
+    seoDescription:
+      "Guide officiel Espagne 2026 : Carte Bleue UE, Visa Nomade Digital UGE-CE, coûts consulaires, salaires Madrid/Barcelone et offres actives.",
+    isFeatured: false,
+    sortOrder: 17,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-pays-bas",
+    slug: "pays-bas",
+    name: "Pays-Bas",
+    flagEmoji: "🇳🇱",
+    countryCode: "NL",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Hub technologique, logistique et ingénierie d'Europe (Amsterdam, Rotterdam, Eindhoven) recrutant en anglais via les sponsors agréés IND (Kennismigrant).",
+    heroHighlight: "Traitement IND rapide sous 2 à 4 semaines sans test de néerlandais",
+    averageSalaryMonthly: "3 500 € à 6 800 € brut / mois",
+    processingSpeedLabel: "2 à 4 semaines via sponsor reconnu IND",
+    officialPortalUrl: "https://ind.nl/en",
+    languageRequirements: "Anglais courant (B2/C1) ; néerlandais non exigé pour le permis",
+    cvStandardCode: "pays-bas",
+    cvStandardNotes:
+      "CV néerlandais sobre (A4, sans photo ou discrète) rédigé en anglais orienté résultats.",
+    seoTitle: "Travailler aux Pays-Bas 2026 : Permis Kennismigrant IND et Emplois",
+    seoDescription:
+      "Procédure officielle Pays-Bas 2026 : visa Highly Skilled Migrant (IND), seuils de salaire, sponsors reconnus et offres tech en anglais.",
+    isFeatured: false,
+    sortOrder: 18,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-irlande",
+    slug: "irlande",
+    name: "Irlande",
+    flagEmoji: "🇮🇪",
+    countryCode: "IE",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Siège européen de la tech, de la pharma et de la finance à Dublin avec le Critical Skills Employment Permit menant à la résidence permanente en 2 ans.",
+    heroHighlight: "Pays anglophone de l'UE ouvrant le Stamp 4 permanent après 21 mois",
+    averageSalaryMonthly: "3 600 € à 7 200 € brut / mois",
+    processingSpeedLabel: "3 à 6 semaines (DETE) + visa",
+    officialPortalUrl: "https://enterprise.gov.ie/",
+    languageRequirements: "Anglais professionnel courant (IELTS / équivalent en entretien)",
+    cvStandardCode: "irlande",
+    cvStandardNotes:
+      "CV irlandais A4 (2 pages max) strictement sans photo ni mention personnelle, en anglais.",
+    seoTitle: "Travailler en Irlande 2026 : Critical Skills Permit et Offres Dublin",
+    seoDescription:
+      "Guide Irlande 2026 : Critical Skills Employment Permit, métiers éligibles à Dublin, salaires tech/pharma et CV conforme.",
+    isFeatured: false,
+    sortOrder: 19,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-suisse",
+    slug: "suisse",
+    name: "Suisse",
+    flagEmoji: "🇨🇭",
+    countryCode: "CH",
+    region: "occident",
+    openStatus: "selectif",
+    summary:
+      "Pôle francophone et international (Genève, Lausanne, Zurich, Bâle) aux salaires parmi les plus élevés au monde en pharma, finance, horlogerie et IT.",
+    heroHighlight: "Salaires bruts élevés en Suisse romande (Genève / Vaud) et alémanique",
+    averageSalaryMonthly: "6 200 CHF à 11 500 CHF brut / mois",
+    processingSpeedLabel: "6 à 12 semaines (canton + SEM)",
+    officialPortalUrl: "https://www.sem.admin.ch/",
+    languageRequirements: "Français (Genève/Lausanne) ou Anglais / Allemand (Zurich/Bâle)",
+    cvStandardCode: "suisse",
+    cvStandardNotes:
+      "CV suisse soigné (A4, chronologie inversée, photo sobre acceptée, certificats de travail).",
+    seoTitle: "Travailler en Suisse 2026 : Permis B, Quotas SEM et Emplois Genève",
+    seoDescription:
+      "Procédure officielle pour travailler en Suisse en 2026 : Permis B qualifié, validation cantonale, salaires Genève/Zurich et offres actives.",
+    isFeatured: false,
+    sortOrder: 20,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-belgique",
+    slug: "belgique",
+    name: "Belgique",
+    flagEmoji: "🇧🇪",
+    countryCode: "BE",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Carrefour européen francophone (Bruxelles, Wallonie, Flandre) recrutant des profils qualifiés en IT, santé, ingénierie et finance via le Permis Unique.",
+    heroHighlight: "Environnement francophone à Bruxelles avec accès Carte Bleue UE",
+    averageSalaryMonthly: "2 900 € à 5 600 € brut / mois",
+    processingSpeedLabel: "6 à 12 semaines (Permis Unique régional)",
+    officialPortalUrl: "https://dofi.ibz.be/",
+    languageRequirements: "Français (Bruxelles/Wallonie) et/ou Anglais ou Néerlandais",
+    cvStandardCode: "belgique",
+    cvStandardNotes:
+      "CV belge A4 (1 à 2 pages) précisant le niveau CECRL en français, anglais et néerlandais.",
+    seoTitle: "Travailler en Belgique 2026 : Permis Unique, Carte Bleue UE et Emplois",
+    seoDescription:
+      "Guide officiel Belgique 2026 : Permis Unique employeur, Carte Bleue Européenne, coûts IBZ et opportunités francophones à Bruxelles.",
+    isFeatured: false,
+    sortOrder: 21,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "country-luxembourg",
+    slug: "luxembourg",
+    name: "Luxembourg",
+    flagEmoji: "🇱🇺",
+    countryCode: "LU",
+    region: "occident",
+    openStatus: "ouvert",
+    summary:
+      "Centre financier et tech francophone à forte demande de talents qualifiés offrant des autorisations de séjour salarié et Carte Bleue UE attractives.",
+    heroHighlight: "Travail en français et anglais au coeur d'un hub financier européen",
+    averageSalaryMonthly: "4 200 € à 8 400 € brut / mois",
+    processingSpeedLabel: "4 à 10 semaines (Ministère / ADEM)",
+    officialPortalUrl: "https://guichet.public.lu/",
+    languageRequirements: "Français et/ou Anglais courants",
+    cvStandardCode: "luxembourg",
+    cvStandardNotes:
+      "CV luxembourgeois A4 trilingue valorisant diplômes, secteur financier/IT et langues.",
+    seoTitle: "Travailler au Luxembourg 2026 : Carte Bleue UE et Offres Francophones",
+    seoDescription:
+      "Comment obtenir un permis de travail ou Carte Bleue UE au Luxembourg en 2026 : étapes Guichet.lu, salaires et emplois ouverts.",
+    isFeatured: false,
+    sortOrder: 22,
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
 ];
 
 export const INITIAL_PROGRAMS: ImmigrationProgramRecord[] = [
@@ -1272,6 +1428,412 @@ export const INITIAL_PROGRAMS: ImmigrationProgramRecord[] = [
     seoTitle: "Travailler à Dubaï & Émirats 2026 : Visa Travail, Attestation et Green Visa",
     seoDescription:
       "Comment obtenir légalement un visa de travail aux Émirats : attestation diplôme MOFAIC, Entry Permit, Emirates ID et droits du salarié.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-us-h1b-eb3",
+    countryId: "country-usa",
+    countrySlug: "usa",
+    slug: "usa-visa-h1b-eb3",
+    name: "Visa Travail Spécialité H-1B & Résidence EB-3 / O-1",
+    category: "Visa Spécialiste",
+    status: "selectif",
+    shortSummary:
+      "Voies fédérales USCIS permettant aux ingénieurs, médecins, chercheurs et cadres qualifiés d'exercer légalement aux États-Unis avec parrainage employeur.",
+    eligibilityCriteria: [
+      "Offre d'emploi qualifiée avec pétition I-129 ou PERM sponsorisée par un employeur américain.",
+      "Licence / Bachelor's degree (ou équivalence 4 ans) dans la spécialité visée.",
+      "Validation consulaire DS-160 et entretien à l'ambassade américaine.",
+    ],
+    requiredDocuments: [
+      "Notice d'approbation USCIS I-797 (H-1B, L-1 ou O-1)",
+      "Confirmation formulaire DS-160 et passeport valide",
+      "Diplômes universitaires et évaluation académique US si hors USA",
+    ],
+    estimatedCostLabel: "205 $ frais DS-160 (~190 €) ; frais I-129 USCIS payés par l'employeur",
+    estimatedCostEur: 190,
+    processingTimeLabel: "2 à 6 mois (15 jours ouvrés avec Premium Processing)",
+    officialUrl: "https://www.uscis.gov/working-in-the-united-states",
+    isPaidGuide: true,
+    guidePriceEur: 25,
+    guidePriceXaf: 14900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Cibler les employeurs H-1B Cap-Exempt ou E-Verify",
+        description:
+          "Les universités, centres hospitaliers et laboratoires de recherche sont dispensés du tirage annuel H-1B et peuvent recruter toute l'année.",
+        tip: "Utilisez un CV format US Letter 1 page strictement sans photo pour passer les ATS Greenhouse et Lever.",
+        estimatedDays: 30,
+      },
+      {
+        stepNumber: 2,
+        title: "Dépôt LCA & I-129 par l'employeur puis entretien DS-160",
+        description:
+          "Une fois le formulaire I-797 approuvé par l'USCIS, prenez rendez-vous au consulat avec votre dossier complet.",
+        tip: "Préparez une présentation claire de votre mission technique et des liens de votre diplôme avec le poste.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Tous les visas H-1B sont-ils soumis à la loterie annuelle de mars ?",
+        answer:
+          "Non. Les employeurs Cap-Exempt (universités, hôpitaux universitaires et organismes de recherche à but non lucratif) déposent des dossiers H-1B toute l'année sans loterie.",
+      },
+    ],
+    seoTitle: "Visa Travail USA 2026 : H-1B, Cap-Exempt, EB-3 et Emplois",
+    seoDescription:
+      "Guide officiel visa travail États-Unis 2026 : H-1B, employeurs Cap-Exempt sans loterie, DS-160 et CV ATS 1 page.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-es-blue-nomad",
+    countryId: "country-espagne",
+    countrySlug: "espagne",
+    slug: "espagne-carte-bleue-nomade",
+    name: "Carte Bleue UE & Visa Nomade Digital Espagne (UGE-CE)",
+    category: "Carte Bleue / Talent",
+    status: "ouvert",
+    shortSummary:
+      "Procédure accélérée via l'unité UGE-CE sous 20 jours ouvrés pour les profils qualifiés recrutés en Espagne ou en télétravail international.",
+    eligibilityCriteria: [
+      "Contrat qualifié Carte Bleue UE en Espagne ou contrat/mission en télétravail remplissant le seuil financier UGE-CE.",
+      "Diplôme supérieur (Bac+3 minimum) ou 3 ans d'expérience équivalente.",
+      "Casier judiciaire vierge apostillé et assurance santé privée complète.",
+    ],
+    requiredDocuments: [
+      "Passeport valide + extrait de casier judiciaire apostillé et traduit en espagnol",
+      "Contrat de travail ou promesse d'embauche qualifiée",
+      "Attestation d'assurance santé privée sans franchise",
+    ],
+    estimatedCostLabel: "80 € visa consulaire + 73,26 € taxe NIE/TIE (~155 €)",
+    estimatedCostEur: 155,
+    processingTimeLabel: "20 jours ouvrés (UGE-CE) + visa consulaire",
+    officialUrl: "https://www.inclusion.gob.es/",
+    isPaidGuide: true,
+    guidePriceEur: 22,
+    guidePriceXaf: 13900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Apostiller casier judiciaire et préparer la traduction jurée",
+        description:
+          "Obtenez votre extrait de casier judiciaire, faites-le apostiller et traduire en espagnol par un traducteur assermenté.",
+        tip: "Le délai légal d'instruction UGE-CE est de 20 jours ouvrés dès que le dossier employeur est complet.",
+        estimatedDays: 15,
+      },
+      {
+        stepNumber: 2,
+        title: "Validation UGE-CE, visa D puis carte TIE en Espagne",
+        description:
+          "Récupérez votre visa consulaire puis effectuez les empreintes TIE (Tarjeta de Identidad de Extranjero) à l'arrivée.",
+        tip: "Le conjoint et les enfants bénéficient directement du droit au travail avec la carte liée UGE-CE.",
+        estimatedDays: 25,
+      },
+    ],
+    faq: [
+      {
+        question: "La maîtrise de l'espagnol est-elle obligatoire pour la Carte Bleue UE en Espagne ?",
+        answer:
+          "Non. Aucun test d'espagnol n'est exigé pour l'obtention du titre initial Carte Bleue UE ou Nomade Digital ; de nombreuses équipes tech à Madrid et Barcelone travaillent en anglais.",
+      },
+    ],
+    seoTitle: "Visa Travail Espagne 2026 : Carte Bleue UE et Nomade Digital UGE-CE",
+    seoDescription:
+      "Procédure complète Espagne 2026 : Carte Bleue UE, Visa Nomade Digital UGE-CE sous 20 jours, apostille et offres ouvertes.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-nl-kennismigrant",
+    countryId: "country-pays-bas",
+    countrySlug: "pays-bas",
+    slug: "pays-bas-kennismigrant",
+    name: "Permis Migrant Hautement Qualifié Pays-Bas (Kennismigrant IND)",
+    category: "Carte Bleue / Talent",
+    status: "ouvert",
+    shortSummary:
+      "Voie rapide néerlandaise traitée par l'IND en 2 à 4 semaines via des employeurs sponsors reconnus, sans examen de langue néerlandaise.",
+    eligibilityCriteria: [
+      "Contrat de travail avec une entreprise figurant sur le registre officiel des sponsors reconnus IND.",
+      "Rémunération conforme au seuil annuel IND (ou seuil réduit moins de 30 ans).",
+      "Passeport valide et dossier d'antécédents vierge.",
+    ],
+    requiredDocuments: [
+      "Passeport valide + formulaire antécédents IND (Antecedents Certificate)",
+      "Contrat de travail signé avec sponsor reconnu IND",
+      "Traduction ou légalisation d'état civil si accompagnement familial",
+    ],
+    estimatedCostLabel: "405 € redevance officielle IND 2026 (souvent payée par l'employeur)",
+    estimatedCostEur: 405,
+    processingTimeLabel: "2 à 4 semaines via procédure TEV",
+    officialUrl: "https://ind.nl/en/residence-permits/work/highly-skilled-migrant",
+    isPaidGuide: true,
+    guidePriceEur: 24,
+    guidePriceXaf: 14500,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Cibler les employeurs inscrits au registre public IND",
+        description:
+          "Vérifiez que l'entreprise néerlandaise figure dans le registre public des sponsors agréés sur ind.nl afin d'accéder à la procédure accélérée.",
+        tip: "L'employeur dépose la demande TEV (visa d'entrée MVV + permis de séjour) directement pour vous auprès de l'IND.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Retrait du visa MVV et carte de séjour + BSN à Amsterdam/Rotterdam",
+        description:
+          "Retirez votre vignette MVV au consulat, puis récupérez votre carte de séjour IND et votre numéro BSN à la mairie.",
+        tip: "Renseignez-vous auprès des RH sur la règle fiscale du 30% ruling accessible aux profils recrutés depuis l'étranger.",
+        estimatedDays: 21,
+      },
+    ],
+    faq: [
+      {
+        question: "Faut-il parler néerlandais pour obtenir le permis Kennismigrant ?",
+        answer:
+          "Non. Aucun test de néerlandais n'est exigé pour obtenir ou renouveler le permis Kennismigrant ; l'anglais est la langue de travail dans la tech et la finance aux Pays-Bas.",
+      },
+    ],
+    seoTitle: "Permis Kennismigrant Pays-Bas 2026 : Délai IND, Sponsors et Emplois",
+    seoDescription:
+      "Guide officiel Pays-Bas 2026 : permis Highly Skilled Migrant IND sous 2 semaines, registre des sponsors et offres en anglais.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-ie-critical-skills",
+    countryId: "country-irlande",
+    countrySlug: "irlande",
+    slug: "irlande-critical-skills",
+    name: "Critical Skills Employment Permit Irlande (DETE)",
+    category: "Permis Employeur",
+    status: "ouvert",
+    shortSummary:
+      "Permis prioritaire de 2 ans en Irlande pour les métiers en pénurie (IT, ingénierie, santé, finance) donnant droit au regroupement familial immédiat et au Stamp 4 permanent.",
+    eligibilityCriteria: [
+      "Contrat de 2 ans minimum dans une profession éligible Critical Skills (ou salaire au seuil supérieur).",
+      "Diplôme ou expérience qualifiée et maîtrise professionnelle de l'anglais.",
+      "Validation du dossier en ligne sur EPOS (Department of Enterprise, Trade and Employment).",
+    ],
+    requiredDocuments: [
+      "Permis Critical Skills délivré par DETE",
+      "Contrat de travail signé et justificatifs de diplômes",
+      "Passeport valide et dossier visa D Irlande (si nationalité soumise à visa)",
+    ],
+    estimatedCostLabel: "1 000 € permis DETE (souvent payé par l'employeur) + 300 € carte IRP",
+    estimatedCostEur: 1300,
+    processingTimeLabel: "3 à 6 semaines (DETE) + visa",
+    officialUrl: "https://enterprise.gov.ie/en/what-we-do/workplace-and-skills/employment-permits/permit-types/critical-skills-employment-permit/",
+    isPaidGuide: true,
+    guidePriceEur: 24,
+    guidePriceXaf: 14500,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Déposer le permis Critical Skills sur le portail EPOS",
+        description:
+          "Aucune étude du marché du travail (Labour Market Needs Test) n'est requise pour le Critical Skills Permit.",
+        tip: "Postulez avec un CV irlandais 2 pages maximum sans photo mettant l'accent sur vos réalisations chiffrées en anglais.",
+        estimatedDays: 25,
+      },
+      {
+        stepNumber: 2,
+        title: "Visa D Long Séjour puis carte IRP et Stamp 4 après 21 mois",
+        description:
+          "Après l'arrivée à Dublin ou Cork, enregistrez votre carte IRP. Au bout de 21 mois de contrat, demandez le Stamp 4 sans dépendance employeur.",
+        tip: "Votre conjoint(e) obtient le droit de travailler en Irlande sans permis employeur séparé (Stamp 1G).",
+        estimatedDays: 30,
+      },
+    ],
+    faq: [
+      {
+        question: "Au bout de combien de temps obtient-on la liberté de travailler sans sponsor en Irlande ?",
+        answer:
+          "Après seulement 21 mois de travail sous Critical Skills Employment Permit, vous pouvez demander le Stamp 4 qui vous autorise à changer d'employeur librement.",
+      },
+    ],
+    seoTitle: "Critical Skills Permit Irlande 2026 : Procédure DETE et Emplois Dublin",
+    seoDescription:
+      "Guide Irlande 2026 : Critical Skills Employment Permit sans test marché, accès Stamp 4 en 21 mois et offres tech à Dublin.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-ch-permis-b",
+    countryId: "country-suisse",
+    countrySlug: "suisse",
+    slug: "suisse-permis-b",
+    name: "Autorisation de Séjour & Travail Qualifié Suisse (Permis B)",
+    category: "Visa Spécialiste",
+    status: "selectif",
+    shortSummary:
+      "Autorisation de séjour avec activité lucrative délivrée sur dossier employeur auprès du canton puis du Secrétariat d'État aux migrations (SEM).",
+    eligibilityCriteria: [
+      "Contrat signé avec un employeur suisse démontrant la qualification spéciale ou cadre du candidat.",
+      "Rémunération conforme aux usages suisses du canton et de la branche.",
+      "Diplôme supérieur et expérience spécialisée reconnue.",
+    ],
+    requiredDocuments: [
+      "Contrat de travail suisse signé + lettre de motivation de l'employeur pour le canton",
+      "CV détaillé, copies de diplômes et certificats de travail",
+      "Passeport valide + extrait de casier judiciaire",
+    ],
+    estimatedCostLabel: "90 CHF visa D + ~162 CHF taxe cantonale (~260 € total)",
+    estimatedCostEur: 260,
+    processingTimeLabel: "6 à 12 semaines (Office cantonal + SEM)",
+    officialUrl: "https://www.sem.admin.ch/sem/fr/home/themen/arbeit.html",
+    isPaidGuide: true,
+    guidePriceEur: 25,
+    guidePriceXaf: 14900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Préparer le dossier avec certificats de travail et CV suisse",
+        description:
+          "Les employeurs suisses (Genève, Vaud, Zurich, Bâle) apprécient un CV structuré avec attestations d'emplois précédents.",
+        tip: "Mettez en avant vos certifications rares (qualité GMP, finance, cybersécurité, ingénierie) pour justifier l'approbation SEM.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Décision cantonale, approbation SEM et retrait visa D",
+        description:
+          "L'employeur dépose la demande auprès du Service cantonal de la main-d'oeuvre ; après feu vert du SEM, le consulat délivre le visa d'entrée.",
+        tip: "Déclarez votre arrivée auprès de votre commune de résidence en Suisse dans les 14 jours.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Un candidat non-européen peut-il obtenir un Permis B en Suisse ?",
+        answer:
+          "Oui, pour les cadres, spécialistes et profils qualifiés dans les secteurs en tension, à condition que l'employeur dépose la justification auprès du canton et du SEM.",
+      },
+    ],
+    seoTitle: "Permis B Suisse 2026 : Procédure SEM, Cantons et Emplois Genève",
+    seoDescription:
+      "Comment décrocher un Permis B de travail en Suisse : dossier cantonal et SEM, salaires Genève/Zurich et offres ouvertes.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-be-permis-unique",
+    countryId: "country-belgique",
+    countrySlug: "belgique",
+    slug: "belgique-permis-unique",
+    name: "Permis Unique & Carte Bleue Européenne Belgique",
+    category: "Permis Employeur",
+    status: "ouvert",
+    shortSummary:
+      "Titre combiné autorisant le séjour et le travail en Belgique (Bruxelles, Wallonie, Flandre) pour les profils qualifiés, fonctions en pénurie et cadres.",
+    eligibilityCriteria: [
+      "Contrat de travail avec une entreprise établie en Belgique et seuil salarial régional (ou métier en pénurie).",
+      "Diplôme reconnu et casier judiciaire vierge légalisé / apostillé.",
+      "Certificat médical type délivré par un médecin agréé.",
+    ],
+    requiredDocuments: [
+      "Preuve de paiement de la redevance administrative Office des Étrangers",
+      "Casier judiciaire apostillé + certificat médical agréé",
+      "Diplômes, contrat de travail signé et passeport valide",
+    ],
+    estimatedCostLabel: "358 € redevance fédérale + 180 € visa D (~538 €)",
+    estimatedCostEur: 538,
+    processingTimeLabel: "6 à 12 semaines",
+    officialUrl: "https://dofi.ibz.be/fr/themes/ressortissants-dun-pays-tiers/travail/permis-unique",
+    isPaidGuide: true,
+    guidePriceEur: 22,
+    guidePriceXaf: 13900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Régler la redevance fédérale et fournir les pièces à l'employeur",
+        description:
+          "L'employeur introduit la demande de Permis Unique sur le guichet régional (Bruxelles, Wallonie ou Flandre).",
+        tip: "Vérifiez si votre poste relève de la catégorie 'hautement qualifié' ou 'Carte Bleue UE' qui dispense d'enquête marché.",
+        estimatedDays: 14,
+      },
+      {
+        stepNumber: 2,
+        title: "Décision Annexe 46 / 47, visa D puis inscription communale",
+        description:
+          "Une fois l'autorisation double approuvée, demandez votre visa D au consulat puis inscrivez-vous à la commune en Belgique.",
+        tip: "Anticipez la légalisation du casier judiciaire et le certificat médical pour éviter un report.",
+        estimatedDays: 45,
+      },
+    ],
+    faq: [
+      {
+        question: "Quelle est la durée d'attente pour un Permis Unique hautement qualifié en Belgique ?",
+        answer:
+          "En moyenne 6 à 10 semaines à compter du dépôt complet par l'employeur sur la plateforme Working in Belgium.",
+      },
+    ],
+    seoTitle: "Permis Unique Belgique 2026 : Coûts IBZ, Carte Bleue et Emplois",
+    seoDescription:
+      "Guide complet Permis Unique et Carte Bleue UE en Belgique : redevance 358 €, délais régionaux et offres francophones.",
+    syncedAt: NOW_ISO,
+    updatedAt: NOW_ISO,
+  },
+  {
+    id: "prog-lu-carte-bleue",
+    countryId: "country-luxembourg",
+    countrySlug: "luxembourg",
+    slug: "luxembourg-carte-bleue",
+    name: "Carte Bleue UE & Autorisation Salarié Luxembourg",
+    category: "Carte Bleue / Talent",
+    status: "ouvert",
+    shortSummary:
+      "Titre de séjour européen francophone et anglophone très attractif pour les profils finance, audit, IT, conformité et ingénierie au Luxembourg.",
+    eligibilityCriteria: [
+      "Contrat de travail d'au moins 6 mois à 1 an au Luxembourg atteignant le seuil légal Carte Bleue UE (ou certificat ADEM pour salarié standard).",
+      "Diplôme universitaire (Bac+3 minimum) ou expérience professionnelle équivalente.",
+      "Casier judiciaire vierge apostillé / légalisé.",
+    ],
+    requiredDocuments: [
+      "Passeport valide et copie certifiée des diplômes",
+      "Casier judiciaire vierge + CV complet",
+      "Contrat de travail luxembourgeois daté et signé",
+    ],
+    estimatedCostLabel: "80 € taxe autorisation + 50 € visa D (~130 €)",
+    estimatedCostEur: 130,
+    processingTimeLabel: "4 à 10 semaines (Direction de l'immigration)",
+    officialUrl: "https://guichet.public.lu/fr/citoyens/immigration/plus-3-mois/ressortissant-tiers/hautement-qualifie.html",
+    isPaidGuide: true,
+    guidePriceEur: 22,
+    guidePriceXaf: 13900,
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Obtenir l'autorisation de séjour temporaire (AST) avant le départ",
+        description:
+          "Soumettez votre dossier complet (contrat, diplômes, casier) à la Direction de l'immigration avant d'entrer au Luxembourg.",
+        tip: "Pour la Carte Bleue UE au Luxembourg, l'employeur est dispensé du certificat d'attente ADEM.",
+        estimatedDays: 30,
+      },
+      {
+        stepNumber: 2,
+        title: "Visa D, déclaration d'arrivée communale et carte biométrique",
+        description:
+          "Sous 3 jours ouvrés après l'arrivée, déclarez votre résidence à la commune et passez la visite médicale obligatoire.",
+        tip: "Les cartes bleues UE ouvrent rapidement le droit au regroupement familial et à la mobilité au sein de l'UE.",
+        estimatedDays: 21,
+      },
+    ],
+    faq: [
+      {
+        question: "Pourquoi viser la Carte Bleue UE plutôt qu'un permis salarié standard au Luxembourg ?",
+        answer:
+          "La Carte Bleue UE évite le délai de carence du marché du travail ADEM et délivre un titre plus souple pour votre famille et votre mobilité européenne.",
+      },
+    ],
+    seoTitle: "Carte Bleue UE Luxembourg 2026 : Démarches Guichet.lu et Emplois",
+    seoDescription:
+      "Procédure officielle pour travailler au Luxembourg en 2026 : Carte Bleue UE, autorisation temporaire, taxes et emplois finance/IT.",
     syncedAt: NOW_ISO,
     updatedAt: NOW_ISO,
   },

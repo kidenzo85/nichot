@@ -14,13 +14,14 @@ export const metadata: Metadata = buildPageMetadata(
 export default async function JobsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ country?: string; q?: string; geo?: string }>;
+  searchParams: Promise<{ country?: string; program?: string; q?: string; geo?: string }>;
 }) {
   const sp = await searchParams;
   return (
     <JobsListView
       locale="fr"
       country={sp.country}
+      program={sp.program}
       q={sp.q}
       geo={sp.geo}
     />

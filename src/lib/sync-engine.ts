@@ -7,6 +7,7 @@ import {
   getSyncSettings,
   listJobSyncRefs,
   listOpportunitySyncRefs,
+  purgeStaleDeactivatedExternalJobs,
   touchProgramsAndCountriesSyncTimestamp,
   updateSyncSettings,
   upsertJobsBatch,
@@ -17,8 +18,9 @@ import {
   isExcludedEarlyCareerOrRestrictedTitle,
 } from "@/lib/job-feeds";
 import { fetchWeeklyOpportunityUpdates } from "@/lib/opportunity-feeds";
+import { isJobExpired } from "@/lib/job-program-matcher";
 import { STATIC_ROUTE_PAIRS } from "@/lib/i18n/routes";
-import type { SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
+import type { JobRecord, SyncLogRecord, SyncSettingsRecord } from "@/types/domain";
 
 export interface SyncExecutionResult {
   executed: boolean;
@@ -27,7 +29,8 @@ export interface SyncExecutionResult {
   log?: SyncLogRecord;
 }
 
-const EXTERNAL_JOB_MAX_AGE_MS = 14 * 86_400_000;
+const EXTERNAL_JOB_MAX_AGE_MS = 7 * 86_400_000;
+const JOB_REUPSERT_MIN_AGE_MS = 10 * 3_600_000;
 const EXTERNAL_OPP_MAX_AGE_MS = 30 * 86_400_000;
 
 function safeRevalidatePaths(): void {
@@ -139,7 +142,9 @@ export async function runWeeklyOpportunitiesSync(options: {
     if (res.errors.length > 0) {
       details.opportunityFeedErrors = res.errors;
     }
-    safeRevalidatePaths();
+    if (res.added > 0 || res.deactivated > 0 || options.force) {
+      safeRevalidatePaths();
+    }
   } catch (err) {
     status = "partial";
     details.error =
@@ -180,6 +185,10 @@ export async function runWeeklyOpportunitiesSync(options: {
 /**
  * Exécute la mise à jour périodique configurée toutes les "X minutes" dans l'admin panel,
  * et déclenche la synchro hebdomadaire des opportunités si son échéance est atteinte.
+ * Optimisée pour minimiser les écritures et la bande passante Neon :
+ * - N'upsert que les offres nouvelles, modifiées ou non rafraîchies depuis 6h
+ * - N'invalide les caches publics que si des contenus ont réellement changé
+ * - Ne scanne pas les tables statiques/emails à chaque cycle automatique
  */
 export async function runScheduledSync(options: {
   triggerType: "cron" | "manual" | "startup";
@@ -200,6 +209,8 @@ export async function runScheduledSync(options: {
 
   let itemsAdded = 0;
   let itemsUpdated = 0;
+  let deactivatedCount = 0;
+  let weeklyChanged = false;
   let syncedCountriesCount = 0;
   const details: Record<string, unknown> = {
     intervalMinutes: settings.intervalMinutes,
@@ -208,47 +219,84 @@ export async function runScheduledSync(options: {
   let weeklyRanAtIso: string | undefined;
   let nextWeeklyIso: string | undefined;
 
+  const weeklyDue =
+    Boolean(options.includeWeeklyOpportunities) ||
+    (settings.syncOpportunitiesEnabled !== false &&
+      Boolean(settings.nextWeeklySyncAt) &&
+      Date.now() >= new Date(settings.nextWeeklySyncAt!).getTime());
+
   try {
     if (settings.syncJobsEnabled) {
       const existingBefore = await listJobSyncRefs();
-      const existingExternalIds = new Set(
-        existingBefore.map((j) => j.externalId).filter(Boolean)
+      const existingByExternalId = new Map(
+        existingBefore
+          .filter((j) => Boolean(j.externalId))
+          .map((j) => [j.externalId as string, j])
       );
-      const existingSlugs = new Set(existingBefore.map((j) => j.slug));
+      const existingBySlug = new Map(existingBefore.map((j) => [j.slug, j]));
 
       const feedResult = await fetchAllMultiCountryJobFeeds();
       const refreshedIds = new Set(feedResult.jobs.map((j) => j.id));
+      const jobsToUpsert: JobRecord[] = [];
+      let skippedUnchanged = 0;
+      const nowMs = Date.now();
 
       for (const job of feedResult.jobs) {
-        const isNew =
-          (!job.externalId || !existingExternalIds.has(job.externalId)) &&
-          !existingSlugs.has(job.slug);
-        if (isNew) {
+        const existingRef =
+          (job.externalId ? existingByExternalId.get(job.externalId) : undefined) ??
+          existingBySlug.get(job.slug);
+
+        if (!existingRef) {
           itemsAdded += 1;
-        } else {
+          jobsToUpsert.push(job);
+          continue;
+        }
+
+        const ageSinceSyncMs = nowMs - new Date(existingRef.syncedAt).getTime();
+        const titleChanged = existingRef.title !== job.title;
+        if (options.force || titleChanged || !Number.isFinite(ageSinceSyncMs) || ageSinceSyncMs >= JOB_REUPSERT_MIN_AGE_MS) {
           itemsUpdated += 1;
+          jobsToUpsert.push(job);
+        } else {
+          skippedUnchanged += 1;
         }
       }
-      await upsertJobsBatch(feedResult.jobs);
+
+      if (jobsToUpsert.length > 0) {
+        await upsertJobsBatch(jobsToUpsert);
+      }
 
       const staleIds = existingBefore
         .filter((j) => {
+          if (j.id.startsWith("ext-") && isJobExpired(j.expiresAt, nowMs)) return true;
           if (!j.id.startsWith("ext-") || refreshedIds.has(j.id)) return false;
           if (isExcludedEarlyCareerOrRestrictedTitle(j.title)) return true;
-          const ageMs = Date.now() - new Date(j.syncedAt).getTime();
+          const ageMs = nowMs - new Date(j.syncedAt).getTime();
           return Number.isFinite(ageMs) && ageMs > EXTERNAL_JOB_MAX_AGE_MS;
         })
         .map((j) => j.id);
 
-      const deactivatedCount = await deactivateJobsByIds(staleIds);
-      const emailBackfill = await backfillAllJobContactEmails();
+      deactivatedCount = await deactivateJobsByIds(staleIds);
+
+      if (weeklyDue || deactivatedCount > 0) {
+        const purgedCount = await purgeStaleDeactivatedExternalJobs(30);
+        if (purgedCount > 0) {
+          details.purgedInactiveJobs = purgedCount;
+        }
+      }
+
+      if (options.triggerType === "manual" || options.force) {
+        const emailBackfill = await backfillAllJobContactEmails();
+        details.contactEmailsBackfilled = emailBackfill.updated;
+      }
 
       syncedCountriesCount = Object.keys(feedResult.countryBreakdown).length;
       details.externalJobsFetched = feedResult.jobs.length;
+      details.jobsUpserted = jobsToUpsert.length;
+      details.jobsSkippedUnchanged = skippedUnchanged;
       details.sources = feedResult.sourceBreakdown;
       details.countries = feedResult.countryBreakdown;
       details.deactivatedStaleJobs = deactivatedCount;
-      details.contactEmailsBackfilled = emailBackfill.updated;
       if (feedResult.errors.length > 0) {
         details.feedErrors = feedResult.errors;
         if (feedResult.jobs.length === 0) {
@@ -257,22 +305,20 @@ export async function runScheduledSync(options: {
       }
     }
 
-    if (settings.syncProgramsEnabled) {
+    if (
+      settings.syncProgramsEnabled &&
+      (options.triggerType === "manual" || options.force || weeklyDue)
+    ) {
       const touched = await touchProgramsAndCountriesSyncTimestamp();
       itemsUpdated += touched;
       details.programsAndCountriesRefreshed = touched;
     }
 
-    const weeklyDue =
-      Boolean(options.includeWeeklyOpportunities) ||
-      (settings.syncOpportunitiesEnabled !== false &&
-        Boolean(settings.nextWeeklySyncAt) &&
-        Date.now() >= new Date(settings.nextWeeklySyncAt!).getTime());
-
     if (weeklyDue && settings.syncOpportunitiesEnabled !== false) {
       const weeklyRes = await syncWeeklyOpportunitiesInternal();
       itemsAdded += weeklyRes.added;
       itemsUpdated += weeklyRes.updated;
+      weeklyChanged = weeklyRes.added > 0 || weeklyRes.deactivated > 0;
       details.weeklyOpportunitiesRefreshed = weeklyRes.updated + weeklyRes.added;
       details.opportunityCategories = weeklyRes.categories;
       weeklyRanAtIso = new Date().toISOString();
@@ -280,12 +326,15 @@ export async function runScheduledSync(options: {
       nextWeeklyIso = new Date(Date.now() + weeklyDays * 86_400_000).toISOString();
     }
 
-    if (settings.syncBlogCacheEnabled) {
+    if (
+      settings.syncBlogCacheEnabled &&
+      (itemsAdded > 0 || deactivatedCount > 0 || weeklyChanged || options.force)
+    ) {
       safeRevalidatePaths();
       details.isrRevalidated = true;
     }
 
-    if (!settings.syncJobsEnabled) {
+    if (!settings.syncJobsEnabled && (options.triggerType === "manual" || options.force)) {
       const emailBackfill = await backfillAllJobContactEmails();
       details.contactEmailsBackfilled = emailBackfill.updated;
     }

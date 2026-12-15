@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
-import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
+import { getPlatformStats, listCountries, listPrograms } from "@/db/repository";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -11,10 +11,10 @@ import { JsonLd } from "@/components/json-ld";
 
 export async function ProceduresView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, rawOpportunities] = await Promise.all([
+  const [rawCountries, rawPrograms, stats] = await Promise.all([
     listCountries(),
     listPrograms(),
-    listOpportunities(),
+    getPlatformStats(),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
@@ -98,8 +98,8 @@ export async function ProceduresView({ locale }: { locale: Locale }) {
           <div>
             <p className="font-display text-base font-extrabold text-[#0F2A4A]">
               {isEn
-                ? `Looking for Study Permits, Scholarships, Visitor or Business Visas? (${rawOpportunities.length} pathways)`
-                : `Tu cherches Études, Bourses, Visa Visiteur ou Visa d'Affaires ? (${rawOpportunities.length} parcours)`}
+                ? `Looking for Study Permits, Scholarships, Visitor or Business Visas? (${stats.opportunitiesCount} pathways)`
+                : `Tu cherches Études, Bourses, Visa Visiteur ou Visa d'Affaires ? (${stats.opportunitiesCount} parcours)`}
             </p>
             <p className="text-sm text-slate-700">
               {isEn

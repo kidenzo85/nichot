@@ -11,5 +11,7 @@ export async function GET(request: Request) {
   const query = searchParams.get("q") || undefined;
 
   const items = await listOpportunities({ countrySlug, category, query });
-  return apiSuccess(items);
+  const res = apiSuccess(items);
+  res.headers.set("Cache-Control", "public, s-maxage=1800, stale-while-revalidate=7200");
+  return res;
 }

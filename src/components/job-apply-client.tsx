@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, ExternalLink, FileText, Mail, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
+import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
 import { useLocale } from "./locale-provider";
 import type { CvProfileRecord, JobRecord } from "@/types/domain";
@@ -23,6 +24,8 @@ export function JobApplyClient({
 }: JobApplyClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
+  const jobExpired = !job.isActive || isJobExpired(job.expiresAt);
+  const expiryBadge = formatJobExpirationBadge(job.expiresAt, locale);
 
   const [candidateName, setCandidateName] = useState(initialUser?.fullName || "");
   const [candidateEmail, setCandidateEmail] = useState(initialUser?.email || "");
@@ -189,7 +192,32 @@ export function JobApplyClient({
         </div>
       </div>
 
-      {submittedResult ? (
+      {jobExpired ? (
+        <div className="mt-6 rounded-2xl border border-rose-200 bg-white p-6 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" aria-hidden="true" />
+            <div>
+              <h3 className="font-display text-lg font-extrabold text-rose-900">
+                {isEn
+                  ? "This job opening has closed"
+                  : "Cette offre d'emploi est expirée"}
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+                {expiryBadge.label}.{" "}
+                {isEn
+                  ? "Applications for this listing are closed. Browse active offers to apply directly."
+                  : "Les candidatures sont closes pour cette annonce. Consulte les offres actives pour postuler directement."}
+              </p>
+              <Link
+                href={localizedHref("jobs", locale)}
+                className="mt-4 inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#0F2A4A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1E3A5F]"
+              >
+                {isEn ? "Browse active jobs ->" : "Voir les offres actives ->"}
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : submittedResult ? (
         <div className="mt-6 rounded-2xl border border-emerald-300 bg-white p-6 shadow-xs">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />

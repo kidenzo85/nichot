@@ -5,21 +5,32 @@ import {
   resolveJobContactEmail,
 } from "@/lib/job-email";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
+import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
+import { CV_STANDARD_SPECS } from "@/lib/cv-standards";
 import {
   detectJobLanguages,
   fetchAllMultiCountryJobFeeds,
   fetchArbeitnowJobs,
   fetchAshbyJobs,
+  fetchFedAfricaJobs,
   fetchGreenhouseJobs,
+  fetchHimalayasJobs,
   fetchJobicyJobs,
   fetchLandingJobs,
   fetchNhsUkJobs,
+  fetchRemotiveJobs,
   fetchSmartRecruitersJobs,
   isExcludedEarlyCareerOrRestrictedTitle,
   mapIsoCodeToCountrySlug,
   mapLocationToCountrySlug,
   stripHtmlTags,
 } from "@/lib/job-feeds";
+import {
+  PROGRAM_META_BY_SLUG,
+  formatJobExpirationBadge,
+  inferEligibleProgramSlugs,
+  isJobExpired,
+} from "@/lib/job-program-matcher";
 
 describe("Connecteurs multi-pays d'offres d'emploi", () => {
   beforeEach(() => {
@@ -361,6 +372,195 @@ describe("Connecteurs multi-pays d'offres d'emploi", () => {
       expect(seededJob.contactEmail, `Missing contactEmail on ${seededJob.id}`).toMatch(
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/
       );
+      expect(formatJobExpirationBadge(seededJob.publishedAt, "fr").label).toBeTruthy();
     }
+  });
+
+  it("associe automatiquement les programmes d'immigration et formate les dates d'expiration", () => {
+    const caPrograms = inferEligibleProgramSlugs({
+      countrySlug: "canada",
+      title: "Développeur Full-Stack Bilingue",
+      city: "Montréal, Québec",
+      sector: "Informatique & Tech",
+      description: "Poste permanent à Montréal avec accompagnement Mobilité Francophone.",
+      languages: ["Français", "Anglais"],
+      jobScope: "international",
+    });
+    expect(caPrograms).toContain("canada-arrima-quebec");
+    expect(caPrograms).toContain("canada-entree-express");
+
+    const ukPrograms = inferEligibleProgramSlugs({
+      countrySlug: "royaume-uni",
+      title: "Registered Nurse (NHS)",
+      city: "Manchester",
+      sector: "Santé & Soins",
+      description: "Health & Care Visa sponsorship available.",
+      languages: ["Anglais"],
+      jobScope: "international",
+    });
+    expect(ukPrograms).toContain("royaume-uni-skilled-worker");
+
+    const localPrograms = inferEligibleProgramSlugs({
+      countrySlug: "cameroun",
+      title: "Comptable Senior",
+      city: "Douala",
+      sector: "Finance & Digital",
+      description: "Poste local à Douala.",
+      languages: ["Français"],
+      jobScope: "local",
+    });
+    expect(localPrograms).toEqual([]);
+
+    expect(isJobExpired("2024-01-01T00:00:00.000Z")).toBe(true);
+    expect(isJobExpired("2030-01-01T00:00:00.000Z")).toBe(false);
+    expect(formatJobExpirationBadge("2024-01-01T00:00:00.000Z", "fr").isExpired).toBe(true);
+  });
+
+  it("extrait closeDate NHS, expiryDate Himalayas, Remotive et FedAfrica (hors offres pourvues)", async () => {
+    const futureDate = new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10);
+    const futureUnix = Math.floor((Date.now() + 10 * 86_400_000) / 1000);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.includes("jobs.nhs.uk")) {
+        return new Response(
+          `<nhs><vacancyDetails><id>9001</id><title>Senior Staff Nurse</title><employer>NHS Leeds</employer><location>Leeds</location><postDate>2026-12-10</postDate><closeDate>${futureDate}</closeDate><url>https://www.jobs.nhs.uk/xi/vacancy/9001</url></vacancyDetails><vacancyDetails><id>9002</id><title>Expired Doctor Role</title><employer>NHS Leeds</employer><location>Leeds</location><postDate>2024-01-01</postDate><closeDate>2024-01-20</closeDate><url>https://www.jobs.nhs.uk/xi/vacancy/9002</url></vacancyDetails></nhs>`,
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("himalayas.app")) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                guid: "https://himalayas.app/companies/acme/jobs/devops",
+                title: "Cloud Infrastructure Engineer",
+                companyName: "Acme Cloud",
+                locationRestrictions: ["Canada", "Germany"],
+                categories: ["DevOps"],
+                pubDate: Math.floor(Date.now() / 1000) - 86400,
+                expiryDate: futureUnix,
+                applicationLink: "https://acme.example/apply",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("remotive.com")) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 778899,
+                title: "Senior Frontend Engineer",
+                company_name: "Nordic Studio",
+                category: "Software Development",
+                tags: ["TypeScript", "Next.js"],
+                job_type: "full_time",
+                candidate_required_location: "France",
+                publication_date: new Date().toISOString(),
+                url: "https://remotive.com/remote-jobs/778899",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes("fedafrica.com/offres")) {
+        return new Response(
+          `<html><body>
+            <a href="/offre/101-responsable-logistique-douala" class="offre">
+              <h3>Responsable Logistique Industriel</h3>
+              <span>Douala, Cameroun - CDI</span>
+            </a>
+            <a href="/offre/102-comptable-pourvu" class="offre provided">
+              <h3>Chef Comptable (Offre pourvue)</h3>
+              <span>Abidjan, Côte d'Ivoire - Offre pourvue</span>
+            </a>
+          </body></html>`,
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify({ jobs: [], content: [] }), { status: 200 });
+    });
+
+    const nhs = await fetchNhsUkJobs(10);
+    expect(nhs).toHaveLength(1);
+    expect(nhs[0].id).toBe("ext-nhs-9001");
+    expect(nhs[0].expiresAt).toContain(futureDate);
+    expect(nhs[0].programSlugs).toContain("royaume-uni-skilled-worker");
+
+    const himalayas = await fetchHimalayasJobs(10);
+    expect(himalayas).toHaveLength(1);
+    expect(himalayas[0].countrySlug).toBe("canada");
+    expect(himalayas[0].expiresAt).toBe(new Date(futureUnix * 1000).toISOString());
+
+    const remotive = await fetchRemotiveJobs(10);
+    expect(remotive).toHaveLength(1);
+    expect(remotive[0].countrySlug).toBe("france");
+
+    const fedafrica = await fetchFedAfricaJobs(10);
+    expect(fedafrica).toHaveLength(1);
+    expect(fedafrica[0].countrySlug).toBe("cameroun");
+    expect(fedafrica[0].jobScope).toBe("local");
+  });
+
+  it("valide l'intégrité des 22 pays, des programmes occidentaux sans 404 et du parsing FedAfrica réel", async () => {
+    expect(INITIAL_COUNTRIES).toHaveLength(22);
+    const validProgramSlugs = new Set(INITIAL_PROGRAMS.map((p) => p.slug));
+
+    for (const metaSlug of Object.keys(PROGRAM_META_BY_SLUG)) {
+      expect(validProgramSlugs.has(metaSlug), `Slug orphelin dans PROGRAM_META_BY_SLUG: ${metaSlug}`).toBe(true);
+    }
+
+    for (const country of INITIAL_COUNTRIES) {
+      expect(CV_STANDARD_SPECS[country.cvStandardCode], `Standard CV manquant pour ${country.slug}`).toBeDefined();
+      if (country.region !== "afrique") {
+        const inferred = inferEligibleProgramSlugs({
+          countrySlug: country.slug,
+          title: "Senior Cloud Engineer",
+          city: country.name,
+          sector: "Informatique & Tech",
+          description: "Visa sponsorship available.",
+          languages: ["Français", "Anglais"],
+          jobScope: "international",
+        });
+        expect(inferred.length, `Aucun programme inféré pour ${country.slug}`).toBeGreaterThan(0);
+        for (const pSlug of inferred) {
+          expect(validProgramSlugs.has(pSlug), `Programme inexistant ${pSlug} pour ${country.slug}`).toBe(true);
+        }
+      }
+    }
+
+    expect(mapLocationToCountrySlug("Madrid, Spain")).toBe("espagne");
+    expect(mapLocationToCountrySlug("Amsterdam, Netherlands")).toBe("pays-bas");
+    expect(mapLocationToCountrySlug("Dublin, Ireland")).toBe("irlande");
+    expect(mapLocationToCountrySlug("Genève, Suisse")).toBe("suisse");
+    expect(mapLocationToCountrySlug("Brussels, Belgium")).toBe("belgique");
+    expect(mapLocationToCountrySlug("Luxembourg-Ville, Luxembourg")).toBe("luxembourg");
+    expect(mapIsoCodeToCountrySlug("ES")).toBe("espagne");
+    expect(mapIsoCodeToCountrySlug("NL")).toBe("pays-bas");
+    expect(mapIsoCodeToCountrySlug("IE")).toBe("irlande");
+    expect(mapIsoCodeToCountrySlug("CH")).toBe("suisse");
+    expect(mapIsoCodeToCountrySlug("BE")).toBe("belgique");
+    expect(mapIsoCodeToCountrySlug("LU")).toBe("luxembourg");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        `<div class='offre domaine2 '><h3><a class='nom' href='/offres/responsable-commercial-abidjan'>Responsable Développement Commercial</a></h3><div class='details'>Abidjan - Côte d'Ivoire - CDI</div></div>
+         <div class='offre domaine1 provided'><h3><a class='nom' href='/offres/poste-pourvu-dakar'>Comptable (Offre pourvue)</a></h3><div class='details'>Dakar - Sénégal</div></div>`,
+        { status: 200 }
+      )
+    );
+    const liveFed = await fetchFedAfricaJobs(10);
+    expect(liveFed).toHaveLength(1);
+    expect(liveFed[0].countrySlug).toBe("cote-divoire");
+    expect(liveFed[0].applyUrl).toBe("https://www.fedafrica.com/offres/responsable-commercial-abidjan");
   });
 });

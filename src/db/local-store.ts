@@ -103,7 +103,7 @@ function buildInitialUsers(): UserRecord[] {
 export function createInitialSnapshot(): LocalDbSnapshot {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
-  const nextIso = new Date(now + 15 * 60_000).toISOString();
+  const nextIso = new Date(now + 720 * 60_000).toISOString();
   const nextWeeklyIso = new Date(now + 7 * 86_400_000).toISOString();
 
   return {
@@ -144,7 +144,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
     jobApplications: [],
     syncSettings: {
       id: "default",
-      intervalMinutes: 15,
+      intervalMinutes: 720,
       autoSyncEnabled: true,
       syncJobsEnabled: true,
       syncProgramsEnabled: true,

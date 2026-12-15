@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { CountryRecord, JobRecord, JobScope } from "@/types/domain";
+import { PROGRAM_META_BY_SLUG } from "@/lib/job-program-matcher";
 import { JobCard } from "./job-card";
 import { useLocale } from "./locale-provider";
 
@@ -9,6 +10,7 @@ interface JobsExplorerClientProps {
   initialJobs: JobRecord[];
   countries: CountryRecord[];
   initialCountry?: string;
+  initialProgram?: string;
   initialQuery?: string;
 }
 
@@ -16,15 +18,30 @@ export function JobsExplorerClient({
   initialJobs,
   countries,
   initialCountry = "all",
+  initialProgram = "all",
   initialQuery = "",
 }: JobsExplorerClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const [countrySlug, setCountrySlug] = useState(initialCountry);
+  const [programSlug, setProgramSlug] = useState(initialProgram);
   const [jobScope, setJobScope] = useState<"all" | JobScope>("all");
   const [visaOnly, setVisaOnly] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [mySkills, setMySkills] = useState("");
+
+  const availablePrograms = useMemo(() => {
+    const activeSlugs = new Set<string>();
+    for (const job of initialJobs) {
+      for (const p of job.programSlugs ?? []) {
+        activeSlugs.add(p);
+      }
+    }
+    const ordered = Object.values(PROGRAM_META_BY_SLUG);
+    return ordered.filter(
+      (p) => p.slug === programSlug || activeSlugs.size === 0 || activeSlugs.has(p.slug)
+    );
+  }, [initialJobs, programSlug]);
 
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -36,6 +53,7 @@ export function JobsExplorerClient({
 
     const matched = initialJobs.filter((job) => {
       if (countrySlug !== "all" && job.countrySlug !== countrySlug) return false;
+      if (programSlug !== "all" && !(job.programSlugs ?? []).includes(programSlug)) return false;
       if (jobScope !== "all" && job.jobScope !== jobScope) return false;
       if (visaOnly && !job.visaSponsorship) return false;
       if (q) {
@@ -67,13 +85,13 @@ export function JobsExplorerClient({
       const bHits = skillTokens.filter((t) => bHay.includes(t)).length;
       return bHits - aHits;
     });
-  }, [initialJobs, countrySlug, jobScope, visaOnly, query, mySkills]);
+  }, [initialJobs, countrySlug, programSlug, jobScope, visaOnly, query, mySkills]);
 
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="grid gap-4 md:grid-cols-12">
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <label htmlFor="job-search" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
               {isEn ? "Job title, skill, or city" : "Métier, compétence ou ville"}
             </label>
@@ -91,7 +109,7 @@ export function JobsExplorerClient({
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <label htmlFor="job-country" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
               {isEn ? "Country" : "Pays"}
             </label>
@@ -111,6 +129,27 @@ export function JobsExplorerClient({
           </div>
 
           <div className="md:col-span-3">
+            <label htmlFor="job-program" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
+              {isEn ? "Visa / Program pathway" : "Programme d'immigration"}
+            </label>
+            <select
+              id="job-program"
+              value={programSlug}
+              onChange={(e) => setProgramSlug(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+            >
+              <option value="all">
+                {isEn ? "All compatible programs" : "Tous les programmes"}
+              </option>
+              {availablePrograms.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {isEn ? p.labelEn : p.labelFr}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
             <label htmlFor="job-scope" className="mb-1.5 block text-xs font-bold text-[#0F2A4A]">
               {isEn ? "Opportunity scope" : "Type d'offre"}
             </label>
@@ -190,6 +229,7 @@ export function JobsExplorerClient({
             type="button"
             onClick={() => {
               setCountrySlug("all");
+              setProgramSlug("all");
               setJobScope("all");
               setVisaOnly(false);
               setQuery("");

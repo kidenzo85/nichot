@@ -16,6 +16,7 @@ import {
 } from "@/lib/anti-spam";
 import { getCurrentSession } from "@/lib/auth";
 import { buildJobMailtoUrl, resolveJobContactEmail } from "@/lib/job-email";
+import { isJobExpired } from "@/lib/job-program-matcher";
 import { sendJobApplicationEmails } from "@/lib/mailer";
 import type { CvProfileRecord, JobApplicationRecord } from "@/types/domain";
 
@@ -178,6 +179,16 @@ export async function POST(request: Request) {
         "NOT_FOUND",
         isEn ? "This job opening could not be found." : "Offre d'emploi introuvable.",
         404
+      );
+    }
+
+    if (!job.isActive || isJobExpired(job.expiresAt)) {
+      return apiError(
+        "JOB_EXPIRED",
+        isEn
+          ? "This job opening has expired and is no longer accepting applications."
+          : "Cette offre d'emploi a expiré et n'accepte plus de candidatures.",
+        410
       );
     }
 

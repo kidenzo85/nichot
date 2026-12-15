@@ -19,11 +19,13 @@ import { JsonLd } from "@/components/json-ld";
 export async function JobsListView({
   locale,
   country,
+  program,
   q,
   geo,
 }: {
   locale: Locale;
   country?: string;
+  program?: string;
   q?: string;
   geo?: string;
 }) {
@@ -116,8 +118,8 @@ export async function JobsListView({
         </h1>
         <p className="mt-2 max-w-3xl text-base text-slate-600">
           {isEn
-            ? "Filter by destination country, hiring scope, or skill keywords, then generate a custom ATS resume calibrated directly for your chosen job offer."
-            : "Filtre par pays, par type de recrutement ou selon tes compétences, puis génère en 1 clic un CV optimisé pour l'offre qui t'intéresse."}
+            ? "Filter by destination country, visa pathway, hiring scope, or skill keywords, then apply directly or tailor an ATS resume in one click."
+            : "Filtre par pays, programme d'immigration, type de recrutement ou compétences, puis postule directement ou génère un CV ciblé."}
         </p>
       </header>
 
@@ -125,6 +127,7 @@ export async function JobsListView({
         initialJobs={prioritizedJobs}
         countries={prioritizedCountries}
         initialCountry={country || "all"}
+        initialProgram={program || "all"}
         initialQuery={q || ""}
       />
     </div>
