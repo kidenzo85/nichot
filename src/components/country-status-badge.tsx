@@ -16,23 +16,23 @@ export function CountryStatusBadge({
 
   if (status === "ouvert") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
-        <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
         {isEn ? "Actively open" : "Ouvert activement"}
       </span>
     );
   }
   if (status === "selectif") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-        <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-600" aria-hidden="true" />
         {isEn ? "Selective review" : "Sélectif sur dossier"}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
-      <span className="h-2 w-2 rounded-full bg-blue-600" aria-hidden="true" />
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-hidden="true" />
       {isEn ? "Quota / HQS" : "Sur quota / HQS"}
     </span>
   );

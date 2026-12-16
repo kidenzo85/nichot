@@ -170,7 +170,7 @@ export function OpportunitiesExplorerClient({
         </div>
 
         <div className="space-y-4">
-          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {categories.map((cat) => {
               const Icon = cat.icon;
               const active = category === cat.value;
@@ -196,7 +196,7 @@ export function OpportunitiesExplorerClient({
             {activeCategoryMeta.helper}
           </p>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label
                 htmlFor="opp-country-filter"
@@ -265,7 +265,7 @@ export function OpportunitiesExplorerClient({
           </button>
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {filtered.map((opp) => {
             const country = countryBySlug.get(opp.countrySlug);
             const catMeta = getOpportunityCategoryMeta(opp.category, locale);
@@ -273,7 +273,7 @@ export function OpportunitiesExplorerClient({
             return (
               <article
                 key={opp.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:shadow-md"
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-md sm:p-6"
               >
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

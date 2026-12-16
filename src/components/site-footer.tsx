@@ -209,7 +209,7 @@ export function SiteFooter({
       </div>
 
       <div className="mx-auto mt-10 flex max-w-7xl flex-col items-start justify-between gap-4 border-t border-slate-700/80 px-4 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:px-6">
-        <p>
+        <p suppressHydrationWarning>
           © {new Date().getFullYear()} Nichot.{" "}
           {isEn
             ? "Structured from official government immigration portals: we never sell visas or fake job contracts."

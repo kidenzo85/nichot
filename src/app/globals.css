@@ -28,6 +28,7 @@
     scroll-behavior: smooth;
     background-color: var(--color-surface-canvas);
     color: var(--color-ink-primary);
+    overflow-x: clip;
   }
 
   body {
@@ -36,6 +37,7 @@
     color: var(--color-ink-primary);
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   h1,
@@ -51,6 +53,15 @@
     outline: 3px solid var(--color-brand-royal);
     outline-offset: 2px;
   }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Rendu sémantique HTML pour les articles SEO / AIO / GEO */

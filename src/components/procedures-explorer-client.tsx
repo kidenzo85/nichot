@@ -65,7 +65,7 @@ export function ProceduresExplorerClient({
     <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="space-y-4">
-          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {statusOptions.map((opt) => (
               <button
                 key={opt.value}
@@ -82,7 +82,7 @@ export function ProceduresExplorerClient({
             ))}
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label
                 htmlFor="proc-country-select"
@@ -153,13 +153,13 @@ export function ProceduresExplorerClient({
           </button>
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {filtered.map((program) => {
             const country = countryBySlug.get(program.countrySlug);
             return (
               <article
                 key={program.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:shadow-md"
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-md sm:p-6"
               >
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -14,10 +14,12 @@ import { AdminPanelClient } from "@/components/admin-panel-client";
 import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
 import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
 import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
+import { CountryCatalogClient } from "@/components/country-catalog-client";
 import { LocaleProvider } from "@/components/locale-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 import { INITIAL_OPPORTUNITIES } from "@/db/seed-opportunities";
+import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizeOpportunities } from "@/lib/opportunities-ui";
 
 const mockRefresh = vi.fn();
@@ -653,6 +655,79 @@ describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", (
     expect(queryByText(/J'ai une offre d'emploi/i)).not.toBeInTheDocument();
     expect(queryByText(/Test de langue/i)).not.toBeInTheDocument();
     expect(getByText(/Billets d'avion & assurance visa initiale/i)).toBeInTheDocument();
+  });
+});
+
+describe("Catalogue des Pays (/pays et /en/countries) : UX mobile & filtres", () => {
+  it("affiche salaires, délais, recherche par nom de visa, filtres par objectif et réinitialisation sans '0 parcours structuré(s)'", () => {
+    const localizedOpps = localizeOpportunities(INITIAL_OPPORTUNITIES, "fr");
+    const {
+      getByLabelText,
+      getByRole,
+      getByText,
+      queryByText,
+      getAllByRole,
+    } = render(
+      <CountryCatalogClient
+        countries={INITIAL_COUNTRIES}
+        programs={INITIAL_PROGRAMS}
+        opportunities={localizedOpps}
+        jobCountByCountry={{ canada: 4, gabon: 2 }}
+        visitorCountrySlug="gabon"
+      />
+    );
+
+    expect(queryByText(/0 parcours structuré/i)).not.toBeInTheDocument();
+    expect(getByText("Votre pays")).toBeInTheDocument();
+    expect(getByText("Offres (4)")).toBeInTheDocument();
+
+    // Recherche par nom de programme (Chancenkarte -> Allemagne)
+    const searchInput = getByLabelText(/Chercher un pays/i);
+    fireEvent.change(searchInput, { target: { value: "Chancenkarte" } });
+    expect(getByText("Allemagne")).toBeInTheDocument();
+    expect(queryByText("Canada")).not.toBeInTheDocument();
+
+    // Effacer la recherche via le bouton dédié
+    fireEvent.click(getByRole("button", { name: /Effacer la recherche/i }));
+    expect(getByText("Canada")).toBeInTheDocument();
+
+    // Filtre par objectif : Études, bourses & visite
+    fireEvent.click(getByRole("button", { name: /Études, bourses & visite/i }));
+    expect(getByText("Émirats / Dubaï")).toBeInTheDocument();
+    expect(queryByText("Gabon")).not.toBeInTheDocument();
+
+    // Réinitialiser tous les filtres
+    fireEvent.click(getByRole("button", { name: /Réinitialiser/i }));
+    expect(getByText("Gabon")).toBeInTheDocument();
+
+    // Expansion des parcours cachés sur une carte comportant >2 programmes
+    const expandButtons = getAllByRole("button", { name: /autre.*parcours/i });
+    expect(expandButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(expandButtons[0]);
+    expect(getByRole("button", { name: /Réduire la liste/i })).toBeInTheDocument();
+  });
+
+  it("rend l'interface anglaise complète du catalogue pays dans LocaleProvider locale='en'", () => {
+    const enCountries = localizeCountries(INITIAL_COUNTRIES, "en");
+    const enPrograms = localizePrograms(INITIAL_PROGRAMS, "en");
+    const enOpps = localizeOpportunities(INITIAL_OPPORTUNITIES, "en");
+
+    const { getByText, getByLabelText, queryByText } = render(
+      <LocaleProvider locale="en">
+        <CountryCatalogClient
+          countries={enCountries}
+          programs={enPrograms}
+          opportunities={enOpps}
+          jobCountByCountry={{ canada: 3 }}
+          visitorCountrySlug="canada"
+        />
+      </LocaleProvider>
+    );
+
+    expect(getByText("Your country")).toBeInTheDocument();
+    expect(getByText("Jobs (3)")).toBeInTheDocument();
+    expect(getByLabelText(/Sort countries/i)).toBeInTheDocument();
+    expect(queryByText("Fiche Pays")).not.toBeInTheDocument();
   });
 });
 
