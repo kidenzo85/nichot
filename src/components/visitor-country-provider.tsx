@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, startTransition, useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   getVisitorCountryOption,
@@ -37,7 +37,9 @@ export function VisitorCountryProvider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ countrySlug: slug }),
       });
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
       // Ignoré
     }

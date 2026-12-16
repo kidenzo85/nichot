@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { CurrencyProvider } from "@/components/currency-provider";
 import { LocaleProvider } from "@/components/locale-provider";
+import { NavigationFeedback } from "@/components/navigation-feedback";
 import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
@@ -77,22 +78,26 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [locale, syncSettings, session, detectedVisitor] = await Promise.all([
+  const [locale, syncSettings, sessionResult, detectedVisitor] = await Promise.all([
     getRequestLocale(),
     getSyncSettings().catch(() => ({
       intervalMinutes: 15,
       lastSyncAt: new Date().toISOString(),
     })),
-    getCurrentSession().catch(() => null),
+    getCurrentSession()
+      .then(async (session) => {
+        if (!session) return { session: null, sessionUser: null };
+        const sessionUser = await getUserById(session.userId).catch(() => null);
+        return { session, sessionUser };
+      })
+      .catch(() => ({ session: null, sessionUser: null })),
     detectVisitorCountryFromServer().catch(() => ({
       slug: "gabon",
       source: "default" as const,
     })),
   ]);
 
-  const sessionUser = session
-    ? await getUserById(session.userId).catch(() => null)
-    : null;
+  const { session, sessionUser } = sessionResult;
   const effectiveRole = sessionUser?.role ?? null;
   const effectiveName = sessionUser?.fullName ?? session?.fullName ?? null;
   const lastSyncLabel = formatRelativeMinutes(syncSettings.lastSyncAt, locale);
@@ -101,6 +106,7 @@ export default async function RootLayout({
     <html lang={locale} className={`${inter.variable} ${jakarta.variable}`}>
       <body className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-slate-900 antialiased">
         <LocaleProvider locale={locale}>
+          <NavigationFeedback />
           <CurrencyProvider>
             <VisitorCountryProvider initialCountrySlug={detectedVisitor.slug}>
               <SiteHeader

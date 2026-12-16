@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Briefcase, Calculator, Compass, FileText, Globe2, GraduationCap, Home, Newspaper, Plane, Route, User } from "lucide-react";
@@ -31,6 +32,12 @@ export function SiteHeader({
   const isEn = locale === "en";
   const { currency, setCurrency } = useCurrency();
   const { visitorCountry, setVisitorCountry } = useVisitorCountry();
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    fromPathname: string;
+  } | null>(null);
+  const pendingHref =
+    pendingNav && pendingNav.fromPathname === pathname ? pendingNav.href : null;
 
   const homeHref = localizedHref("home", locale);
   const frSwitchHref = switchLocalePathname(pathname, "fr", alternatePath);
@@ -170,7 +177,13 @@ export function SiteHeader({
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5">
           <Link
             href={homeHref}
-            className="flex min-w-0 shrink items-center gap-2 rounded-xl px-1 py-0.5 text-left transition hover:opacity-90 sm:shrink-0 sm:gap-2.5"
+            prefetch={true}
+            onClick={() => {
+              if (pathname !== homeHref) {
+                setPendingNav({ href: homeHref, fromPathname: pathname });
+              }
+            }}
+            className="flex min-w-0 shrink items-center gap-2 rounded-xl px-1 py-0.5 text-left transition active:scale-[0.98] hover:opacity-90 sm:shrink-0 sm:gap-2.5"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F2A4A] to-[#0D9488] text-white shadow-sm sm:h-11 sm:w-11">
               <Compass className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
@@ -197,13 +210,22 @@ export function SiteHeader({
           >
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active =
-                item.href === homeHref ? pathname === homeHref : pathname.startsWith(item.href);
+              const active = pendingHref
+                ? pendingHref === item.href
+                : item.href === homeHref
+                  ? pathname === homeHref
+                  : pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition xl:px-3 xl:text-sm ${
+                  prefetch={true}
+                  onClick={() => {
+                    if (pathname !== item.href) {
+                      setPendingNav({ href: item.href, fromPathname: pathname });
+                    }
+                  }}
+                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition active:scale-[0.97] xl:px-3 xl:text-sm ${
                     active
                       ? "bg-[#0F2A4A] text-white shadow-sm"
                       : "text-slate-700 hover:bg-slate-100 hover:text-[#0F2A4A]"
@@ -220,14 +242,15 @@ export function SiteHeader({
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href={localizedHref("pricing", locale)}
-              className="hidden whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 sm:inline-flex xl:text-sm"
+              prefetch={true}
+              className="hidden whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition active:scale-[0.97] hover:bg-amber-100 sm:inline-flex xl:text-sm"
             >
               {isEn ? "Packs & Pricing" : "Packs & Tarifs"}
             </Link>
 
             <Link
               href={localizedHref("account", locale)}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0D9488] px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0F766E] sm:min-h-[44px] sm:px-4 sm:text-sm"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0D9488] px-3 py-2 text-xs font-bold text-white shadow-sm transition active:scale-[0.97] hover:bg-[#0F766E] sm:min-h-[44px] sm:px-4 sm:text-sm"
             >
               <User className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{userName ? userName.split(" ")[0] : isEn ? "My Account" : "Mon espace"}</span>
@@ -242,12 +265,20 @@ export function SiteHeader({
         >
           {mobileQuickLinks.map((item) => {
             const Icon = item.icon;
-            const active = pathname.startsWith(item.href);
+            const active = pendingHref
+              ? pendingHref === item.href
+              : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                prefetch={true}
+                onClick={() => {
+                  if (pathname !== item.href) {
+                    setPendingNav({ href: item.href, fromPathname: pathname });
+                  }
+                }}
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-bold transition active:scale-[0.97] ${
                   active
                     ? "border-[#0F2A4A] bg-[#0F2A4A] text-white"
                     : "border-slate-200 bg-white text-[#0F2A4A] hover:bg-slate-100"

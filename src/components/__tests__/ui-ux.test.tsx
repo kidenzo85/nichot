@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import Link from "next/link";
 import { JobCard } from "@/components/job-card";
 import { JobApplyClient } from "@/components/job-apply-client";
 import { CountryStatusBadge } from "@/components/country-status-badge";
 import { GuidedStartAssistant } from "@/components/guided-start-assistant";
 import { SiteHeader } from "@/components/site-header";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import {
+  NavigationFeedback,
+  dispatchNavigationStart,
+  resolveInternalNavTarget,
+} from "@/components/navigation-feedback";
+import RootLoading from "@/app/loading";
 import { CvStudioClient } from "@/components/cv-studio-client";
 import { AccountPortalClient } from "@/components/account-portal-client";
 import { VerifyEmailClient } from "@/components/verify-email-client";
@@ -24,13 +32,16 @@ import { localizeOpportunities } from "@/lib/opportunities-ui";
 
 const mockRefresh = vi.fn();
 const mockPush = vi.fn();
+const mockPrefetch = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
     refresh: mockRefresh,
+    prefetch: mockPrefetch,
   }),
   usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 afterEach(() => {
@@ -38,6 +49,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   mockRefresh.mockReset();
   mockPush.mockReset();
+  mockPrefetch.mockReset();
 });
 
 describe("Composants UI & Accessibilité UX", () => {
@@ -730,6 +742,99 @@ describe("Catalogue des Pays (/pays et /en/countries) : UX mobile & filtres", ()
     expect(queryByText("Fiche Pays")).not.toBeInTheDocument();
   });
 });
+
+describe("Réaction instantanée au clic, prefetch d'intention et squelette de transition", () => {
+  it("filtre correctement les liens internes éligibles au prefetch instantané", () => {
+    const internalAnchor = document.createElement("a");
+    internalAnchor.setAttribute("href", "/pays/canada?tab=visas");
+    expect(resolveInternalNavTarget(internalAnchor, "/")).toBe("/pays/canada?tab=visas");
+
+    const sameRouteAnchor = document.createElement("a");
+    sameRouteAnchor.setAttribute("href", "/");
+    expect(resolveInternalNavTarget(sameRouteAnchor, "/")).toBeNull();
+
+    const externalAnchor = document.createElement("a");
+    externalAnchor.setAttribute("href", "https://example.com/offres");
+    expect(resolveInternalNavTarget(externalAnchor, "/")).toBeNull();
+
+    const adminAnchor = document.createElement("a");
+    adminAnchor.setAttribute("href", "/admin");
+    expect(resolveInternalNavTarget(adminAnchor, "/")).toBeNull();
+
+    const hashAnchor = document.createElement("a");
+    hashAnchor.setAttribute("href", "#postuler");
+    expect(resolveInternalNavTarget(hashAnchor, "/emplois/dev")).toBeNull();
+  });
+
+  it("précharge au survol/toucher et affiche immédiatement la barre de progression au clic", async () => {
+    const { getByRole, queryByRole } = render(
+      <div>
+        <NavigationFeedback />
+        <Link href="/pays">Pays</Link>
+      </div>
+    );
+
+    expect(queryByRole("progressbar")).not.toBeInTheDocument();
+
+    const link = getByRole("link", { name: "Pays" });
+    fireEvent.pointerEnter(link);
+    expect(mockPrefetch).toHaveBeenCalledWith("/pays");
+
+    fireEvent.click(link);
+    await waitFor(() => {
+      expect(getByRole("progressbar")).toBeInTheDocument();
+    });
+  });
+
+  it("déclenche la barre de progression lors d'une navigation impérative", async () => {
+    const { getByRole } = render(<NavigationFeedback />);
+    dispatchNavigationStart();
+    await waitFor(() => {
+      expect(getByRole("progressbar")).toBeInTheDocument();
+    });
+  });
+
+  it("active immédiatement l'onglet cliqué dans SiteHeader et MobileBottomNav", () => {
+    const { getAllByRole } = render(
+      <div>
+        <SiteHeader
+          syncIntervalMinutes={15}
+          lastSyncLabel="à l'instant"
+          userRole={null}
+          userName={null}
+        />
+        <MobileBottomNav />
+      </div>
+    );
+
+    const jobsLinks = getAllByRole("link", { name: /^Emplois$/i });
+    expect(jobsLinks.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(jobsLinks[0]);
+    expect(jobsLinks[0].className).toContain("bg-[#0F2A4A]");
+    expect(jobsLinks[0].className).toContain("text-white");
+  });
+
+  it("précharge la destination dans GuidedStartAssistant et affiche un retour immédiat à l'envoi", async () => {
+    const { getByRole } = render(<GuidedStartAssistant countries={INITIAL_COUNTRIES} />);
+
+    const submitButton = getByRole("button", { name: /Voir les résultats maintenant/i });
+    fireEvent.mouseEnter(submitButton);
+    expect(mockPrefetch).toHaveBeenCalledWith("/emplois?country=canada");
+
+    fireEvent.click(submitButton);
+    await waitFor(() => {
+      expect(getByRole("button", { name: /Ouverture en cours/i })).toBeInTheDocument();
+    });
+    expect(mockPush).toHaveBeenCalledWith("/emplois?country=canada");
+  });
+
+  it("rend le squelette RootLoading immédiatement sans erreur", () => {
+    const { container } = render(<RootLoading />);
+    const busyEl = container.querySelector('[aria-busy="true"]');
+    expect(busyEl).toBeInTheDocument();
+  });
+});
+
 
 
 

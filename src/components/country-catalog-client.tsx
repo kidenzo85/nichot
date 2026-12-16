@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -83,6 +83,7 @@ export function CountryCatalogClient({
   const [goalFilter, setGoalFilter] = useState<GoalFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("recommended");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [showBackToTop, setShowBackToTop] = useState(false);
 
@@ -161,7 +162,7 @@ export function CountryCatalogClient({
       ];
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const list = countries.filter((c) => {
       if (region !== "all" && c.region !== region) return false;
 
@@ -220,7 +221,7 @@ export function CountryCatalogClient({
     countries,
     region,
     goalFilter,
-    search,
+    deferredSearch,
     sortBy,
     programsByCountry,
     opportunitiesByCountry,

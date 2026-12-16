@@ -238,21 +238,24 @@ export async function HomeView({
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
                 href={localizedHref("procedures", locale)}
-                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#0F2A4A] shadow-sm transition hover:bg-slate-100"
+                prefetch={true}
+                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#0F2A4A] shadow-sm transition active:scale-[0.98] hover:bg-slate-100"
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 <span>{isEn ? "Track My Visa Procedure" : "Je suis ma procédure"}</span>
               </Link>
               <Link
                 href={localizedHref("cvStudio", locale)}
-                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+                prefetch={true}
+                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-bold text-white transition active:scale-[0.98] hover:bg-white/20"
               >
                 <FileText className="h-4 w-4" aria-hidden="true" />
                 <span>{isEn ? "Build Country ATS Resume" : "Faire mon CV par pays"}</span>
               </Link>
               <Link
                 href={localizedHref("pricing", locale)}
-                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-sm font-bold text-amber-100 transition hover:bg-amber-400/30 sm:hidden"
+                prefetch={true}
+                className="inline-flex min-h-[54px] items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-sm font-bold text-amber-100 transition active:scale-[0.98] hover:bg-amber-400/30 sm:hidden"
               >
                 <span>{isEn ? "Packs & Pricing" : "Packs & Tarifs"}</span>
               </Link>
@@ -272,7 +275,8 @@ export async function HomeView({
       >
         <Link
           href={localizedHref("simulator", locale)}
-          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+          prefetch={true}
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition active:scale-[0.98] hover:border-[#0D9488]"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0F766E]">
             <Calculator className="h-6 w-6" aria-hidden="true" />
@@ -291,7 +295,8 @@ export async function HomeView({
 
         <Link
           href={localizedHref("visaFree", locale)}
-          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+          prefetch={true}
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition active:scale-[0.98] hover:border-[#0D9488]"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
             <Plane className="h-6 w-6" aria-hidden="true" />
@@ -310,7 +315,8 @@ export async function HomeView({
 
         <Link
           href={localizedHref("multinationals", locale)}
-          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+          prefetch={true}
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition active:scale-[0.98] hover:border-[#0D9488]"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
             <Building2 className="h-6 w-6" aria-hidden="true" />
@@ -329,7 +335,8 @@ export async function HomeView({
 
         <Link
           href={localizedHref("procedures", locale)}
-          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0D9488]"
+          prefetch={true}
+          className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition active:scale-[0.98] hover:border-[#0D9488]"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D4ED8]">
             <Globe2 className="h-6 w-6" aria-hidden="true" />

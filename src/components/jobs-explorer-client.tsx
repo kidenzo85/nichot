@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import type { CountryRecord, JobRecord, JobScope } from "@/types/domain";
 import { PROGRAM_META_BY_SLUG } from "@/lib/job-program-matcher";
 import { JobCard } from "./job-card";
@@ -29,6 +29,8 @@ export function JobsExplorerClient({
   const [visaOnly, setVisaOnly] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [mySkills, setMySkills] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const deferredMySkills = useDeferredValue(mySkills);
 
   const availablePrograms = useMemo(() => {
     const activeSlugs = new Set<string>();
@@ -44,8 +46,8 @@ export function JobsExplorerClient({
   }, [initialJobs, programSlug]);
 
   const filteredJobs = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const skillTokens = mySkills
+    const q = deferredQuery.trim().toLowerCase();
+    const skillTokens = deferredMySkills
       .toLowerCase()
       .split(/[,;\s]+/)
       .map((s) => s.trim())
@@ -85,7 +87,7 @@ export function JobsExplorerClient({
       const bHits = skillTokens.filter((t) => bHay.includes(t)).length;
       return bHits - aHits;
     });
-  }, [initialJobs, countrySlug, programSlug, jobScope, visaOnly, query, mySkills]);
+  }, [initialJobs, countrySlug, programSlug, jobScope, visaOnly, deferredQuery, deferredMySkills]);
 
   return (
     <div className="space-y-6">

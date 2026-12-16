@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Briefcase, FileText, Globe2, GraduationCap } from "lucide-react";
 import { useLocale } from "./locale-provider";
+import { dispatchNavigationStart } from "./navigation-feedback";
 import { localizedHref } from "@/lib/i18n/routes";
 import type { CountryRecord } from "@/types/domain";
 
@@ -18,18 +19,16 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
   const [selectedCountry, setSelectedCountry] = useState<string>("canada");
   const [profession, setProfession] = useState<string>("");
   const [goal, setGoal] = useState<"jobs" | "programs" | "opportunities" | "cv">("jobs");
+  const [isOpening, setIsOpening] = useState(false);
 
-  const handleGo = (e: React.FormEvent) => {
-    e.preventDefault();
+  const targetUrl = useMemo(() => {
     if (goal === "programs") {
-      router.push(localizedHref("countryDetail", locale, { slug: selectedCountry }));
-      return;
+      return localizedHref("countryDetail", locale, { slug: selectedCountry });
     }
     if (goal === "opportunities") {
       const oppParams = new URLSearchParams();
       oppParams.set("country", selectedCountry);
-      router.push(`${localizedHref("opportunities", locale)}?${oppParams.toString()}`);
-      return;
+      return `${localizedHref("opportunities", locale)}?${oppParams.toString()}`;
     }
     if (goal === "cv") {
       const standard = countries.find((c) => c.slug === selectedCountry)?.cvStandardCode || "canada";
@@ -38,13 +37,28 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
       if (profession.trim()) {
         cvParams.set("profession", profession.trim());
       }
-      router.push(`${localizedHref("cvStudio", locale)}?${cvParams.toString()}`);
-      return;
+      return `${localizedHref("cvStudio", locale)}?${cvParams.toString()}`;
     }
     const params = new URLSearchParams();
     params.set("country", selectedCountry);
     if (profession.trim()) params.set("q", profession.trim());
-    router.push(`${localizedHref("jobs", locale)}?${params.toString()}`);
+    return `${localizedHref("jobs", locale)}?${params.toString()}`;
+  }, [goal, locale, selectedCountry, countries, profession]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      router.prefetch?.(targetUrl);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [router, targetUrl]);
+
+  const handleGo = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsOpening(true);
+    dispatchNavigationStart();
+    startTransition(() => {
+      router.push(targetUrl);
+    });
   };
 
   return (
@@ -177,9 +191,20 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
 
       <button
         type="submit"
-        className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-md transition hover:bg-amber-700"
+        onMouseEnter={() => router.prefetch?.(targetUrl)}
+        onTouchStart={() => router.prefetch?.(targetUrl)}
+        onFocus={() => router.prefetch?.(targetUrl)}
+        className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-md transition active:scale-[0.98] hover:bg-amber-700"
       >
-        <span>{isEn ? "See results now" : "Voir les résultats maintenant"}</span>
+        <span>
+          {isOpening
+            ? isEn
+              ? "Opening results..."
+              : "Ouverture en cours..."
+            : isEn
+              ? "See results now"
+              : "Voir les résultats maintenant"}
+        </span>
         <ArrowRight className="h-5 w-5" aria-hidden="true" />
       </button>
     </form>

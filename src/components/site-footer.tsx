@@ -4,6 +4,7 @@ import { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "./locale-provider";
+import { dispatchNavigationStart } from "./navigation-feedback";
 import { localizedHref } from "@/lib/i18n/routes";
 import { isAdminRole, type UserRole } from "@/lib/roles";
 
@@ -46,12 +47,14 @@ export function SiteFooter({
 
     try {
       if (isAdminRole(userRole)) {
+        dispatchNavigationStart();
         router.push(adminPath);
         router.refresh();
         return;
       }
 
       await fetch("/api/v1/admin/gate", { method: "POST" });
+      dispatchNavigationStart();
       router.push(adminPath);
       router.refresh();
     } finally {

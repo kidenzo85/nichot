@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Briefcase, FileText, Globe2, Home, Newspaper } from "lucide-react";
@@ -11,6 +12,12 @@ export function MobileBottomNav() {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const homeHref = localizedHref("home", locale);
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    fromPathname: string;
+  } | null>(null);
+  const pendingHref =
+    pendingNav && pendingNav.fromPathname === pathname ? pendingNav.href : null;
 
   const mobileTabs = [
     { href: homeHref, label: isEn ? "Home" : "Accueil", icon: Home },
@@ -28,13 +35,22 @@ export function MobileBottomNav() {
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
-          const active =
-            tab.href === homeHref ? pathname === homeHref : pathname.startsWith(tab.href);
+          const active = pendingHref
+            ? pendingHref === tab.href
+            : tab.href === homeHref
+              ? pathname === homeHref
+              : pathname.startsWith(tab.href);
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex min-h-[60px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-center transition ${
+              prefetch={true}
+              onClick={() => {
+                if (pathname !== tab.href) {
+                  setPendingNav({ href: tab.href, fromPathname: pathname });
+                }
+              }}
+              className={`flex min-h-[60px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-center transition active:scale-95 ${
                 active
                   ? "bg-[#0F2A4A] text-white"
                   : "text-slate-700 hover:bg-slate-100"
