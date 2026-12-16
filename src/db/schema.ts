@@ -194,8 +194,14 @@ export const orders = pgTable("orders", {
   amountXaf: integer("amount_xaf").notNull(),
   currency: text("currency").notNull().default("XAF"),
   paymentMethod: text("payment_method").notNull().default("mobile_money"),
+  provider: text("provider").notNull().default("simulation"),
   status: text("status").notNull().default("paid"),
   referenceCode: text("reference_code").notNull().unique(),
+  externalSessionId: text("external_session_id"),
+  externalTransactionId: text("external_transaction_id"),
+  externalReference: text("external_reference"),
+  checkoutUrl: text("checkout_url"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

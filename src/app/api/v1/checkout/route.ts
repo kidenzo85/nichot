@@ -1,12 +1,17 @@
 import { z } from "zod";
-import {
-  createOrder,
-  getProgramBySlug,
-  getUserById,
-  updateUserProfile,
-} from "@/db/repository";
+import { createOrder, getUserById } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
+import {
+  grantOrderEntitlements,
+  resolveProductQuote,
+} from "@/lib/checkout-fulfillment";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import {
+  createSaspayCheckoutSession,
+  getPaymentMode,
+  getSaspayApiKey,
+} from "@/lib/saspay";
 import type { OrderRecord } from "@/types/domain";
 
 const checkoutSchema = z.object({
@@ -15,17 +20,15 @@ const checkoutSchema = z.object({
   email: z.string().email("Adresse e-mail requise pour le reçu."),
   currency: z.enum(["EUR", "XAF", "CAD", "USD"]).default("XAF"),
   paymentMethod: z.enum(["mobile_money", "card", "simulation"]).default("mobile_money"),
+  returnPath: z.string().optional(),
 });
 
-const PRODUCT_PRICING: Record<
-  OrderRecord["productType"],
-  { eur: number; xaf: number; label: string }
-> = {
-  cv_pro: { eur: 8, xaf: 4900, label: "Pass CV Pro (10 exports ATS + lettres)" },
-  program_pack: { eur: 25, xaf: 14900, label: "Pack Procédure Guidée Pays" },
-  horizon_pass: { eur: 39, xaf: 24900, label: "Pass Horizon Tout-Accès (3 mois)" },
-  expert_review: { eur: 79, xaf: 49000, label: "Vérification Express Dossier & CV" },
-};
+function sanitizeReturnPath(raw?: string): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/tarifs";
+  }
+  return raw;
+}
 
 export async function POST(request: Request) {
   try {
@@ -40,80 +43,137 @@ export async function POST(request: Request) {
       );
     }
 
-    let amountEur = PRODUCT_PRICING[parsed.data.productType].eur;
-    let amountXaf = PRODUCT_PRICING[parsed.data.productType].xaf;
+    const quote = await resolveProductQuote({
+      productType: parsed.data.productType,
+      productRef: parsed.data.productRef,
+      currency: parsed.data.currency,
+    });
 
-    if (parsed.data.productType === "program_pack") {
-      const program = await getProgramBySlug(parsed.data.productRef);
-      if (!program) {
-        return apiError("NOT_FOUND", "Programme demandé introuvable.", 404);
-      }
-      amountEur = program.guidePriceEur;
-      amountXaf = program.guidePriceXaf;
+    if (!quote) {
+      return apiError("NOT_FOUND", "Programme demandé introuvable.", 404);
     }
 
     const session = await getCurrentSession();
+    const sessionUser = session
+      ? await getUserById(session.userId).catch(() => null)
+      : null;
+
     const nowIso = new Date().toISOString();
     const referenceCode = `NCH-${new Date().getFullYear()}-${Math.floor(
       1000 + Math.random() * 9000
     )}`;
+    const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    const paymentMode = getPaymentMode();
+
+    if (paymentMode === "saspay") {
+      if (!getSaspayApiKey()) {
+        return apiError(
+          "PAYMENT_GATEWAY_NOT_CONFIGURED",
+          "Passerelle SasPay non configurée sur le serveur.",
+          503
+        );
+      }
+
+      const requestOrigin = new URL(request.url).origin;
+      const baseUrl =
+        requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
+          ? requestOrigin
+          : await resolveRequestSiteUrl();
+
+      const returnPath = sanitizeReturnPath(parsed.data.returnPath);
+      const returnUrlObj = new URL(returnPath, baseUrl);
+      returnUrlObj.searchParams.set("payment_ref", referenceCode);
+
+      const customerName =
+        sessionUser?.fullName?.trim() ||
+        normalizedEmail.split("@")[0] ||
+        "Client Nichot";
+
+      const saspaySession = await createSaspayCheckoutSession({
+        amount: quote.chargeAmount,
+        currency: parsed.data.currency,
+        description: `${quote.label} (${referenceCode})`,
+        customerEmail: normalizedEmail,
+        customerName,
+        returnUrl: returnUrlObj.toString(),
+        metadata: {
+          orderId,
+          referenceCode,
+          productType: parsed.data.productType,
+          productRef: parsed.data.productRef,
+        },
+      });
+
+      const order: OrderRecord = {
+        id: orderId,
+        userId: session?.userId ?? null,
+        email: normalizedEmail,
+        productType: parsed.data.productType,
+        productRef: parsed.data.productRef,
+        amountEur: quote.amountEur,
+        amountXaf: quote.amountXaf,
+        currency: parsed.data.currency,
+        paymentMethod: parsed.data.paymentMethod,
+        provider: "saspay",
+        status: "pending",
+        referenceCode,
+        externalSessionId: saspaySession.id,
+        checkoutUrl: saspaySession.checkoutUrl,
+        createdAt: nowIso,
+      };
+
+      await createOrder(order);
+
+      return apiSuccess(
+        {
+          order,
+          unlocked: false,
+          requiresLoginToSync: !session,
+          provider: "saspay",
+          checkoutUrl: saspaySession.checkoutUrl,
+          sessionId: saspaySession.id,
+        },
+        "Redirection vers la page de paiement sécurisée SasPay...",
+        201
+      );
+    }
 
     const order: OrderRecord = {
-      id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: orderId,
       userId: session?.userId ?? null,
-      email: parsed.data.email.trim().toLowerCase(),
+      email: normalizedEmail,
       productType: parsed.data.productType,
       productRef: parsed.data.productRef,
-      amountEur,
-      amountXaf,
+      amountEur: quote.amountEur,
+      amountXaf: quote.amountXaf,
       currency: parsed.data.currency,
       paymentMethod: parsed.data.paymentMethod,
+      provider: "simulation",
       status: "paid",
       referenceCode,
+      paidAt: nowIso,
       createdAt: nowIso,
     };
 
     await createOrder(order);
-
-    // Accorder immédiatement les droits à l'utilisateur connecté
-    if (session) {
-      const user = await getUserById(session.userId);
-      if (user) {
-        if (parsed.data.productType === "cv_pro") {
-          await updateUserProfile(user.id, {
-            cvCredits: user.cvCredits + 10,
-          });
-        } else if (parsed.data.productType === "program_pack") {
-          const nextSlugs = Array.from(
-            new Set([...user.unlockedProgramSlugs, parsed.data.productRef])
-          );
-          await updateUserProfile(user.id, {
-            unlockedProgramSlugs: nextSlugs,
-            cvCredits: user.cvCredits + 2,
-          });
-        } else if (parsed.data.productType === "horizon_pass") {
-          await updateUserProfile(user.id, {
-            hasAllAccessPass: true,
-            cvCredits: user.cvCredits + 20,
-          });
-        } else if (parsed.data.productType === "expert_review") {
-          await updateUserProfile(user.id, {
-            cvCredits: user.cvCredits + 5,
-          });
-        }
-      }
-    }
+    await grantOrderEntitlements(order);
 
     return apiSuccess(
       {
         order,
         unlocked: true,
         requiresLoginToSync: !session,
+        provider: "simulation",
       },
       "Paiement confirmé ! Votre accès est activé.",
       201
     );
-  } catch {
-    return apiError("INTERNAL_ERROR", "Erreur lors de la validation de la commande.", 500);
+  } catch (err) {
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "Erreur lors de la validation de la commande.";
+    return apiError("INTERNAL_ERROR", message, 500);
   }
 }

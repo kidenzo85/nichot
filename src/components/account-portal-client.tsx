@@ -928,8 +928,14 @@ export function AccountPortalClient({
                 <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
                   {initialOrders.map((o) => (
                     <li key={o.id}>
-                      ✓ {o.referenceCode} · {o.productType} (
+                      {o.status === "paid" ? "✓" : o.status === "pending" ? "…" : "✕"}{" "}
+                      {o.referenceCode} · {o.productType} (
                       {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA)
+                      {o.status !== "paid" && (
+                        <span className="ml-1.5 font-semibold text-slate-500">
+                          [{o.status === "pending" ? (isEn ? "Pending" : "En attente") : (isEn ? "Failed" : "Échoué")}]
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

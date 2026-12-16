@@ -1487,6 +1487,23 @@ export async function saveProcedureProgress(
   return record;
 }
 
+function mapOrderRow(r: typeof orders.$inferSelect): OrderRecord {
+  return {
+    ...r,
+    productType: r.productType as OrderRecord["productType"],
+    currency: r.currency as OrderRecord["currency"],
+    paymentMethod: r.paymentMethod as OrderRecord["paymentMethod"],
+    provider: (r.provider as OrderRecord["provider"]) ?? "simulation",
+    status: r.status as OrderRecord["status"],
+    externalSessionId: r.externalSessionId ?? null,
+    externalTransactionId: r.externalTransactionId ?? null,
+    externalReference: r.externalReference ?? null,
+    checkoutUrl: r.checkoutUrl ?? null,
+    paidAt: r.paidAt ? toIso(r.paidAt) : null,
+    createdAt: toIso(r.createdAt),
+  };
+}
+
 export async function listOrders(userId?: string): Promise<OrderRecord[]> {
   if (!isNeonConfigured()) {
     const all = readLocalSnapshot().orders;
@@ -1502,14 +1519,7 @@ export async function listOrders(userId?: string): Promise<OrderRecord[]> {
         .orderBy(desc(orders.createdAt))
     : await db.select().from(orders).orderBy(desc(orders.createdAt));
 
-  return rows.map((r) => ({
-    ...r,
-    productType: r.productType as OrderRecord["productType"],
-    currency: r.currency as OrderRecord["currency"],
-    paymentMethod: r.paymentMethod as OrderRecord["paymentMethod"],
-    status: r.status as OrderRecord["status"],
-    createdAt: toIso(r.createdAt),
-  }));
+  return rows.map(mapOrderRow);
 }
 
 export async function listRecentOrders(limit = 20): Promise<OrderRecord[]> {
@@ -1524,31 +1534,186 @@ export async function listRecentOrders(limit = 20): Promise<OrderRecord[]> {
     .orderBy(desc(orders.createdAt))
     .limit(limit);
 
-  return rows.map((r) => ({
-    ...r,
-    productType: r.productType as OrderRecord["productType"],
-    currency: r.currency as OrderRecord["currency"],
-    paymentMethod: r.paymentMethod as OrderRecord["paymentMethod"],
-    status: r.status as OrderRecord["status"],
-    createdAt: toIso(r.createdAt),
-  }));
+  return rows.map(mapOrderRow);
+}
+
+export async function listPendingOrders(limit = 25): Promise<OrderRecord[]> {
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot()
+      .orders.filter((o) => o.status === "pending")
+      .slice(0, limit);
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.status, "pending"))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+
+  return rows.map(mapOrderRow);
+}
+
+export async function getOrderByReferenceCode(
+  referenceCode: string
+): Promise<OrderRecord | null> {
+  const code = referenceCode.trim();
+  if (!code) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.find((o) => o.referenceCode === code) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.referenceCode, code))
+    .limit(1);
+  return rows[0] ? mapOrderRow(rows[0]) : null;
+}
+
+export async function getOrderByExternalSessionId(
+  sessionId: string
+): Promise<OrderRecord | null> {
+  const id = sessionId.trim();
+  if (!id) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.find((o) => o.externalSessionId === id) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.externalSessionId, id))
+    .limit(1);
+  return rows[0] ? mapOrderRow(rows[0]) : null;
+}
+
+export async function getOrderByExternalTransactionId(
+  transactionId: string
+): Promise<OrderRecord | null> {
+  const id = transactionId.trim();
+  if (!id) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.find((o) => o.externalTransactionId === id) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.externalTransactionId, id))
+    .limit(1);
+  return rows[0] ? mapOrderRow(rows[0]) : null;
 }
 
 export async function createOrder(order: OrderRecord): Promise<OrderRecord> {
+  const normalized: OrderRecord = {
+    ...order,
+    provider: order.provider ?? "simulation",
+    externalSessionId: order.externalSessionId ?? null,
+    externalTransactionId: order.externalTransactionId ?? null,
+    externalReference: order.externalReference ?? null,
+    checkoutUrl: order.checkoutUrl ?? null,
+    paidAt: order.paidAt ?? null,
+  };
   if (!isNeonConfigured()) {
     const snap = readLocalSnapshot();
-    snap.orders.unshift(order);
+    snap.orders.unshift(normalized);
     writeLocalSnapshot(snap);
-    return order;
+    return normalized;
   }
   await ensureNeonBootstrap();
   const db = getNeonDb();
   await db.insert(orders).values({
-    ...order,
-    createdAt: new Date(order.createdAt),
+    ...normalized,
+    paidAt: normalized.paidAt ? new Date(normalized.paidAt) : null,
+    createdAt: new Date(normalized.createdAt),
   });
   safeRevalidateTag(CACHE_TAGS.stats);
-  return order;
+  return normalized;
+}
+
+export async function transitionOrderStatus(params: {
+  orderId: string;
+  nextStatus: OrderRecord["status"];
+  onlyFrom?: OrderRecord["status"][];
+  externalTransactionId?: string | null;
+  externalReference?: string | null;
+  paidAt?: string | null;
+}): Promise<{ order: OrderRecord | null; transitioned: boolean }> {
+  const allowedFrom = params.onlyFrom?.length ? params.onlyFrom : ["pending"];
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.orders.findIndex((o) => o.id === params.orderId);
+    if (idx < 0) return { order: null, transitioned: false };
+    const existing = snap.orders[idx];
+    if (!allowedFrom.includes(existing.status)) {
+      return { order: existing, transitioned: false };
+    }
+    const updated: OrderRecord = {
+      ...existing,
+      status: params.nextStatus,
+      externalTransactionId:
+        params.externalTransactionId !== undefined
+          ? params.externalTransactionId
+          : existing.externalTransactionId ?? null,
+      externalReference:
+        params.externalReference !== undefined
+          ? params.externalReference
+          : existing.externalReference ?? null,
+      paidAt:
+        params.paidAt !== undefined
+          ? params.paidAt
+          : params.nextStatus === "paid"
+            ? new Date().toISOString()
+            : existing.paidAt ?? null,
+    };
+    snap.orders[idx] = updated;
+    writeLocalSnapshot(snap);
+    return { order: updated, transitioned: true };
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const setPatch: Partial<typeof orders.$inferInsert> = {
+    status: params.nextStatus,
+  };
+  if (params.externalTransactionId !== undefined) {
+    setPatch.externalTransactionId = params.externalTransactionId;
+  }
+  if (params.externalReference !== undefined) {
+    setPatch.externalReference = params.externalReference;
+  }
+  if (params.paidAt !== undefined) {
+    setPatch.paidAt = params.paidAt ? new Date(params.paidAt) : null;
+  } else if (params.nextStatus === "paid") {
+    setPatch.paidAt = new Date();
+  }
+
+  const updatedRows = await db
+    .update(orders)
+    .set(setPatch)
+    .where(and(eq(orders.id, params.orderId), inArray(orders.status, allowedFrom)))
+    .returning();
+
+  if (updatedRows.length > 0) {
+    safeRevalidateTag(CACHE_TAGS.stats);
+    return { order: mapOrderRow(updatedRows[0]), transitioned: true };
+  }
+
+  const currentRows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, params.orderId))
+    .limit(1);
+  return {
+    order: currentRows[0] ? mapOrderRow(currentRows[0]) : null,
+    transitioned: false,
+  };
 }
 
 export async function getSyncSettings(

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
+import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { localizedHref } from "@/lib/i18n/routes";
 
 const PLANS_FR = [
@@ -112,11 +113,70 @@ export function PricingCheckoutClient({
   const [email, setEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [loading, setLoading] = useState(false);
+  const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
+  const [pendingRef, setPendingRef] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{
     referenceCode: string;
     message: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const runVerification = async (refCode: string) => {
+    setVerifyingRef(refCode);
+    setPendingRef(null);
+    setErrorMsg(null);
+    try {
+      const result = await verifyCheckoutWithRetry(refCode);
+      if (!result) {
+        setPendingRef(refCode);
+        setErrorMsg(
+          isEn
+            ? "Unable to verify your payment right now. Please try again in a moment."
+            : "Impossible de vérifier ton paiement pour le moment. Réessaie dans quelques secondes."
+        );
+        return;
+      }
+
+      if (result.status === "paid" || result.unlocked) {
+        setConfirmation({
+          referenceCode: result.referenceCode,
+          message:
+            result.message ||
+            (isEn
+              ? "Payment confirmed! Your access is active."
+              : "Paiement confirmé ! Ton accès est activé."),
+        });
+      } else if (result.status === "pending") {
+        setPendingRef(result.referenceCode);
+        setErrorMsg(
+          isEn
+            ? `Payment (${result.referenceCode}) is still being confirmed by the operator. Click below to check again.`
+            : `Le paiement (${result.referenceCode}) est en cours de confirmation par l'opérateur. Clique ci-dessous pour vérifier à nouveau.`
+        );
+      } else {
+        setErrorMsg(
+          isEn
+            ? `Payment (${result.referenceCode}) was not completed. You can try again safely.`
+            : `Le paiement (${result.referenceCode}) n'a pas été validé. Tu peux réessayer sans souci.`
+        );
+      }
+    } finally {
+      setVerifyingRef(null);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref");
+    if (!paymentRef) return;
+
+    const timer = window.setTimeout(() => {
+      void runVerification(paymentRef);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,9 +194,14 @@ export function PricingCheckoutClient({
           email,
           currency,
           paymentMethod,
+          returnPath: localizedHref("pricing", locale),
         }),
       });
       const json = await res.json();
+      if (json.success && json.data?.checkoutUrl) {
+        window.location.assign(json.data.checkoutUrl);
+        return;
+      }
       if (json.success) {
         setConfirmation({
           referenceCode: json.data.order.referenceCode,
@@ -258,10 +323,27 @@ export function PricingCheckoutClient({
             </div>
           )}
 
-          {errorMsg && (
-            <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
-              {errorMsg}
+          {verifyingRef && (
+            <p className="mt-4 rounded-xl bg-teal-50 p-3 text-sm font-bold text-[#0F766E]">
+              {isEn
+                ? `Checking payment status (${verifyingRef})...`
+                : `Vérification du paiement (${verifyingRef}) en cours...`}
             </p>
+          )}
+
+          {errorMsg && (
+            <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
+              <p>{errorMsg}</p>
+              {pendingRef && (
+                <button
+                  type="button"
+                  onClick={() => void runVerification(pendingRef)}
+                  className="mt-2 min-h-[44px] rounded-xl bg-[#0F2A4A] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#1E3A5F]"
+                >
+                  {isEn ? "Check payment again" : "Vérifier à nouveau"}
+                </button>
+              )}
+            </div>
           )}
 
           <form onSubmit={handleCheckout} className="mt-5 space-y-4">

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import type { ImmigrationProgramRecord } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
+import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -24,7 +25,7 @@ export function ProgramCopilotClient({
 }: ProgramCopilotClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { formatEur } = useCurrency();
+  const { currency, formatEur } = useCurrency();
   const [unlocked, setUnlocked] = useState(initialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(initialCompletedSteps);
   const [savingStep, setSavingStep] = useState(false);
@@ -81,11 +82,59 @@ export function ProgramCopilotClient({
     }
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref");
+    if (!paymentRef) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setCheckoutMessage(
+        isEn
+          ? `Verifying your payment (${paymentRef})...`
+          : `Vérification de ton paiement (${paymentRef})...`
+      );
+      void verifyCheckoutWithRetry(paymentRef).then((result) => {
+        if (!active || !result) return;
+        if (result.status === "paid" || result.unlocked) {
+          setUnlocked(true);
+          setCheckoutMessage(
+            isEn
+              ? `Payment confirmed (${result.referenceCode})! All steps and letter templates are now unlocked.`
+              : `Paiement confirmé (${result.referenceCode}) ! Toutes les étapes et lettres types sont débloquées.`
+          );
+        } else if (result.status === "pending") {
+          setCheckoutMessage(
+            isEn
+              ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
+              : `Le paiement (${result.referenceCode}) attend encore la confirmation de l'opérateur.`
+          );
+        } else {
+          setCheckoutMessage(
+            isEn
+              ? `Payment (${result.referenceCode}) was not completed. Please try again.`
+              : `Le paiement (${result.referenceCode}) n'a pas abouti. Tu peux réessayer.`
+          );
+        }
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isEn]);
+
   const handleUnlockCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutLoading(true);
     setCheckoutMessage(null);
     try {
+      const returnPath = isEn
+        ? `/en/procedures/${program.slug}`
+        : `/procedures/${program.slug}`;
       const res = await fetch("/api/v1/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -93,11 +142,16 @@ export function ProgramCopilotClient({
           productType: "program_pack",
           productRef: program.slug,
           email: checkoutEmail || "candidat@nichot.com",
-          currency: "XAF",
+          currency,
           paymentMethod,
+          returnPath,
         }),
       });
       const data = await res.json();
+      if (data.success && data.data?.checkoutUrl) {
+        window.location.assign(data.data.checkoutUrl);
+        return;
+      }
       if (data.success) {
         setUnlocked(true);
         setCheckoutMessage(

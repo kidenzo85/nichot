@@ -1064,7 +1064,7 @@ export function AdminPanelClient({
                 </div>
                 <p className="mt-1 truncate text-slate-700">{o.email}</p>
                 <p className="mt-0.5 text-slate-500">
-                  {o.productRef} · {o.paymentMethod} ·{" "}
+                  {o.productRef} · {o.paymentMethod} · {o.status} ·{" "}
                   {new Date(o.createdAt).toLocaleDateString(isEn ? "en-US" : "fr-FR")}
                 </p>
               </div>
@@ -1080,6 +1080,7 @@ export function AdminPanelClient({
                   <th className="py-3 pr-4">{isEn ? "Product" : "Produit"}</th>
                   <th className="py-3 pr-4">{isEn ? "Amount" : "Montant"}</th>
                   <th className="py-3 pr-4">{isEn ? "Method" : "Moyen"}</th>
+                  <th className="py-3 pr-4">{isEn ? "Status" : "Statut"}</th>
                   <th className="py-3">{isEn ? "Date" : "Date"}</th>
                 </tr>
               </thead>
@@ -1093,6 +1094,19 @@ export function AdminPanelClient({
                       {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA ({o.amountEur} €)
                     </td>
                     <td className="py-3 pr-4">{o.paymentMethod}</td>
+                    <td className="py-3 pr-4">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          o.status === "paid"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : o.status === "pending"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {o.status}
+                      </span>
+                    </td>
                     <td className="py-3 text-xs text-slate-500">
                       {new Date(o.createdAt).toLocaleDateString(isEn ? "en-US" : "fr-FR")}
                     </td>

@@ -13,7 +13,7 @@ import {
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-15-v8";
+const BOOTSTRAP_VERSION = "2026-12-16-v9";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -352,11 +352,24 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       amount_xaf INTEGER NOT NULL,
       currency TEXT NOT NULL DEFAULT 'XAF',
       payment_method TEXT NOT NULL DEFAULT 'mobile_money',
+      provider TEXT NOT NULL DEFAULT 'simulation',
       status TEXT NOT NULL DEFAULT 'paid',
       reference_code TEXT NOT NULL UNIQUE,
+      external_session_id TEXT,
+      external_transaction_id TEXT,
+      external_reference TEXT,
+      checkout_url TEXT,
+      paid_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'simulation'`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_session_id TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_transaction_id TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_reference TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_url TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sync_settings (
@@ -674,6 +687,8 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_immigration_programs_country_slug ON immigration_programs (country_slug)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_cv_profiles_user_id ON cv_profiles (user_id, updated_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders (user_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_ext_session_id ON orders (external_session_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_ext_tx_id ON orders (external_transaction_id)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_procedure_progress_user_program ON procedure_progress (user_id, program_slug)`;
 
   await sql`

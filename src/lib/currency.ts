@@ -8,31 +8,43 @@ const EUR_TO_RATES: Record<CurrencyCode, number> = {
   USD: 1.09,
 };
 
+export function convertFromEur(
+  amountEur: number,
+  currency: CurrencyCode = "EUR"
+): number {
+  const rate = EUR_TO_RATES[currency] ?? 1;
+  const converted = amountEur * rate;
+
+  if (currency === "XAF") {
+    return Math.round(converted / 100) * 100;
+  }
+  if (currency === "CAD" || currency === "USD") {
+    return Math.round(converted);
+  }
+  return amountEur;
+}
+
 export function formatPriceFromEur(
   amountEur: number,
   currency: CurrencyCode = "EUR",
   locale: Locale = "fr"
 ): string {
-  const rate = EUR_TO_RATES[currency] ?? 1;
-  const converted = amountEur * rate;
+  const converted = convertFromEur(amountEur, currency);
 
   if (currency === "XAF") {
-    const rounded = Math.round(converted / 100) * 100;
     return locale === "en"
-      ? `${rounded.toLocaleString("en-US")} XAF`
-      : `${rounded.toLocaleString("fr-FR")} FCFA`;
+      ? `${converted.toLocaleString("en-US")} XAF`
+      : `${converted.toLocaleString("fr-FR")} FCFA`;
   }
   if (currency === "CAD") {
-    const roundedCad = Math.round(converted);
     return locale === "en"
-      ? `CAD $${roundedCad.toLocaleString("en-US")}`
-      : `${roundedCad} $ CA`;
+      ? `CAD $${converted.toLocaleString("en-US")}`
+      : `${converted} $ CA`;
   }
   if (currency === "USD") {
-    const roundedUsd = Math.round(converted);
     return locale === "en"
-      ? `USD $${roundedUsd.toLocaleString("en-US")}`
-      : `${roundedUsd} $ US`;
+      ? `USD $${converted.toLocaleString("en-US")}`
+      : `${converted} $ US`;
   }
   return locale === "en" ? `€${amountEur}` : `${amountEur} €`;
 }
