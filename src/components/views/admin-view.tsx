@@ -28,7 +28,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
   const session = await getCurrentSession().catch(() => null);
   const sessionUser = session
-    ? await getUserById(session.userId).catch(() => null)
+    ? await getUserById(session.userId, { bypassCache: true }).catch(() => null)
     : null;
   const effectiveRole = sessionUser?.role ?? null;
   const isAdmin = isAdminRole(effectiveRole);

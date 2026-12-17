@@ -49,6 +49,7 @@ export interface CvSheetRendererProps {
   programMeta?: CvProgramMeta;
   programSpec?: CvProgramSpec;
   showReferencesFooter: boolean;
+  isVisible?: boolean;
 }
 
 interface SheetLabels {
@@ -437,6 +438,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     programMeta,
     programSpec,
     showReferencesFooter,
+    isVisible = true,
   } = props;
 
   const targetPages: CvPageCountTarget =
@@ -511,14 +513,31 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     let rafId = 0;
 
     const runCalibrationAndScale = () => {
-      const containerWidth = viewport.clientWidth;
+      const containerWidth = Math.floor(
+        viewport.getBoundingClientRect().width || viewport.clientWidth
+      );
+      if (containerWidth <= 40) {
+        stage.style.position = "absolute";
+        stage.style.top = "0";
+        stage.style.left = "0";
+        return;
+      }
+
       const scale =
-        containerWidth > 40 && containerWidth < paper.widthPx
-          ? containerWidth / paper.widthPx
-          : 1;
+        containerWidth < paper.widthPx ? containerWidth / paper.widthPx : 1;
 
       stage.style.width = `${paper.widthPx}px`;
-      stage.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
+      if (scale < 0.999) {
+        stage.style.position = "absolute";
+        stage.style.top = "0";
+        stage.style.left = "0";
+        stage.style.transform = `scale(${scale})`;
+      } else {
+        stage.style.position = "";
+        stage.style.top = "";
+        stage.style.left = "";
+        stage.style.transform = "none";
+      }
       stage.style.transformOrigin = "top left";
 
       // Réinitialiser aux jetons calculés puis calibrer synchroniquement par mesure DOM
@@ -625,6 +644,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     sectionCount,
     experiences.length,
     onLayoutStatsChange,
+    isVisible,
   ]);
 
   const sheetMinHeightPx = targetPages * paper.heightPx;
@@ -652,7 +672,10 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     ) : null;
 
   const wrapInResponsivePaperViewport = (sheetNode: React.ReactNode) => (
-    <div ref={viewportRef} className="cv-sheet-viewport relative w-full overflow-hidden">
+    <div
+      ref={viewportRef}
+      className="cv-sheet-viewport relative w-full max-w-full min-w-0 overflow-hidden"
+    >
       <div
         ref={stageRef}
         className="cv-sheet-scale-stage mx-auto"

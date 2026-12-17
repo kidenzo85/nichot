@@ -129,6 +129,8 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
       hasAllAccessPass: false,
       cvCreditsRemaining: 10,
       unlockedProgramSlugs: [],
+      unlockedJobRefs: [],
+      unlockedSimulatorSlugs: [],
       guestPaidOrders: [],
       canExportCv: true,
       canApplyDirect: true,
@@ -171,6 +173,46 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
     const savedApps = await listJobApplicationsByUser(undefined, "nadine.tchoupo@gmail.com");
     expect(savedApps).toHaveLength(1);
     expect(savedApps[0].jobId).toBe(job.id);
+
+    // Paiement à l'acte (job_apply_single) débloque uniquement l'offre ciblée
+    const targetJob = INITIAL_JOBS[0];
+    const otherJob = INITIAL_JOBS[1];
+    vi.spyOn(entitlementsModule, "resolveViewerEntitlements").mockResolvedValue({
+      user: null,
+      isAdmin: false,
+      hasAllAccessPass: false,
+      cvCreditsRemaining: 0,
+      unlockedProgramSlugs: [],
+      unlockedJobRefs: [targetJob.slug],
+      unlockedSimulatorSlugs: [],
+      guestPaidOrders: [],
+      canExportCv: false,
+      canApplyDirect: false,
+    });
+
+    const otherJobRes = await applyJobPost(
+      makeApplyRequest({
+        jobId: otherJob.id,
+        candidateName: "Nadine Tchoupo",
+        candidateEmail: "nadine.other@gmail.com",
+        message: "Bonjour je postule sur cette deuxième offre sans abonnement.",
+        formStartedAt: Date.now() - 6000,
+      })
+    );
+    expect(otherJobRes.status).toBe(402);
+
+    vi.stubEnv("GMAIL_USER", "nichot.platform@gmail.com");
+    vi.stubEnv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop");
+    const scopedJobRes = await applyJobPost(
+      makeApplyRequest({
+        jobId: targetJob.id,
+        candidateName: "Nadine Tchoupo",
+        candidateEmail: "nadine.single@gmail.com",
+        message: "Bonjour, voici ma candidature unique payée à l'acte.",
+        formStartedAt: Date.now() - 6000,
+      })
+    );
+    expect(scopedJobRes.status).toBe(201);
   });
 
   it("met à jour toutes les offres en base sans contactEmail via backfillAllJobContactEmails", async () => {

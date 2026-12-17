@@ -12,7 +12,11 @@ export async function GET() {
   ]);
 
   const rates = pricing.exchangeRates;
+  const cvSingle = pricing.products.cv_single;
   const cv = pricing.products.cv_pro;
+  const jobSingle = pricing.products.job_apply_single;
+  const simSingle = pricing.products.simulator_single;
+  const monthly = pricing.products.monthly_pass;
   const horizon = pricing.products.horizon_pass;
   const expert = pricing.products.expert_review;
   const prog = pricing.products.program_pack;
@@ -48,6 +52,11 @@ export async function GET() {
   - Initial ATS resume matching & preview across 16 country standards (${siteUrl}/cv-studio | ${siteUrl}/en/cv-studio)
   - All bilingual FR/EN editorial guides (${siteUrl}/blog | ${siteUrl}/en/blog)
 
+## Pay-Per-Action Single Options (No Subscription Required)
+- ${cvSingle.labelEn} (${cvSingle.labelFr}): ${formatLine(cvSingle.eur, cvSingle.xaf)} one-time (${cvSingle.summaryEn})
+- ${jobSingle.labelEn} (${jobSingle.labelFr}): ${formatLine(jobSingle.eur, jobSingle.xaf)} one-time (${jobSingle.summaryEn})
+- ${simSingle.labelEn} (${simSingle.labelFr}): ${formatLine(simSingle.eur, simSingle.xaf)} one-time (${simSingle.summaryEn})
+
 ## ${cv.labelEn} (${cv.labelFr})
 - Price: ${formatLine(cv.eur, cv.xaf)} one-time
 - Billing: One-time pack, no recurring subscription
@@ -56,6 +65,10 @@ export async function GET() {
   - Real-time ATS keyword gap matching against active job postings
   - Customized cover letters and recruiter outreach messages
   - Clean, watermark-free PDF export
+
+## ${monthly.labelEn} (${monthly.labelFr})
+- Price: ${formatLine(monthly.eur, monthly.xaf)} for ${monthly.durationMonths ?? 1} month
+- Billing: 1-month all-access subscription option covering resumes, direct job applications, guided visa checklists, and cost simulator breakdowns (${monthly.creditsGranted} resume credits included)
 
 ## ${horizon.labelEn} (${horizon.labelFr})
 - Price: ${formatLine(horizon.eur, horizon.xaf)} for ${horizonDurationLabel}

@@ -22,7 +22,7 @@ async function ensureSuperAdmin() {
     };
   }
 
-  const user = await getUserById(session.userId);
+  const user = await getUserById(session.userId, { bypassCache: true });
   if (!user || !isSuperAdminRole(user.role)) {
     return {
       error: apiError(
@@ -67,7 +67,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const targetUser = await getUserById(parsed.data.userId);
+    const targetUser = await getUserById(parsed.data.userId, { bypassCache: true });
     if (!targetUser) {
       return apiError("NOT_FOUND", "Utilisateur introuvable.", 404);
     }

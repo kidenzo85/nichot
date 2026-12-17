@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import Link from "next/link";
 import { JobCard } from "@/components/job-card";
 import { JobApplyClient } from "@/components/job-apply-client";
@@ -622,6 +622,70 @@ describe("Point discret Admin (5 clics) & Gouvernance Super Admin UI", () => {
     expect(getByRole("button", { name: /Nommer Admin/i })).toBeInTheDocument();
     expect(getByRole("button", { name: /Définir Super Admin/i })).toBeInTheDocument();
   });
+
+  it("affiche le bouton dédié d'accès admin dans AccountPortalClient uniquement pour admin et super_admin (FR & EN)", () => {
+    const baseUser = {
+      id: "u-portal-1",
+      email: "utilisateur@exemple.com",
+      fullName: "Samuel Ndongo",
+      role: "user" as const,
+      originCountry: "cameroun",
+      targetCountry: "canada",
+      profession: "Ingénieur",
+      experienceYears: 4,
+      languages: ["Français"],
+      cvCredits: 2,
+      hasAllAccessPass: false,
+      unlockedProgramSlugs: [],
+      emailVerified: true,
+      emailVerifiedAt: new Date().toISOString(),
+      verificationSentAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const { queryByRole } = render(
+      <AccountPortalClient
+        initialUser={baseUser}
+        initialCvs={[]}
+        initialOrders={[]}
+        countries={INITIAL_COUNTRIES}
+        programs={[]}
+        jobs={[]}
+      />
+    );
+    expect(queryByRole("link", { name: /Ouvrir Panneau Admin/i })).not.toBeInTheDocument();
+    cleanup();
+
+    const { getByRole: getAdminRole } = render(
+      <AccountPortalClient
+        initialUser={{ ...baseUser, role: "admin" }}
+        initialCvs={[]}
+        initialOrders={[]}
+        countries={INITIAL_COUNTRIES}
+        programs={[]}
+        jobs={[]}
+      />
+    );
+    const frAdminBtn = getAdminRole("link", { name: /Ouvrir Panneau Admin/i });
+    expect(frAdminBtn).toHaveAttribute("href", "/admin");
+    cleanup();
+
+    const { getByRole: getSuperAdminEnRole } = render(
+      <LocaleProvider locale="en">
+        <AccountPortalClient
+          initialUser={{ ...baseUser, role: "super_admin" }}
+          initialCvs={[]}
+          initialOrders={[]}
+          countries={INITIAL_COUNTRIES}
+          programs={[]}
+          jobs={[]}
+        />
+      </LocaleProvider>
+    );
+    const enSuperAdminBtn = getSuperAdminEnRole("link", { name: /Open Admin Panel/i });
+    expect(enSuperAdminBtn).toHaveAttribute("href", "/en/admin");
+  });
 });
 
 describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", () => {
@@ -1025,6 +1089,117 @@ describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () =
 
     expect(getByText("6 900 FCFA")).toBeInTheDocument();
     expect(getByText("29 000 FCFA")).toBeInTheDocument();
+  });
+
+  it("adapte et met à l'échelle l'aperçu 'Voir mon CV' sur écran mobile (375px) sans débordement", () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList?.contains("cv-sheet-viewport")) {
+          return {
+            width: 347,
+            height: 490,
+            top: 0,
+            left: 0,
+            right: 347,
+            bottom: 490,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return {
+          width: 347,
+          height: 100,
+          top: 0,
+          left: 0,
+          right: 347,
+          bottom: 100,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+
+    const { container, getByRole } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    const previewTabBtn = getByRole("button", { name: /2\. Voir mon CV/i });
+    fireEvent.click(previewTabBtn);
+
+    const viewport = container.querySelector(".cv-sheet-viewport") as HTMLElement;
+    const stage = container.querySelector(".cv-sheet-scale-stage") as HTMLElement;
+    const printContainer = container.querySelector(".cv-print-container") as HTMLElement;
+    const previewSection = printContainer?.closest("section") as HTMLElement;
+    const mainGrid = previewSection?.parentElement as HTMLElement;
+
+    expect(mainGrid.className).toContain("grid-cols-1");
+    expect(previewSection.className).toContain("min-w-0");
+    expect(previewSection.className).not.toContain("hidden");
+    expect(printContainer.className).toContain("overflow-hidden");
+    expect(viewport.className).toContain("overflow-hidden");
+    expect(viewport.className).toContain("min-w-0");
+    expect(stage.style.position).toBe("absolute");
+    expect(stage.style.transform).toMatch(/^scale\(0\.4/);
+
+    rectSpy.mockRestore();
+  });
+
+  it("bloque Ctrl+P et démonte la feuille CV sur desktop pendant beforeprint tant que non payé, et propose paiement à l'acte vs pack vs abonnement mensuel", async () => {
+    const { container, queryByRole, getByRole, getByText } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+    expect(container.querySelector(".cv-print-sheet")).toBeInTheDocument();
+
+    // 1. Ctrl+P sur desktop ouvre la barrière de paiement sans laisser imprimer
+    const ctrlPEvent = new KeyboardEvent("keydown", {
+      key: "p",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      window.dispatchEvent(ctrlPEvent);
+    });
+    expect(ctrlPEvent.defaultPrevented).toBe(true);
+    expect(
+      getByRole("dialog", { name: /Débloquer l'export PDF du CV/i })
+    ).toBeInTheDocument();
+    expect(getByText(/Paiement unique \(ce CV seul\)/i)).toBeInTheDocument();
+    expect(getByText(/Pack plusieurs CV/i)).toBeInTheDocument();
+    expect(getByText(/Abonnement Mensuel Tout-Accès/i)).toBeInTheDocument();
+
+    // 2. Menu Imprimer du navigateur (beforeprint / afterprint) démonte la feuille CV du DOM
+    act(() => {
+      window.dispatchEvent(new Event("beforeprint"));
+    });
+    expect(container.querySelector(".cv-print-sheet")).not.toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+    expect(container.querySelector(".cv-print-sheet")).toBeInTheDocument();
+
+    // Fermer la modale proprement
+    fireEvent.click(getByRole("button", { name: /^Fermer$/i }));
+    expect(
+      queryByRole("dialog", { name: /Débloquer l'export PDF du CV/i })
+    ).not.toBeInTheDocument();
   });
 });
 

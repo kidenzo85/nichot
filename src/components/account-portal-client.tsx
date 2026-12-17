@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, FileText, LogOut, Mail, Unlock } from "lucide-react";
+import { Briefcase, FileText, LogOut, Mail, ShieldCheck, Unlock } from "lucide-react";
+import { dispatchNavigationStart } from "./navigation-feedback";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import type {
   CountryRecord,
@@ -671,6 +672,16 @@ export function AccountPortalClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {isAdminRole(user.role) && (
+            <a
+              href={localizedHref("admin", locale)}
+              onClick={() => dispatchNavigationStart()}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>{isEn ? "Open Admin Panel" : "Ouvrir Panneau Admin"}</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={handleLogout}

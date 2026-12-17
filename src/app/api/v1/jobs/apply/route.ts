@@ -17,7 +17,7 @@ import {
 } from "@/lib/anti-spam";
 import { getCurrentSession } from "@/lib/auth";
 import { buildJobMailtoUrl, resolveJobContactEmail } from "@/lib/job-email";
-import { resolveViewerEntitlements } from "@/lib/entitlements";
+import { hasJobApplyAccess, resolveViewerEntitlements } from "@/lib/entitlements";
 import { isJobExpired } from "@/lib/job-program-matcher";
 import { sendJobApplicationEmails } from "@/lib/mailer";
 import type { CvProfileRecord, JobApplicationRecord } from "@/types/domain";
@@ -205,17 +205,21 @@ export async function POST(request: Request) {
 
     const session = await getCurrentSession();
     const entitlements = await resolveViewerEntitlements();
-    if (!entitlements.canApplyDirect) {
+    if (!hasJobApplyAccess(entitlements, job.id, job.slug)) {
       const pricing = await getPlatformPricingConfig().catch(() => null);
-      const cvPro = pricing?.products.cv_pro;
-      const cvProText = cvPro
-        ? `${cvPro.eur} € / ${cvPro.xaf.toLocaleString("fr-FR")} FCFA`
-        : "8 € / 4 900 FCFA";
+      const single = pricing?.products.job_apply_single;
+      const monthly = pricing?.products.monthly_pass;
+      const singleText = single
+        ? `${single.eur} € / ${single.xaf.toLocaleString("fr-FR")} FCFA`
+        : "2 € / 1 500 FCFA";
+      const monthlyText = monthly
+        ? `${monthly.eur} € / ${monthly.xaf.toLocaleString("fr-FR")} FCFA`
+        : "19 € / 12 500 FCFA";
       return apiError(
         "PAYMENT_REQUIRED",
         isEn
-          ? "Activate the Resume Pro Pass or Horizon Pass to send automated direct applications with your tailored resume attached."
-          : `Activez le Pass CV Pro (${cvProText}) ou le Pass Horizon pour envoyer vos candidatures directes automatisées avec votre CV joint.`,
+          ? `Unlock this single direct application (${singleText}) or activate the Monthly All-Access Subscription (${monthlyText}) to send your tailored resume to the employer.`
+          : `Débloquez cette candidature unique (${singleText}) ou activez l'Abonnement Mensuel Tout-Accès (${monthlyText}) pour envoyer votre candidature directe avec CV joint.`,
         402
       );
     }

@@ -22,7 +22,7 @@ async function ensureAdmin() {
       error: apiError("UNAUTHORIZED", "Connexion administrateur requise.", 401),
     };
   }
-  const user = await getUserById(session.userId);
+  const user = await getUserById(session.userId, { bypassCache: true });
   if (!user || !isAdminRole(user.role)) {
     return {
       error: apiError("FORBIDDEN", "Accès réservé aux administrateurs.", 403),
@@ -125,7 +125,11 @@ const patchSchema = z.discriminatedUnion("action", [
     action: z.literal("update_platform"),
     products: z
       .object({
+        cv_single: productPatchSchema.optional(),
         cv_pro: productPatchSchema.optional(),
+        job_apply_single: productPatchSchema.optional(),
+        simulator_single: productPatchSchema.optional(),
+        monthly_pass: productPatchSchema.optional(),
         horizon_pass: productPatchSchema.optional(),
         expert_review: productPatchSchema.optional(),
         program_pack: productPatchSchema.optional(),

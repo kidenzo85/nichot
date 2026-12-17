@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
-import type { ProgramStep } from "@/types/domain";
+import type { PlatformPricingConfig, ProgramStep } from "@/types/domain";
 
 interface OpportunityChecklistClientProps {
   opportunitySlug: string;
@@ -19,6 +19,7 @@ interface OpportunityChecklistClientProps {
   initialCompletedSteps?: number[];
   isLoggedIn?: boolean;
   defaultEmail?: string;
+  pricing?: PlatformPricingConfig;
 }
 
 export function OpportunityChecklistClient({
@@ -32,11 +33,20 @@ export function OpportunityChecklistClient({
   initialCompletedSteps = [],
   isLoggedIn = false,
   defaultEmail = "",
+  pricing = DEFAULT_PLATFORM_PRICING,
 }: OpportunityChecklistClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const priceLabel = formatTariff(priceEur, priceXaf);
+  const monthlyLabel = formatTariff(
+    pricing.products.monthly_pass.eur,
+    pricing.products.monthly_pass.xaf
+  );
+  const horizonLabel = formatTariff(
+    pricing.products.horizon_pass.eur,
+    pricing.products.horizon_pass.xaf
+  );
 
   const [unlocked, setUnlocked] = useState(initialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(
@@ -45,6 +55,9 @@ export function OpportunityChecklistClient({
   const [savingStep, setSavingStep] = useState(false);
   const [copiedStep, setCopiedStep] = useState<number | null>(null);
 
+  const [checkoutPlan, setCheckoutPlan] = useState<
+    "opportunity_pack" | "monthly_pass" | "horizon_pass"
+  >("opportunity_pack");
   const [checkoutEmail, setCheckoutEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -152,8 +165,8 @@ export function OpportunityChecklistClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productType: "program_pack",
-          productRef: opportunitySlug,
+          productType: checkoutPlan,
+          productRef: checkoutPlan === "opportunity_pack" ? opportunitySlug : checkoutPlan,
           email: checkoutEmail || "candidat@nichot.com",
           currency,
           paymentMethod,
@@ -391,6 +404,48 @@ export function OpportunityChecklistClient({
             </div>
 
             <form onSubmit={handleUnlockCheckout} className="space-y-3 lg:col-span-5">
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCheckoutPlan("opportunity_pack")}
+                  className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                    checkoutPlan === "opportunity_pack"
+                      ? "bg-amber-400 text-slate-900"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{isEn ? "This track only (one-time)" : "Ce parcours seul (à l'acte)"}</span>
+                    <span className="font-extrabold">{priceLabel}</span>
+                  </div>
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutPlan("monthly_pass")}
+                    className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      checkoutPlan === "monthly_pass"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Monthly All-Access" : "Abo. Mensuel"}</span>
+                    <span className="block font-extrabold">{monthlyLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutPlan("horizon_pass")}
+                    className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      checkoutPlan === "horizon_pass"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Horizon 3-Mo Pass" : "Pass Horizon 3 mois"}</span>
+                    <span className="block font-extrabold">{horizonLabel}</span>
+                  </button>
+                </div>
+              </div>
               <input
                 type="email"
                 required
@@ -434,9 +489,17 @@ export function OpportunityChecklistClient({
                   ? isEn
                     ? "Processing..."
                     : "Validation en cours..."
-                  : isEn
-                    ? `Unlock auto-tracking (${priceLabel})`
-                    : `Débloquer l'auto-suivi (${priceLabel})`}
+                  : (() => {
+                      const activePrice =
+                        checkoutPlan === "opportunity_pack"
+                          ? priceLabel
+                          : checkoutPlan === "monthly_pass"
+                            ? monthlyLabel
+                            : horizonLabel;
+                      return isEn
+                        ? `Unlock auto-tracking (${activePrice})`
+                        : `Débloquer l'auto-suivi (${activePrice})`;
+                    })()}
               </button>
             </form>
           </div>

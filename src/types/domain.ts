@@ -318,11 +318,15 @@ export type PublicUser = Omit<
 >;
 
 export type TariffProductKey =
+  | "cv_single"
   | "cv_pro"
+  | "job_apply_single"
+  | "simulator_single"
   | "program_pack"
+  | "opportunity_pack"
+  | "monthly_pass"
   | "horizon_pass"
-  | "expert_review"
-  | "opportunity_pack";
+  | "expert_review";
 
 export interface ProductTariffConfig {
   key: TariffProductKey;
@@ -353,7 +357,7 @@ export interface OrderRecord {
   id: string;
   userId: string | null;
   email: string;
-  productType: "cv_pro" | "program_pack" | "horizon_pass" | "expert_review";
+  productType: TariffProductKey;
   productRef: string;
   amountEur: number;
   amountXaf: number;

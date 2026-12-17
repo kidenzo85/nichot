@@ -255,6 +255,7 @@
   }
 
   .cv-sheet-scale-stage {
+    position: static !important;
     width: 100% !important;
     transform: none !important;
     margin: 0 !important;
@@ -303,7 +304,16 @@
     page-break-inside: avoid !important;
   }
 
-  .cv-print-locked .cv-print-sheet {
+  body[data-cv-export-locked="true"] .cv-print-sheet,
+  body[data-cv-export-locked="true"] .cv-sheet-viewport,
+  .cv-print-locked .cv-print-sheet,
+  .cv-print-locked .cv-sheet-viewport {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+
+  .cv-print-locked *:not(.cv-print-locked-notice) {
     display: none !important;
   }
 

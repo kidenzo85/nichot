@@ -19,7 +19,7 @@ async function ensureAdmin() {
   if (!session) {
     return { error: apiError("UNAUTHORIZED", "Connexion administrateur requise.", 401) };
   }
-  const user = await getUserById(session.userId);
+  const user = await getUserById(session.userId, { bypassCache: true });
   if (!user || !isAdminRole(user.role)) {
     return { error: apiError("FORBIDDEN", "Accès réservé aux administrateurs.", 403) };
   }

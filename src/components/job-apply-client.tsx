@@ -36,16 +36,20 @@ export function JobApplyClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
+  const singleApplyTariff = pricing.products.job_apply_single;
   const cvProTariff = pricing.products.cv_pro;
-  const horizonTariff = pricing.products.horizon_pass;
+  const monthlyTariff = pricing.products.monthly_pass;
+  const singleApplyLabel = formatTariff(singleApplyTariff.eur, singleApplyTariff.xaf);
   const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
-  const horizonLabel = formatTariff(horizonTariff.eur, horizonTariff.xaf);
+  const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);
   const jobExpired = !job.isActive || isJobExpired(job.expiresAt);
   const expiryBadge = formatJobExpirationBadge(job.expiresAt, locale);
 
   const [directUnlocked, setDirectUnlocked] = useState(canApplyDirect);
   const [unlockEmail, setUnlockEmail] = useState(initialUser?.email || "");
-  const [unlockPlan, setUnlockPlan] = useState<"cv_pro" | "horizon_pass">("cv_pro");
+  const [unlockPlan, setUnlockPlan] = useState<
+    "job_apply_single" | "cv_pro" | "monthly_pass"
+  >("job_apply_single");
   const [unlockMethod, setUnlockMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
@@ -129,7 +133,7 @@ export function JobApplyClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productType: unlockPlan,
-          productRef: unlockPlan,
+          productRef: unlockPlan === "job_apply_single" ? job.slug : unlockPlan,
           email: unlockEmail || candidateEmail || "candidat@nichot.com",
           currency,
           paymentMethod: unlockMethod,
@@ -385,8 +389,8 @@ export function JobApplyClient({
               </h3>
               <p className="text-sm text-slate-200">
                 {isEn
-                  ? "Send your formatted resume directly from Nichot with instant email confirmation and application tracking. Included with Resume Pro Pass or Horizon Pass."
-                  : "Envoie ton CV formaté directement depuis Nichot avec accusé de réception et suivi dans Mon Espace. Inclus dans le Pass CV Pro ou le Pass Horizon."}
+                  ? "Pay only for this single job application, choose a 10-CV Pack, or unlock everything with our Monthly Subscription."
+                  : "Paie uniquement pour cette candidature unique, choisis un Pack 10 CV ou passe à l'Abonnement Mensuel Tout-Accès."}
               </p>
               {unlockNotice && (
                 <p className="rounded-xl bg-white/15 p-3 text-xs font-bold text-amber-200">
@@ -396,31 +400,47 @@ export function JobApplyClient({
             </div>
 
             <form onSubmit={handleUnlockDirectApply} className="space-y-3 lg:col-span-5">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2">
                 <button
                   type="button"
-                  onClick={() => setUnlockPlan("cv_pro")}
-                  className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
-                    unlockPlan === "cv_pro"
+                  onClick={() => setUnlockPlan("job_apply_single")}
+                  className={`min-h-[50px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                    unlockPlan === "job_apply_single"
                       ? "bg-amber-400 text-slate-900"
                       : "bg-white/15 text-white"
                   }`}
                 >
-                  <span className="block">{isEn ? cvProTariff.labelEn : cvProTariff.labelFr}</span>
-                  <span className="block font-extrabold">{cvProLabel}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{isEn ? "This job only (one-time)" : "Cette offre uniquement (à l'acte)"}</span>
+                    <span className="font-extrabold">{singleApplyLabel}</span>
+                  </div>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setUnlockPlan("horizon_pass")}
-                  className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
-                    unlockPlan === "horizon_pass"
-                      ? "bg-amber-400 text-slate-900"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  <span className="block">{isEn ? horizonTariff.labelEn : horizonTariff.labelFr}</span>
-                  <span className="block font-extrabold">{horizonLabel}</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUnlockPlan("cv_pro")}
+                    className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      unlockPlan === "cv_pro"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Pack 10 CVs" : "Pack 10 CV"}</span>
+                    <span className="block font-extrabold">{cvProLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUnlockPlan("monthly_pass")}
+                    className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      unlockPlan === "monthly_pass"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Monthly Sub." : "Abo. Mensuel"}</span>
+                    <span className="block font-extrabold">{monthlyLabel}</span>
+                  </button>
+                </div>
               </div>
               <input
                 type="email"
@@ -463,9 +483,17 @@ export function JobApplyClient({
                   ? isEn
                     ? "Redirecting..."
                     : "Ouverture du paiement..."
-                  : isEn
-                    ? `Unlock direct apply (${unlockPlan === "cv_pro" ? cvProLabel : horizonLabel})`
-                    : `Débloquer la candidature (${unlockPlan === "cv_pro" ? cvProLabel : horizonLabel})`}
+                  : (() => {
+                      const activePrice =
+                        unlockPlan === "job_apply_single"
+                          ? singleApplyLabel
+                          : unlockPlan === "cv_pro"
+                            ? cvProLabel
+                            : monthlyLabel;
+                      return isEn
+                        ? `Unlock direct apply (${activePrice})`
+                        : `Débloquer la candidature (${activePrice})`;
+                    })()}
               </button>
             </form>
           </div>

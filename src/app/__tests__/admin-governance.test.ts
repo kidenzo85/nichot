@@ -289,4 +289,54 @@ describe("Accès Admin dissimulé & Gouvernance Super Admin", () => {
     const updated = await updateUserRole(candidate.id, "user");
     expect(updated?.role).toBe("user");
   });
+
+  it("autorise directement l'accès à AdminView pour admin et super_admin sans cookie de porte (y compris après promotion)", async () => {
+    const superAdmin = await seedVerifiedUser({
+      id: "user-fabrice-direct",
+      email: INITIAL_SUPER_ADMIN_EMAIL,
+      fullName: "Fabrice William",
+      password: "SuperPassword2026!",
+      role: "super_admin",
+    });
+    const candidate = await seedVerifiedUser({
+      id: "user-promoted-direct",
+      email: "admin-promu@exemple.com",
+      fullName: "Admin Promu",
+      password: "AdminPass2026!",
+      role: "user",
+    });
+
+    // Sans cookie de porte : un utilisateur standard obtient 404 sur /admin
+    const candidateSessionJwt = await signSessionToken({
+      userId: candidate.id,
+      email: candidate.email,
+      fullName: candidate.fullName,
+      role: "user",
+    });
+    cookieStore.set(SESSION_COOKIE_NAME, candidateSessionJwt);
+    await expect(AdminView({ locale: "fr" })).rejects.toThrow("NEXT_NOT_FOUND");
+
+    // Le super_admin peut accéder à /admin et /en/admin directement sans cookie de porte
+    cookieStore.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({
+        userId: superAdmin.id,
+        email: superAdmin.email,
+        fullName: superAdmin.fullName,
+        role: "super_admin",
+      })
+    );
+    expect(cookieStore.get(ADMIN_GATE_COOKIE_NAME)).toBeUndefined();
+    const superFrView = await AdminView({ locale: "fr" });
+    expect(superFrView).toBeTruthy();
+    const superEnView = await AdminView({ locale: "en" });
+    expect(superEnView).toBeTruthy();
+
+    // Promotion de candidate -> admin : accès direct autorisé immédiatement même avec son JWT existant
+    await updateUserRole(candidate.id, "admin");
+    cookieStore.set(SESSION_COOKIE_NAME, candidateSessionJwt);
+    const adminFrView = await AdminView({ locale: "fr" });
+    expect(adminFrView).toBeTruthy();
+    expect(mockNotFound).toHaveBeenCalledTimes(1);
+  });
 });

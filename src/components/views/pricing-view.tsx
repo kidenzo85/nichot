@@ -17,7 +17,9 @@ export async function PricingView({ locale }: { locale: Locale }) {
   ]);
   const pageUrl = `${siteUrl}${localizedHref("pricing", locale)}`;
 
+  const cvSingle = pricing.products.cv_single;
   const cv = pricing.products.cv_pro;
+  const monthly = pricing.products.monthly_pass;
   const horizon = pricing.products.horizon_pass;
   const expert = pricing.products.expert_review;
   const horizonDuration =
@@ -28,11 +30,31 @@ export async function PricingView({ locale }: { locale: Locale }) {
       : "";
 
   const offerItems = [
+    cvSingle.enabled
+      ? {
+          "@type": "Offer",
+          name: isEn ? cvSingle.labelEn : cvSingle.labelFr,
+          price: String(cvSingle.eur),
+          priceCurrency: "EUR",
+          availability: "https://schema.org/InStock",
+          url: pageUrl,
+        }
+      : null,
     cv.enabled
       ? {
           "@type": "Offer",
           name: isEn ? cv.labelEn : cv.labelFr,
           price: String(cv.eur),
+          priceCurrency: "EUR",
+          availability: "https://schema.org/InStock",
+          url: pageUrl,
+        }
+      : null,
+    monthly.enabled
+      ? {
+          "@type": "Offer",
+          name: isEn ? monthly.labelEn : monthly.labelFr,
+          price: String(monthly.eur),
           priceCurrency: "EUR",
           availability: "https://schema.org/InStock",
           url: pageUrl,

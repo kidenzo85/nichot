@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -194,9 +195,13 @@ export function CvStudioClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
+  const cvSingleTariff = pricing.products.cv_single;
   const cvProTariff = pricing.products.cv_pro;
+  const monthlyTariff = pricing.products.monthly_pass;
   const horizonTariff = pricing.products.horizon_pass;
+  const cvSingleLabel = formatTariff(cvSingleTariff.eur, cvSingleTariff.xaf);
   const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
+  const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);
   const horizonLabel = formatTariff(horizonTariff.eur, horizonTariff.xaf);
   const specsMap = useMemo(() => getCvStandardSpecs(locale), [locale]);
 
@@ -285,8 +290,11 @@ export function CvStudioClient({
   const [exportUnlocked, setExportUnlocked] = useState<boolean>(
     initialAccess.hasAllAccessPass
   );
+  const [isPrintAttemptLocked, setIsPrintAttemptLocked] = useState<boolean>(false);
   const [showPaywallModal, setShowPaywallModal] = useState(false);
-  const [payPlan, setPayPlan] = useState<"cv_pro" | "horizon_pass">("cv_pro");
+  const [payPlan, setPayPlan] = useState<
+    "cv_single" | "cv_pro" | "monthly_pass" | "horizon_pass"
+  >("cv_single");
   const [payEmail, setPayEmail] = useState(initialUser?.email || "");
   const [payMethod, setPayMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [payLoading, setPayLoading] = useState(false);
@@ -1009,6 +1017,78 @@ export function CvStudioClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.body.setAttribute(
+      "data-cv-export-locked",
+      exportUnlocked ? "false" : "true"
+    );
+    return () => {
+      document.body.removeAttribute("data-cv-export-locked");
+    };
+  }, [exportUnlocked]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || exportUnlocked) {
+      return;
+    }
+
+    const lockPrintOutput = () => {
+      flushSync(() => {
+        setIsPrintAttemptLocked(true);
+      });
+      if (!payEmail && email) {
+        setPayEmail(email);
+      }
+      setPayError(null);
+      setShowPaywallModal(true);
+    };
+
+    const unlockPrintOutput = () => {
+      setIsPrintAttemptLocked(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!payEmail && email) {
+          setPayEmail(email);
+        }
+        setPayError(null);
+        setShowPaywallModal(true);
+      }
+    };
+
+    const printMediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("print")
+        : null;
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        lockPrintOutput();
+      } else {
+        unlockPrintOutput();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("beforeprint", lockPrintOutput);
+    window.addEventListener("afterprint", unlockPrintOutput);
+    if (printMediaQuery && typeof printMediaQuery.addEventListener === "function") {
+      printMediaQuery.addEventListener("change", handleMediaChange);
+    }
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("beforeprint", lockPrintOutput);
+      window.removeEventListener("afterprint", unlockPrintOutput);
+      if (printMediaQuery && typeof printMediaQuery.removeEventListener === "function") {
+        printMediaQuery.removeEventListener("change", handleMediaChange);
+      }
+    };
+  }, [exportUnlocked, payEmail, email]);
+
   const handleFinalGenerateAndExport = async () => {
     if (exportUnlocked) {
       window.print();
@@ -1072,11 +1152,19 @@ export function CvStudioClient({
       }
       if (json.success) {
         setShowPaywallModal(false);
-        if (payPlan === "horizon_pass") {
+        if (payPlan === "monthly_pass" || payPlan === "horizon_pass") {
           setHasAllAccessPass(true);
-          setCreditsRemaining((prev) => prev + 20);
+          setCreditsRemaining(
+            (prev) =>
+              prev +
+              (payPlan === "monthly_pass"
+                ? monthlyTariff.creditsGranted
+                : horizonTariff.creditsGranted)
+          );
+        } else if (payPlan === "cv_pro") {
+          setCreditsRemaining((prev) => prev + cvProTariff.creditsGranted);
         } else {
-          setCreditsRemaining((prev) => prev + 10);
+          setCreditsRemaining((prev) => prev + cvSingleTariff.creditsGranted);
         }
         await executePaidExport(undefined, true);
       } else {
@@ -1120,14 +1208,14 @@ export function CvStudioClient({
         : ["availability"];
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 max-w-full space-y-8">
       {/* Règle d'impression exacte A4 ou Lettre US sans marges parasites */}
       <style>{`@media print { @page { size: ${
         spec.pageSize === "A4" ? "A4" : "letter"
       } portrait; margin: 0; } }`}</style>
 
       {/* ÉTAPE 1 & 2 : Choix du mode, Pays / Offre / Programme & Modèles */}
-      <section className="no-print space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+      <section className="no-print min-w-0 max-w-full space-y-6 overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-7">
         {/* Choix du parcours */}
         <div>
           <p className="text-sm font-bold text-[#0F2A4A]">
@@ -1389,14 +1477,14 @@ export function CvStudioClient({
               </div>
 
               <div
-                className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
+                className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto"
                 role="group"
                 aria-label={isEn ? "Number of pages" : "Nombre de pages du CV"}
               >
                 <button
                   type="button"
                   onClick={() => handleTargetPagesChange(1)}
-                  className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
+                  className={`min-h-[38px] rounded-lg px-2.5 text-center text-[11px] font-bold transition sm:px-3 sm:text-xs ${
                     targetPages === 1
                       ? "bg-[#0D9488] text-white"
                       : "text-slate-700 hover:bg-slate-200"
@@ -1407,7 +1495,7 @@ export function CvStudioClient({
                 <button
                   type="button"
                   onClick={() => handleTargetPagesChange(2)}
-                  className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
+                  className={`min-h-[38px] rounded-lg px-2.5 text-center text-[11px] font-bold transition sm:px-3 sm:text-xs ${
                     targetPages === 2
                       ? "bg-[#0D9488] text-white"
                       : "text-slate-700 hover:bg-slate-200"
@@ -1528,10 +1616,10 @@ export function CvStudioClient({
       </div>
 
       {/* Grille éditeur + Aperçu temps réel */}
-      <div className="grid gap-8 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Colonne Formulaire */}
         <section
-          className={`no-print space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 lg:col-span-5 lg:block ${
+          className={`no-print min-w-0 max-w-full space-y-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 lg:col-span-5 lg:block ${
             mobilePanel === "edit" ? "block" : "hidden"
           }`}
         >
@@ -2212,21 +2300,23 @@ export function CvStudioClient({
 
         {/* Colonne Analyse ATS + Aperçu CV Imprimable */}
         <section
-          className={`space-y-6 lg:col-span-7 lg:block print:block ${
+          className={`min-w-0 w-full max-w-full space-y-6 lg:col-span-7 lg:block print:block ${
             mobilePanel === "preview" ? "block" : "hidden"
           }`}
         >
           {/* Panneau Conformité, Améliorations & Mots-clés */}
-          <div className="no-print space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
+          <div className="no-print min-w-0 max-w-full space-y-4 overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[#0F766E]">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {isEn
-                    ? `Compliance & ATS Score ${spec.flag}`
-                    : `Conformité & Score ATS ${spec.flag}`}
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="break-words">
+                    {isEn
+                      ? `Compliance & ATS Score ${spec.flag}`
+                      : `Conformité & Score ATS ${spec.flag}`}
+                  </span>
                 </span>
-                <p className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+                <p className="font-display text-xl font-extrabold text-[#0F2A4A] sm:text-2xl">
                   {isEn
                     ? `Match score: ${generated.atsScore}%`
                     : `Score d'adéquation : ${generated.atsScore} %`}
@@ -2259,17 +2349,17 @@ export function CvStudioClient({
 
             {/* Améliorations appliquées automatiquement */}
             {generated.improvements.length > 0 && !compareRaw && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+              <div className="min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
                 <p className="text-xs font-extrabold text-emerald-950">
                   {isEn
                     ? "Improvements applied to your resume:"
                     : "Améliorations appliquées sur ton CV :"}
                 </p>
-                <ul className="mt-1.5 grid gap-1 text-xs text-emerald-900 sm:grid-cols-2">
+                <ul className="mt-1.5 grid grid-cols-1 gap-1.5 text-xs text-emerald-900 sm:grid-cols-2">
                   {generated.improvements.map((imp, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
+                    <li key={idx} className="flex min-w-0 items-start gap-1.5">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                      <span>{imp.label}</span>
+                      <span className="min-w-0 break-words">{imp.label}</span>
                     </li>
                   ))}
                 </ul>
@@ -2277,11 +2367,11 @@ export function CvStudioClient({
             )}
 
             {/* Checklist de conformité pays / programme */}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {generated.complianceChecks.map((chk) => (
                 <div
                   key={chk.id}
-                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+                  className={`flex min-w-0 items-start gap-2 rounded-xl border p-2.5 text-xs ${
                     chk.status === "pass"
                       ? "border-emerald-200 bg-emerald-50/40 text-emerald-950"
                       : chk.status === "warning"
@@ -2296,9 +2386,9 @@ export function CvStudioClient({
                   ) : (
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                   )}
-                  <div>
-                    <p className="font-bold">{chk.label}</p>
-                    <p className="text-[11px] opacity-90">{chk.detail}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-bold">{chk.label}</p>
+                    <p className="break-words text-[11px] opacity-90">{chk.detail}</p>
                   </div>
                 </div>
               ))}
@@ -2306,19 +2396,19 @@ export function CvStudioClient({
 
             {/* Mots-clés offre cliquables en 1 clic */}
             {selectedJob && (
-              <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-emerald-50 p-3 text-xs">
+              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+                <div className="min-w-0 rounded-xl bg-emerald-50 p-3 text-xs">
                   <p className="font-bold text-emerald-900">
                     {isEn
                       ? `Matched keywords (${generated.matchedKeywords.length}):`
                       : `Mots-clés présents (${generated.matchedKeywords.length}) :`}
                   </p>
-                  <p className="mt-1 text-emerald-800">
+                  <p className="mt-1 break-words text-emerald-800">
                     {generated.matchedKeywords.join(", ") ||
                       (isEn ? "Add matching keywords from the posting." : "Ajoute tes mots-clés ci-contre.")}
                   </p>
                 </div>
-                <div className="rounded-xl bg-amber-50 p-3 text-xs">
+                <div className="min-w-0 rounded-xl bg-amber-50 p-3 text-xs">
                   <p className="font-bold text-amber-900">
                     {isEn
                       ? `Tap to add if you hold this skill (${generated.missingKeywords.length}):`
@@ -2348,9 +2438,9 @@ export function CvStudioClient({
           </div>
 
           {/* Barre actions rapides au-dessus du CV */}
-          <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-700">
+          <div className="no-print flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4 sm:py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="break-words text-xs font-bold text-slate-700">
                 {isEn
                   ? `Live preview · ${activeTemplateSpec?.name} · ${spec.pageSize}`
                   : `Aperçu direct · ${activeTemplateSpec?.name} · ${spec.pageSize}`}
@@ -2378,7 +2468,7 @@ export function CvStudioClient({
                 <button
                   type="button"
                   onClick={() => handleTargetPagesChange(1)}
-                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                  className={`min-h-[40px] rounded-lg px-2.5 text-xs font-bold transition ${
                     targetPages === 1
                       ? "bg-[#0F2A4A] text-white"
                       : "text-slate-700 hover:bg-slate-200"
@@ -2389,7 +2479,7 @@ export function CvStudioClient({
                 <button
                   type="button"
                   onClick={() => handleTargetPagesChange(2)}
-                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                  className={`min-h-[40px] rounded-lg px-2.5 text-xs font-bold transition ${
                     targetPages === 2
                       ? "bg-[#0F2A4A] text-white"
                       : "text-slate-700 hover:bg-slate-200"
@@ -2401,21 +2491,21 @@ export function CvStudioClient({
               <button
                 type="button"
                 onClick={() => setFullscreenPreview(true)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-100"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-100"
               >
-                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{isEn ? "Full screen" : "Agrandir"}</span>
               </button>
               <button
                 type="button"
                 onClick={handleFinalGenerateAndExport}
                 disabled={savingToServer}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
               >
                 {exportUnlocked ? (
-                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
                 <span>
                   {exportUnlocked
@@ -2430,10 +2520,16 @@ export function CvStudioClient({
             </div>
           </div>
 
-          {/* Feuille CV Rendue (Format imprimable A4 / Lettre US, protégée tant que non payé) */}
+          {/* Feuille CV Rendue (Format imprimable A4 / Lettre US, protégée desktop & mobile tant que non payé) */}
           <div
-            className={`cv-print-container relative ${
-              exportUnlocked ? "" : "cv-print-locked"
+            onCopy={(e) => {
+              if (!exportUnlocked) e.preventDefault();
+            }}
+            onContextMenu={(e) => {
+              if (!exportUnlocked) e.preventDefault();
+            }}
+            className={`cv-print-container relative min-w-0 w-full max-w-full overflow-hidden ${
+              exportUnlocked ? "" : "cv-print-locked select-none"
             }`}
           >
             {!exportUnlocked && (
@@ -2441,54 +2537,62 @@ export function CvStudioClient({
                 <p className="cv-print-locked-notice">
                   {isEn
                     ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
-                    : "Finalise la génération dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
+                    : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
                 </p>
                 <div
                   aria-hidden="true"
-                  className="no-print pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-2xl"
+                  className="no-print pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around overflow-hidden rounded-2xl py-6"
                 >
-                  <div className="-rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/80 px-6 py-3 text-center shadow-sm backdrop-blur-[1px]">
-                    <p className="text-xs font-extrabold tracking-widest text-[#0F2A4A] uppercase">
-                      {isEn
-                        ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
-                        : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
-                    </p>
-                  </div>
+                  {[0, 1, 2].map((band) => (
+                    <div
+                      key={band}
+                      className="max-w-[90%] -rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-4 py-2 text-center shadow-sm backdrop-blur-[1px] sm:px-6 sm:py-2.5"
+                    >
+                      <p className="text-[11px] font-extrabold tracking-widest text-[#0F2A4A] uppercase sm:text-xs">
+                        {isEn
+                          ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
+                          : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </>
             )}
-            <CvSheetRenderer
-              templateId={activeTemplateId}
-              standardCountry={standardCountry}
-              pageSize={generated.pageSize}
-              language={generated.language}
-              accentColor={accentColor}
-              density={density}
-              targetPages={targetPages}
-              onLayoutStatsChange={setLayoutStats}
-              fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
-              headline={generated.optimizedHeadline}
-              email={email}
-              phone={phone}
-              location={location}
-              summary={generated.optimizedSummary}
-              skills={generated.prioritizedSkills}
-              certifications={certifications}
-              experiences={generated.optimizedExperiences}
-              education={education}
-              languages={languages}
-              effectivePhotoAllowed={generated.effectivePhotoAllowed}
-              photoDataUrl={photoDataUrl}
-              programMeta={programMeta}
-              programSpec={activeProgramSpec}
-              showReferencesFooter={showReferencesFooter}
-            />
+            {(exportUnlocked || !isPrintAttemptLocked) && (
+              <CvSheetRenderer
+                templateId={activeTemplateId}
+                standardCountry={standardCountry}
+                pageSize={generated.pageSize}
+                language={generated.language}
+                accentColor={accentColor}
+                density={density}
+                targetPages={targetPages}
+                isVisible={mobilePanel === "preview"}
+                onLayoutStatsChange={setLayoutStats}
+                fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
+                headline={generated.optimizedHeadline}
+                email={email}
+                phone={phone}
+                location={location}
+                summary={generated.optimizedSummary}
+                skills={generated.prioritizedSkills}
+                certifications={certifications}
+                experiences={generated.optimizedExperiences}
+                education={education}
+                languages={languages}
+                effectivePhotoAllowed={generated.effectivePhotoAllowed}
+                photoDataUrl={photoDataUrl}
+                programMeta={programMeta}
+                programSpec={activeProgramSpec}
+                showReferencesFooter={showReferencesFooter}
+              />
+            )}
           </div>
 
           {/* Lettre d'accompagnement générée */}
-          <div className="no-print rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="no-print min-w-0 max-w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-lg font-bold text-[#0F2A4A]">
+              <h3 className="min-w-0 flex-1 break-words font-display text-base font-bold text-[#0F2A4A] sm:text-lg">
                 {isEn
                   ? "Cover letter / Recruiter message ready to send"
                   : "Lettre d'accompagnement / Message recruteur prêt à envoyer"}
@@ -2496,7 +2600,7 @@ export function CvStudioClient({
               <button
                 type="button"
                 onClick={handleCopyLetter}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
+                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
               >
                 {exportUnlocked ? (
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2519,16 +2623,16 @@ export function CvStudioClient({
               </button>
             </div>
             {exportUnlocked ? (
-              <pre className="whitespace-pre-wrap rounded-xl bg-[#FAF9F6] p-4 font-sans text-xs leading-relaxed text-slate-700">
+              <pre className="min-w-0 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-[#FAF9F6] p-3.5 font-sans text-xs leading-relaxed text-slate-700 sm:p-4">
                 {generated.coverLetter}
               </pre>
             ) : (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-[#FAF9F6] p-4">
-                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
+              <div className="min-w-0 space-y-3 rounded-xl border border-amber-200 bg-[#FAF9F6] p-3.5 sm:p-4">
+                <pre className="min-w-0 max-w-full overflow-x-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-700">
                   {generated.coverLetter.slice(0, 180)}...
                 </pre>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
-                  <p className="text-xs font-bold text-amber-900">
+                  <p className="min-w-0 flex-1 break-words text-xs font-bold text-amber-900">
                     {isEn
                       ? "Full personalized letter included with your final PDF generation."
                       : "Lettre complète personnalisée incluse avec ta génération PDF finale."}
@@ -2536,7 +2640,7 @@ export function CvStudioClient({
                   <button
                     type="button"
                     onClick={handleFinalGenerateAndExport}
-                    className="min-h-[42px] rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                    className="min-h-[42px] shrink-0 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
                   >
                     {isEn ? "Unlock CV & Letter" : "Débloquer CV & Lettre"}
                   </button>
@@ -2618,46 +2722,71 @@ export function CvStudioClient({
               </div>
             </div>
 
-            <div className="relative">
+            <div
+              onCopy={(e) => {
+                if (!exportUnlocked) e.preventDefault();
+              }}
+              onContextMenu={(e) => {
+                if (!exportUnlocked) e.preventDefault();
+              }}
+              className={`relative min-w-0 w-full max-w-full overflow-hidden ${
+                exportUnlocked ? "" : "cv-print-locked select-none"
+              }`}
+            >
               {!exportUnlocked && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
-                >
-                  <div className="-rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-6 py-3 text-center shadow-sm">
-                    <p className="text-xs font-extrabold tracking-widest text-[#0F2A4A] uppercase">
-                      {isEn
-                        ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
-                        : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
-                    </p>
+                <>
+                  <p className="cv-print-locked-notice">
+                    {isEn
+                      ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
+                      : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
+                  </p>
+                  <div
+                    aria-hidden="true"
+                    className="no-print pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around py-6"
+                  >
+                    {[0, 1, 2].map((band) => (
+                      <div
+                        key={band}
+                        className="max-w-[90%] -rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-4 py-2 text-center shadow-sm sm:px-6 sm:py-2.5"
+                      >
+                        <p className="text-[11px] font-extrabold tracking-widest text-[#0F2A4A] uppercase sm:text-xs">
+                          {isEn
+                            ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
+                            : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
+                        </p>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                </>
               )}
-              <CvSheetRenderer
-                templateId={activeTemplateId}
-                standardCountry={standardCountry}
-                pageSize={generated.pageSize}
-                language={generated.language}
-                accentColor={accentColor}
-                density={density}
-                targetPages={targetPages}
-                fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
-                headline={generated.optimizedHeadline}
-                email={email}
-                phone={phone}
-                location={location}
-                summary={generated.optimizedSummary}
-                skills={generated.prioritizedSkills}
-                certifications={certifications}
-                experiences={generated.optimizedExperiences}
-                education={education}
-                languages={languages}
-                effectivePhotoAllowed={generated.effectivePhotoAllowed}
-                photoDataUrl={photoDataUrl}
-                programMeta={programMeta}
-                programSpec={activeProgramSpec}
-                showReferencesFooter={showReferencesFooter}
-              />
+              {(exportUnlocked || !isPrintAttemptLocked) && (
+                <CvSheetRenderer
+                  templateId={activeTemplateId}
+                  standardCountry={standardCountry}
+                  pageSize={generated.pageSize}
+                  language={generated.language}
+                  accentColor={accentColor}
+                  density={density}
+                  targetPages={targetPages}
+                  isVisible={fullscreenPreview}
+                  fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
+                  headline={generated.optimizedHeadline}
+                  email={email}
+                  phone={phone}
+                  location={location}
+                  summary={generated.optimizedSummary}
+                  skills={generated.prioritizedSkills}
+                  certifications={certifications}
+                  experiences={generated.optimizedExperiences}
+                  education={education}
+                  languages={languages}
+                  effectivePhotoAllowed={generated.effectivePhotoAllowed}
+                  photoDataUrl={photoDataUrl}
+                  programMeta={programMeta}
+                  programSpec={activeProgramSpec}
+                  showReferencesFooter={showReferencesFooter}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -2671,7 +2800,7 @@ export function CvStudioClient({
           aria-label={isEn ? "Unlock resume PDF export" : "Débloquer l'export PDF du CV"}
           className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/80 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-7">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-xl sm:p-7">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
@@ -2702,47 +2831,76 @@ export function CvStudioClient({
             </div>
 
             <form onSubmit={handlePaywallCheckout} className="mt-5 space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3">
                 <button
                   type="button"
-                  onClick={() => setPayPlan("cv_pro")}
-                  className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
-                    payPlan === "cv_pro"
+                  onClick={() => setPayPlan("cv_single")}
+                  className={`min-h-[72px] rounded-2xl border p-3.5 text-left transition ${
+                    payPlan === "cv_single"
                       ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
                       : "border-slate-200 bg-[#FAF9F6]"
                   }`}
                 >
-                  <p className="text-xs font-extrabold text-[#0F766E] uppercase">
-                    {isEn ? "Recommended" : "Recommandé"}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold text-[#0F766E] uppercase">
+                      {isEn ? "Pay once (this resume only)" : "Paiement unique (ce CV seul)"}
+                    </p>
+                    <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-extrabold text-[#0F766E]">
+                      {cvSingleLabel}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-display text-base font-extrabold text-[#0F2A4A]">
+                    {isEn ? cvSingleTariff.labelEn : cvSingleTariff.labelFr}
                   </p>
-                  <p className="font-display text-base font-extrabold text-[#0F2A4A]">
-                    {isEn ? cvProTariff.labelEn : cvProTariff.labelFr}
-                  </p>
-                  <p className="text-sm font-extrabold text-[#0F766E]">
-                    {cvProLabel} · {cvProTariff.creditsGranted}{" "}
-                    {isEn ? "CVs + letters" : "CV + lettres"}
+                  <p className="text-xs text-slate-600">
+                    {isEn
+                      ? "1 clean PDF resume + tailored cover letter. Zero subscription."
+                      : "Débloque uniquement ce CV PDF sans filigrane + sa lettre. Sans abonnement."}
                   </p>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setPayPlan("horizon_pass")}
-                  className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
-                    payPlan === "horizon_pass"
-                      ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
-                      : "border-slate-200 bg-[#FAF9F6]"
-                  }`}
-                >
-                  <p className="text-xs font-extrabold text-amber-800 uppercase">
-                    {isEn ? "All-in-one" : "Tout inclus"}
-                  </p>
-                  <p className="font-display text-base font-extrabold text-[#0F2A4A]">
-                    {isEn ? horizonTariff.labelEn : horizonTariff.labelFr}
-                  </p>
-                  <p className="text-sm font-extrabold text-[#0F766E]">
-                    {horizonLabel} · {isEn ? "Unlimited + Visas" : "Illimité + Procédures"}
-                  </p>
-                </button>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayPlan("cv_pro")}
+                    className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
+                      payPlan === "cv_pro"
+                        ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
+                        : "border-slate-200 bg-[#FAF9F6]"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold text-[#0F766E] uppercase">
+                      {isEn ? "Multi-CV Pack" : "Pack plusieurs CV"}
+                    </p>
+                    <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+                      {isEn ? cvProTariff.labelEn : cvProTariff.labelFr}
+                    </p>
+                    <p className="text-sm font-extrabold text-[#0F766E]">
+                      {cvProLabel} · {cvProTariff.creditsGranted}{" "}
+                      {isEn ? "CVs + direct apply" : "CV + candidatures"}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPayPlan("monthly_pass")}
+                    className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
+                      payPlan === "monthly_pass"
+                        ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
+                        : "border-slate-200 bg-[#FAF9F6]"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold text-amber-800 uppercase">
+                      {isEn ? "Monthly Subscription" : "Abonnement Mensuel"}
+                    </p>
+                    <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+                      {isEn ? monthlyTariff.labelEn : monthlyTariff.labelFr}
+                    </p>
+                    <p className="text-sm font-extrabold text-[#0F766E]">
+                      {monthlyLabel} · {isEn ? "All-Access 1 mo" : "Tout illimité 1 mois"}
+                    </p>
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -2803,9 +2961,19 @@ export function CvStudioClient({
                   ? isEn
                     ? "Redirecting to payment..."
                     : "Ouverture du paiement sécurisé..."
-                  : isEn
-                    ? `Pay ${payPlan === "cv_pro" ? cvProLabel : horizonLabel} & download PDF`
-                    : `Payer ${payPlan === "cv_pro" ? cvProLabel : horizonLabel} et télécharger mon CV`}
+                  : (() => {
+                      const chosenLabel =
+                        payPlan === "cv_single"
+                          ? cvSingleLabel
+                          : payPlan === "cv_pro"
+                            ? cvProLabel
+                            : payPlan === "monthly_pass"
+                              ? monthlyLabel
+                              : horizonLabel;
+                      return isEn
+                        ? `Pay ${chosenLabel} & download PDF`
+                        : `Payer ${chosenLabel} et télécharger mon CV`;
+                    })()}
               </button>
             </form>
           </div>

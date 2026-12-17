@@ -16,7 +16,17 @@ import {
 import type { OrderRecord } from "@/types/domain";
 
 const checkoutSchema = z.object({
-  productType: z.enum(["cv_pro", "program_pack", "horizon_pass", "expert_review"]),
+  productType: z.enum([
+    "cv_single",
+    "cv_pro",
+    "job_apply_single",
+    "simulator_single",
+    "program_pack",
+    "opportunity_pack",
+    "monthly_pass",
+    "horizon_pass",
+    "expert_review",
+  ]),
   productRef: z.string().min(1).default("general"),
   email: z.string().email("Adresse e-mail requise pour le reçu."),
   currency: z.enum(["EUR", "XAF", "CAD", "USD"]).default("XAF"),

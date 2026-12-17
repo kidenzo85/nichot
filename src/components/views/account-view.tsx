@@ -38,7 +38,7 @@ export async function AccountView({ locale }: { locale: Locale }) {
   let applications: Awaited<ReturnType<typeof listJobApplicationsByUser>> = [];
 
   if (session) {
-    const user = await getUserById(session.userId);
+    const user = await getUserById(session.userId, { bypassCache: true });
     if (user && user.emailVerified) {
       safeUser = toPublicUser(user);
       [cvs, orders, applications] = await Promise.all([

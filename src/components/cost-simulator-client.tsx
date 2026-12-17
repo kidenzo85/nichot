@@ -1,13 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Calculator, CheckCircle2, FileText, Lock, ShieldCheck } from "lucide-react";
-import type { CountryRecord, ImmigrationProgramRecord } from "@/types/domain";
+import type {
+  CountryRecord,
+  ImmigrationProgramRecord,
+  PlatformPricingConfig,
+} from "@/types/domain";
 import {
   getOpportunityCategoryMeta,
   type LocalizedOpportunity,
 } from "@/lib/opportunities-ui";
+import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import {
   getProgramPreparationConfig,
   simulateImmigrationCost,
@@ -26,6 +32,8 @@ interface CostSimulatorClientProps {
   initialDepartureZone: DepartureZoneType;
   unlockedSlugs?: string[];
   hasAllAccessPass?: boolean;
+  pricing?: PlatformPricingConfig;
+  defaultEmail?: string;
 }
 
 interface SimulatorTarget {
@@ -47,10 +55,22 @@ export function CostSimulatorClient({
   initialDepartureZone,
   unlockedSlugs = [],
   hasAllAccessPass = false,
+  pricing = DEFAULT_PLATFORM_PRICING,
+  defaultEmail = "",
 }: CostSimulatorClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { formatEur } = useCurrency();
+  const { currency, formatEur, formatTariff } = useCurrency();
+
+  const [localUnlockedSlugs, setLocalUnlockedSlugs] = useState<string[]>(unlockedSlugs);
+  const [localAllAccess, setLocalAllAccess] = useState<boolean>(hasAllAccessPass);
+  const [simPlan, setSimPlan] = useState<
+    "simulator_single" | "program_pack" | "monthly_pass"
+  >("simulator_single");
+  const [simEmail, setSimEmail] = useState<string>(defaultEmail);
+  const [simMethod, setSimMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [simLoading, setSimLoading] = useState(false);
+  const [simNotice, setSimNotice] = useState<string | null>(null);
 
   const allTargets: SimulatorTarget[] = useMemo(() => {
     const workTargets: SimulatorTarget[] = programs.map((p) => ({
@@ -70,11 +90,11 @@ export function CostSimulatorClient({
       name: o.title,
       category: getOpportunityCategoryMeta(o.category, locale).label,
       estimatedCostEur: o.estimatedCostEur,
-      guidePriceEur: 0,
+      guidePriceEur: pricing.products.opportunity_pack.eur,
       processingTimeLabel: o.processingTimeLabel,
     }));
     return [...workTargets, ...oppTargets];
-  }, [programs, opportunities, locale]);
+  }, [programs, opportunities, locale, pricing.products.opportunity_pack.eur]);
 
   const [selectedProgramSlug, setSelectedProgramSlug] = useState(
     initialProgramSlug && allTargets.some((t) => t.slug === initialProgramSlug)
@@ -135,11 +155,123 @@ export function CostSimulatorClient({
 
   const destCountry = countryBySlug.get(selectedProgram.countrySlug);
   const isTargetUnlocked =
-    hasAllAccessPass || unlockedSlugs.includes(selectedProgram.slug);
+    localAllAccess ||
+    localUnlockedSlugs.includes(selectedProgram.slug) ||
+    localUnlockedSlugs.includes("general");
   const visibleLineItems = isTargetUnlocked
     ? result.lineItems
     : result.lineItems.slice(0, 2);
   const lockedLineItemsCount = Math.max(0, result.lineItems.length - 2);
+
+  const simSingleTariff = pricing.products.simulator_single;
+  const pathwayPackTariff =
+    selectedProgram.kind === "opportunity"
+      ? pricing.products.opportunity_pack
+      : pricing.products.program_pack;
+  const monthlyTariff = pricing.products.monthly_pass;
+
+  const simSingleLabel = formatTariff(simSingleTariff.eur, simSingleTariff.xaf);
+  const pathwayPackLabel = formatTariff(pathwayPackTariff.eur, pathwayPackTariff.xaf);
+  const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref");
+    if (!paymentRef) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setSimNotice(
+        isEn
+          ? `Verifying payment (${paymentRef})...`
+          : `Vérification du paiement (${paymentRef})...`
+      );
+      void verifyCheckoutWithRetry(paymentRef).then((res) => {
+        if (!active || !res) return;
+        if (res.status === "paid" || res.unlocked) {
+          setLocalUnlockedSlugs((prev) =>
+            Array.from(new Set([...prev, selectedProgram.slug]))
+          );
+          if (simPlan === "monthly_pass") {
+            setLocalAllAccess(true);
+          }
+          setSimNotice(
+            isEn
+              ? `Payment confirmed (${res.referenceCode})! Your full cost breakdown is unlocked.`
+              : `Paiement confirmé (${res.referenceCode}) ! Ton budget détaillé est débloqué.`
+          );
+        } else {
+          setSimNotice(
+            isEn
+              ? `Payment (${res.referenceCode}) is still pending or incomplete.`
+              : `Le paiement (${res.referenceCode}) est encore en attente ou incomplet.`
+          );
+        }
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isEn, selectedProgram.slug, simPlan]);
+
+  const handleSimulatorUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSimLoading(true);
+    setSimNotice(null);
+    try {
+      const returnPath = `${localizedHref("simulator", locale)}?program=${encodeURIComponent(
+        selectedProgram.slug
+      )}`;
+      const productType =
+        simPlan === "program_pack" && selectedProgram.kind === "opportunity"
+          ? "opportunity_pack"
+          : simPlan;
+      const productRef =
+        simPlan === "monthly_pass" ? "monthly_pass" : selectedProgram.slug;
+
+      const res = await fetch("/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType,
+          productRef,
+          email: simEmail || "candidat@nichot.com",
+          currency,
+          paymentMethod: simMethod,
+          returnPath,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data?.checkoutUrl) {
+        window.location.assign(json.data.checkoutUrl);
+        return;
+      }
+      if (json.success) {
+        setLocalUnlockedSlugs((prev) =>
+          Array.from(new Set([...prev, selectedProgram.slug]))
+        );
+        if (simPlan === "monthly_pass") {
+          setLocalAllAccess(true);
+        }
+        setSimNotice(
+          isEn
+            ? `Payment confirmed (${json.data.order.referenceCode})! Full cost breakdown unlocked.`
+            : `Paiement confirmé (${json.data.order.referenceCode}) ! Ventilation détaillée débloquée.`
+        );
+      } else {
+        setSimNotice(
+          json.error?.message ||
+            (isEn ? "Checkout failed." : "Impossible de lancer le paiement.")
+        );
+      }
+    } finally {
+      setSimLoading(false);
+    }
+  };
 
   return (
     <div className="grid gap-8 lg:grid-cols-12">
@@ -442,32 +574,126 @@ export function CostSimulatorClient({
           </div>
 
           {!isTargetUnlocked && lockedLineItemsCount > 0 && (
-            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" />
-                  <p className="text-xs font-bold text-amber-950">
+            <div className="mt-4 rounded-2xl border-2 border-[#0F2A4A] bg-gradient-to-br from-[#0F2A4A] to-[#1E3A5F] p-5 text-white">
+              <div className="flex items-start gap-2.5">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-extrabold text-white">
                     {isEn
-                      ? `${lockedLineItemsCount} detailed cost items (language tests, apostille, airfare & budget checklist) are reserved for unlocked procedures.`
-                      : `${lockedLineItemsCount} postes détaillés (tests, légalisations, billet & plan budgétaire) réservés au pack débloqué.`}
+                      ? `${lockedLineItemsCount} detailed cost items (language tests, apostille, airfare & proof of funds) locked`
+                      : `${lockedLineItemsCount} postes détaillés (tests, légalisations, billet & preuve de fonds) verrouillés`}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-200">
+                    {isEn
+                      ? "Unlock only this simulation breakdown, the full pathway pack, or a 1-Month All-Access Subscription."
+                      : "Débloque uniquement cette simulation, le pack procédure complet ou l'Abonnement Mensuel Tout-Accès."}
                   </p>
                 </div>
-                <Link
-                  href={
-                    selectedProgram.kind === "opportunity"
-                      ? localizedHref("opportunityDetail", locale, {
-                          slug: selectedProgram.slug,
-                        })
-                      : localizedHref("programDetail", locale, {
-                          slug: selectedProgram.countrySlug,
-                          programSlug: selectedProgram.slug,
-                        })
-                  }
-                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0F2A4A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#1E3A5F]"
-                >
-                  {isEn ? "Unlock full breakdown" : "Débloquer le détail"}
-                </Link>
               </div>
+
+              {simNotice && (
+                <p className="mt-3 rounded-xl bg-white/15 p-2.5 text-xs font-bold text-amber-200">
+                  {simNotice}
+                </p>
+              )}
+
+              <form onSubmit={handleSimulatorUnlock} className="mt-4 space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setSimPlan("simulator_single")}
+                    className={`min-h-[54px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      simPlan === "simulator_single"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "1 Breakdown" : "Cette simulation"}</span>
+                    <span className="block font-extrabold">{simSingleLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimPlan("program_pack")}
+                    className={`min-h-[54px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      simPlan === "program_pack"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Pathway Pack" : "Pack Procédure"}</span>
+                    <span className="block font-extrabold">{pathwayPackLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimPlan("monthly_pass")}
+                    className={`min-h-[54px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      simPlan === "monthly_pass"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <span className="block">{isEn ? "Monthly Sub." : "Abo. Mensuel"}</span>
+                    <span className="block font-extrabold">{monthlyLabel}</span>
+                  </button>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="email"
+                    required
+                    value={simEmail}
+                    onChange={(e) => setSimEmail(e.target.value)}
+                    placeholder={isEn ? "Your email address" : "Ton adresse e-mail"}
+                    className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSimMethod("mobile_money")}
+                      className={`min-h-[46px] rounded-xl px-2 text-xs font-bold ${
+                        simMethod === "mobile_money"
+                          ? "bg-[#0D9488] text-white"
+                          : "bg-white/15 text-white"
+                      }`}
+                    >
+                      Mobile Money
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSimMethod("card")}
+                      className={`min-h-[46px] rounded-xl px-2 text-xs font-bold ${
+                        simMethod === "card"
+                          ? "bg-[#0D9488] text-white"
+                          : "bg-white/15 text-white"
+                      }`}
+                    >
+                      {isEn ? "Bank Card" : "Carte"}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={simLoading}
+                  className="min-h-[52px] w-full rounded-xl bg-[#D97706] px-5 py-2.5 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
+                >
+                  {simLoading
+                    ? isEn
+                      ? "Processing..."
+                      : "Validation en cours..."
+                    : (() => {
+                        const activeLabel =
+                          simPlan === "simulator_single"
+                            ? simSingleLabel
+                            : simPlan === "program_pack"
+                              ? pathwayPackLabel
+                              : monthlyLabel;
+                        return isEn
+                          ? `Unlock full breakdown (${activeLabel})`
+                          : `Débloquer le détail (${activeLabel})`;
+                      })()}
+                </button>
+              </form>
             </div>
           )}
 

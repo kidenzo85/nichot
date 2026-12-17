@@ -117,7 +117,7 @@ export default async function RootLayout({
                 userRole={effectiveRole}
                 userName={effectiveName}
               />
-              <main className="mx-auto min-h-[70vh] max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
+              <main className="mx-auto min-h-[70vh] w-full min-w-0 max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
                 {children}
               </main>
               <SiteFooter

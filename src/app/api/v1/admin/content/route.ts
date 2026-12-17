@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   if (!session) {
     return apiError("UNAUTHORIZED", "Connexion requise.", 401);
   }
-  const user = await getUserById(session.userId);
+  const user = await getUserById(session.userId, { bypassCache: true });
   if (!user || !isAdminRole(user.role)) {
     return apiError("FORBIDDEN", "Accès administrateur requis.", 403);
   }

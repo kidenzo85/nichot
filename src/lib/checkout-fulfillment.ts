@@ -1,4 +1,5 @@
 import {
+  getJobBySlugOrId,
   getOpportunityBySlug,
   getPlatformPricingConfig,
   getProgramBySlug,
@@ -21,17 +22,47 @@ export const PRODUCT_PRICING: Record<
   OrderRecord["productType"],
   { eur: number; xaf: number; labelFr: string; labelEn: string }
 > = {
+  cv_single: {
+    eur: DEFAULT_PRODUCT_TARIFFS.cv_single.eur,
+    xaf: DEFAULT_PRODUCT_TARIFFS.cv_single.xaf,
+    labelFr: DEFAULT_PRODUCT_TARIFFS.cv_single.labelFr,
+    labelEn: DEFAULT_PRODUCT_TARIFFS.cv_single.labelEn,
+  },
   cv_pro: {
     eur: DEFAULT_PRODUCT_TARIFFS.cv_pro.eur,
     xaf: DEFAULT_PRODUCT_TARIFFS.cv_pro.xaf,
     labelFr: "Pass CV Pro (10 exports ATS + lettres)",
     labelEn: "Resume Pro Pass (10 ATS exports + letters)",
   },
+  job_apply_single: {
+    eur: DEFAULT_PRODUCT_TARIFFS.job_apply_single.eur,
+    xaf: DEFAULT_PRODUCT_TARIFFS.job_apply_single.xaf,
+    labelFr: DEFAULT_PRODUCT_TARIFFS.job_apply_single.labelFr,
+    labelEn: DEFAULT_PRODUCT_TARIFFS.job_apply_single.labelEn,
+  },
+  simulator_single: {
+    eur: DEFAULT_PRODUCT_TARIFFS.simulator_single.eur,
+    xaf: DEFAULT_PRODUCT_TARIFFS.simulator_single.xaf,
+    labelFr: DEFAULT_PRODUCT_TARIFFS.simulator_single.labelFr,
+    labelEn: DEFAULT_PRODUCT_TARIFFS.simulator_single.labelEn,
+  },
   program_pack: {
     eur: DEFAULT_PRODUCT_TARIFFS.program_pack.eur,
     xaf: DEFAULT_PRODUCT_TARIFFS.program_pack.xaf,
     labelFr: DEFAULT_PRODUCT_TARIFFS.program_pack.labelFr,
     labelEn: DEFAULT_PRODUCT_TARIFFS.program_pack.labelEn,
+  },
+  opportunity_pack: {
+    eur: DEFAULT_PRODUCT_TARIFFS.opportunity_pack.eur,
+    xaf: DEFAULT_PRODUCT_TARIFFS.opportunity_pack.xaf,
+    labelFr: DEFAULT_PRODUCT_TARIFFS.opportunity_pack.labelFr,
+    labelEn: DEFAULT_PRODUCT_TARIFFS.opportunity_pack.labelEn,
+  },
+  monthly_pass: {
+    eur: DEFAULT_PRODUCT_TARIFFS.monthly_pass.eur,
+    xaf: DEFAULT_PRODUCT_TARIFFS.monthly_pass.xaf,
+    labelFr: DEFAULT_PRODUCT_TARIFFS.monthly_pass.labelFr,
+    labelEn: DEFAULT_PRODUCT_TARIFFS.monthly_pass.labelEn,
   },
   horizon_pass: {
     eur: DEFAULT_PRODUCT_TARIFFS.horizon_pass.eur,
@@ -62,16 +93,7 @@ export function getGrantedCreditsForProduct(
       return configured;
     }
   }
-  switch (productType) {
-    case "cv_pro":
-      return DEFAULT_PRODUCT_TARIFFS.cv_pro.creditsGranted;
-    case "program_pack":
-      return DEFAULT_PRODUCT_TARIFFS.program_pack.creditsGranted;
-    case "horizon_pass":
-      return DEFAULT_PRODUCT_TARIFFS.horizon_pass.creditsGranted;
-    case "expert_review":
-      return DEFAULT_PRODUCT_TARIFFS.expert_review.creditsGranted;
-  }
+  return DEFAULT_PRODUCT_TARIFFS[productType]?.creditsGranted ?? 0;
 }
 
 export async function resolveProductQuote(params: {
@@ -101,7 +123,7 @@ export async function resolveProductQuote(params: {
     if (program) {
       amountEur = program.guidePriceEur;
       amountXaf = program.guidePriceXaf;
-      label = `Pack Procédure — ${program.name}`;
+      label = `Pack Procédure - ${program.name}`;
     } else {
       const opportunity = await getOpportunityBySlug(params.productRef);
       if (!opportunity) {
@@ -117,7 +139,36 @@ export async function resolveProductQuote(params: {
           ? opportunity.guidePriceXaf
           : oppTariff.xaf;
       creditsGranted = oppTariff.creditsGranted;
-      label = `Pack Opportunité — ${opportunity.title}`;
+      label = `Pack Opportunité - ${opportunity.title}`;
+    }
+  } else if (params.productType === "opportunity_pack" && params.productRef !== "general") {
+    const opportunity = await getOpportunityBySlug(params.productRef);
+    if (!opportunity) {
+      return null;
+    }
+    amountEur =
+      typeof opportunity.guidePriceEur === "number"
+        ? opportunity.guidePriceEur
+        : base.eur;
+    amountXaf =
+      typeof opportunity.guidePriceXaf === "number"
+        ? opportunity.guidePriceXaf
+        : base.xaf;
+    label = `Pack Opportunité - ${opportunity.title}`;
+  } else if (params.productType === "job_apply_single" && params.productRef !== "general") {
+    const job = await getJobBySlugOrId(params.productRef);
+    if (job) {
+      label = `Candidature Directe - ${job.title}`;
+    }
+  } else if (params.productType === "simulator_single" && params.productRef !== "general") {
+    const [program, opportunity] = await Promise.all([
+      getProgramBySlug(params.productRef),
+      getOpportunityBySlug(params.productRef),
+    ]);
+    if (program) {
+      label = `Détail Budget - ${program.name}`;
+    } else if (opportunity) {
+      label = `Détail Budget - ${opportunity.title}`;
     }
   }
 
@@ -147,13 +198,17 @@ async function applyOrderToUser(
     getGrantedCreditsForProduct(order.productType, pricing) - (order.consumedCredits ?? 0)
   );
 
-  if (order.productType === "cv_pro" || order.productType === "expert_review") {
+  if (
+    order.productType === "cv_single" ||
+    order.productType === "cv_pro" ||
+    order.productType === "expert_review"
+  ) {
     return updateUserProfile(user.id, {
       cvCredits: user.cvCredits + remainingFromOrder,
     });
   }
 
-  if (order.productType === "program_pack") {
+  if (order.productType === "program_pack" || order.productType === "opportunity_pack") {
     const nextSlugs = Array.from(
       new Set([...user.unlockedProgramSlugs, order.productRef])
     );
@@ -163,7 +218,25 @@ async function applyOrderToUser(
     });
   }
 
-  if (order.productType === "horizon_pass") {
+  if (order.productType === "job_apply_single") {
+    const nextSlugs = Array.from(
+      new Set([...user.unlockedProgramSlugs, `job:${order.productRef}`])
+    );
+    return updateUserProfile(user.id, {
+      unlockedProgramSlugs: nextSlugs,
+    });
+  }
+
+  if (order.productType === "simulator_single") {
+    const nextSlugs = Array.from(
+      new Set([...user.unlockedProgramSlugs, `sim:${order.productRef}`])
+    );
+    return updateUserProfile(user.id, {
+      unlockedProgramSlugs: nextSlugs,
+    });
+  }
+
+  if (order.productType === "monthly_pass" || order.productType === "horizon_pass") {
     return updateUserProfile(user.id, {
       hasAllAccessPass: true,
       cvCredits: user.cvCredits + remainingFromOrder,

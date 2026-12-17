@@ -248,6 +248,7 @@ export async function ProgramDetailView({
         isLoggedIn={Boolean(entitlements?.user)}
         defaultEmail={entitlements?.user?.email || ""}
         creditsGranted={pricing.products.program_pack.creditsGranted}
+        pricing={pricing}
       />
 
       {/* Live Matching Job Offers */}

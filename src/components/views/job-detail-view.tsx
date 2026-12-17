@@ -18,7 +18,7 @@ import {
   listCvProfilesByUser,
 } from "@/db/repository";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
-import { resolveViewerEntitlements } from "@/lib/entitlements";
+import { hasJobApplyAccess, resolveViewerEntitlements } from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJob } from "@/lib/i18n/data-en";
 import { resolveJobContactEmail } from "@/lib/job-email";
@@ -68,7 +68,7 @@ export async function JobDetailView({
   let canApplyDirect = false;
   try {
     const entitlements = await resolveViewerEntitlements();
-    canApplyDirect = entitlements.canApplyDirect;
+    canApplyDirect = hasJobApplyAccess(entitlements, rawJob.id, rawJob.slug);
     if (entitlements.user) {
       initialUser = {
         fullName: entitlements.user.fullName,

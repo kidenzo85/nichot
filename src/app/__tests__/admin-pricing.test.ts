@@ -407,5 +407,42 @@ describe("Administration Centralisée des Tarifs (/api/v1/admin/pricing)", () =>
     const bulkOppJson = await bulkOppRes.json();
     expect(bulkOppJson.data.opportunities.length).toBeGreaterThan(5);
     expect(bulkOppJson.data.opportunities[0].guidePriceEur).toBe(18);
+
+    // 5. Paiement à l'acte (cv_single, simulator_single) & Abonnement Mensuel (monthly_pass)
+    const singlePatch = await pricingPatch(
+      new Request("http://localhost/api/v1/admin/pricing", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_platform",
+          products: {
+            cv_single: { eur: 4, xaf: 2500 },
+            monthly_pass: { eur: 22, xaf: 14500 },
+          },
+        }),
+      })
+    );
+    expect(singlePatch.status).toBe(200);
+    const singlePatchJson = await singlePatch.json();
+    expect(singlePatchJson.data.pricing.products.cv_single.eur).toBe(4);
+    expect(singlePatchJson.data.pricing.products.monthly_pass.eur).toBe(22);
+
+    const cvSingleCheckout = await checkoutPost(
+      new Request("http://localhost/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "cv_single",
+          productRef: "cv_single",
+          email: "single.cv@nichot.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+        }),
+      })
+    );
+    expect(cvSingleCheckout.status).toBe(201);
+    const cvSingleJson = await cvSingleCheckout.json();
+    expect(cvSingleJson.data.order.amountXaf).toBe(2500);
+    expect(cvSingleJson.data.unlocked).toBe(true);
   });
 });

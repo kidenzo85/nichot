@@ -19,6 +19,8 @@ export interface ViewerEntitlements {
   hasAllAccessPass: boolean;
   cvCreditsRemaining: number;
   unlockedProgramSlugs: string[];
+  unlockedJobRefs: string[];
+  unlockedSimulatorSlugs: string[];
   guestPaidOrders: OrderRecord[];
   canExportCv: boolean;
   canApplyDirect: boolean;
@@ -106,7 +108,7 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
 
   const isAdmin = Boolean(user && isAdminRole(user.role));
   const hasGuestAllAccess = guestPaidOrders.some(
-    (o) => o.productType === "horizon_pass"
+    (o) => o.productType === "horizon_pass" || o.productType === "monthly_pass"
   );
   const hasAllAccessPass = Boolean(user?.hasAllAccessPass || hasGuestAllAccess);
 
@@ -118,11 +120,35 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
 
   const cvCreditsRemaining = (user?.cvCredits ?? 0) + guestRemainingCredits;
 
+  const rawUserSlugs = user?.unlockedProgramSlugs ?? [];
   const unlockedProgramSlugs = Array.from(
     new Set([
-      ...(user?.unlockedProgramSlugs ?? []),
+      ...rawUserSlugs.filter((s) => !s.startsWith("job:") && !s.startsWith("sim:")),
       ...guestPaidOrders
-        .filter((o) => o.productType === "program_pack")
+        .filter((o) => o.productType === "program_pack" || o.productType === "opportunity_pack")
+        .map((o) => o.productRef),
+    ])
+  );
+
+  const unlockedJobRefs = Array.from(
+    new Set([
+      ...rawUserSlugs
+        .filter((s) => s.startsWith("job:"))
+        .map((s) => s.slice(4)),
+      ...guestPaidOrders
+        .filter((o) => o.productType === "job_apply_single")
+        .map((o) => o.productRef),
+    ])
+  );
+
+  const unlockedSimulatorSlugs = Array.from(
+    new Set([
+      ...unlockedProgramSlugs,
+      ...rawUserSlugs
+        .filter((s) => s.startsWith("sim:"))
+        .map((s) => s.slice(4)),
+      ...guestPaidOrders
+        .filter((o) => o.productType === "simulator_single")
         .map((o) => o.productRef),
     ])
   );
@@ -132,8 +158,7 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     isAdmin ||
     hasAllAccessPass ||
     cvCreditsRemaining > 0 ||
-    unlockedProgramSlugs.length > 0 ||
-    guestPaidOrders.length > 0;
+    unlockedProgramSlugs.length > 0;
 
   return {
     user,
@@ -141,6 +166,8 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     hasAllAccessPass,
     cvCreditsRemaining,
     unlockedProgramSlugs,
+    unlockedJobRefs,
+    unlockedSimulatorSlugs,
     guestPaidOrders,
     canExportCv,
     canApplyDirect,
@@ -155,6 +182,29 @@ export function hasProgramOrOpportunityAccess(
     entitlements.isAdmin ||
     entitlements.hasAllAccessPass ||
     entitlements.unlockedProgramSlugs.includes(slug)
+  );
+}
+
+export function hasJobApplyAccess(
+  entitlements: ViewerEntitlements,
+  ...jobRefs: (string | undefined | null)[]
+): boolean {
+  if (entitlements.canApplyDirect) return true;
+  if (entitlements.unlockedJobRefs.includes("general")) return true;
+  return jobRefs.some(
+    (ref) => Boolean(ref && entitlements.unlockedJobRefs.includes(ref))
+  );
+}
+
+export function hasSimulatorAccess(
+  entitlements: ViewerEntitlements,
+  slug: string
+): boolean {
+  return (
+    entitlements.isAdmin ||
+    entitlements.hasAllAccessPass ||
+    entitlements.unlockedSimulatorSlugs.includes(slug) ||
+    entitlements.unlockedSimulatorSlugs.includes("general")
   );
 }
 

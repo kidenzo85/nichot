@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
-import type { ImmigrationProgramRecord } from "@/types/domain";
+import type { ImmigrationProgramRecord, PlatformPricingConfig } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -18,6 +18,7 @@ interface ProgramCopilotClientProps {
   isLoggedIn: boolean;
   defaultEmail?: string;
   creditsGranted?: number;
+  pricing?: PlatformPricingConfig;
 }
 
 export function ProgramCopilotClient({
@@ -27,11 +28,20 @@ export function ProgramCopilotClient({
   isLoggedIn,
   defaultEmail = "",
   creditsGranted = DEFAULT_PRODUCT_TARIFFS.program_pack.creditsGranted,
+  pricing = DEFAULT_PLATFORM_PRICING,
 }: ProgramCopilotClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const guidePriceLabel = formatTariff(program.guidePriceEur, program.guidePriceXaf);
+  const monthlyPriceLabel = formatTariff(
+    pricing.products.monthly_pass.eur,
+    pricing.products.monthly_pass.xaf
+  );
+  const horizonPriceLabel = formatTariff(
+    pricing.products.horizon_pass.eur,
+    pricing.products.horizon_pass.xaf
+  );
   const [unlocked, setUnlocked] = useState(initialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(initialCompletedSteps);
   const [savingStep, setSavingStep] = useState(false);
@@ -48,6 +58,9 @@ export function ProgramCopilotClient({
   const [showEligResult, setShowEligResult] = useState(false);
 
   // Déblocage express
+  const [checkoutPlan, setCheckoutPlan] = useState<
+    "program_pack" | "monthly_pass" | "horizon_pass"
+  >("program_pack");
   const [checkoutEmail, setCheckoutEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -155,8 +168,8 @@ export function ProgramCopilotClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productType: "program_pack",
-          productRef: program.slug,
+          productType: checkoutPlan,
+          productRef: checkoutPlan === "program_pack" ? program.slug : checkoutPlan,
           email: checkoutEmail || "candidat@nichot.com",
           currency,
           paymentMethod,
@@ -557,6 +570,48 @@ export function ProgramCopilotClient({
               </div>
 
               <form onSubmit={handleUnlockCheckout} className="space-y-3 lg:col-span-5">
+                <div className="grid gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutPlan("program_pack")}
+                    className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                      checkoutPlan === "program_pack"
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{isEn ? "This pathway only (one-time)" : "Cette procédure seule (à l'acte)"}</span>
+                      <span className="font-extrabold">{guidePriceLabel}</span>
+                    </div>
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutPlan("monthly_pass")}
+                      className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                        checkoutPlan === "monthly_pass"
+                          ? "bg-amber-400 text-slate-900"
+                          : "bg-white/15 text-white"
+                      }`}
+                    >
+                      <span className="block">{isEn ? "Monthly All-Access" : "Abo. Mensuel"}</span>
+                      <span className="block font-extrabold">{monthlyPriceLabel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutPlan("horizon_pass")}
+                      className={`min-h-[48px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                        checkoutPlan === "horizon_pass"
+                          ? "bg-amber-400 text-slate-900"
+                          : "bg-white/15 text-white"
+                      }`}
+                    >
+                      <span className="block">{isEn ? "Horizon 3-Mo Pass" : "Pass Horizon 3 mois"}</span>
+                      <span className="block font-extrabold">{horizonPriceLabel}</span>
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="email"
                   required
@@ -600,9 +655,17 @@ export function ProgramCopilotClient({
                     ? isEn
                       ? "Processing..."
                       : "Validation en cours..."
-                    : isEn
-                      ? `Unlock now (${guidePriceLabel})`
-                      : `Débloquer maintenant (${guidePriceLabel})`}
+                    : (() => {
+                        const activeLabel =
+                          checkoutPlan === "program_pack"
+                            ? guidePriceLabel
+                            : checkoutPlan === "monthly_pass"
+                              ? monthlyPriceLabel
+                              : horizonPriceLabel;
+                        return isEn
+                          ? `Unlock now (${activeLabel})`
+                          : `Débloquer maintenant (${activeLabel})`;
+                      })()}
                 </button>
               </form>
             </div>

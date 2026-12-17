@@ -10,10 +10,18 @@ import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import type { PlatformPricingConfig } from "@/types/domain";
 
-type CheckoutPlanId = "cv_pro" | "horizon_pass" | "expert_review";
+type CheckoutPlanId =
+  | "cv_single"
+  | "job_apply_single"
+  | "simulator_single"
+  | "cv_pro"
+  | "monthly_pass"
+  | "horizon_pass"
+  | "expert_review";
 
 interface DisplayPlan {
   id: CheckoutPlanId;
+  group: "single" | "pack";
   name: string;
   badge: string;
   priceEur: number;
@@ -27,7 +35,11 @@ function buildPlansForLocale(
   pricing: PlatformPricingConfig,
   isEn: boolean
 ): DisplayPlan[] {
+  const cvSingle = pricing.products.cv_single;
+  const jobSingle = pricing.products.job_apply_single;
+  const simSingle = pricing.products.simulator_single;
   const cv = pricing.products.cv_pro;
+  const monthly = pricing.products.monthly_pass;
   const horizon = pricing.products.horizon_pass;
   const expert = pricing.products.expert_review;
 
@@ -42,7 +54,71 @@ function buildPlansForLocale(
 
   const all: Array<DisplayPlan & { enabled: boolean }> = [
     {
+      id: "cv_single",
+      group: "single",
+      enabled: cvSingle.enabled,
+      name: isEn ? cvSingle.labelEn : cvSingle.labelFr,
+      badge: isEn ? cvSingle.badgeEn : cvSingle.badgeFr,
+      priceEur: cvSingle.eur,
+      priceXaf: cvSingle.xaf,
+      summary: isEn ? cvSingle.summaryEn : cvSingle.summaryFr,
+      features: isEn
+        ? [
+            "1 watermark-free ATS PDF resume",
+            "Matching tailored cover letter",
+            "No pack or recurring subscription required",
+          ]
+        : [
+            "1 CV PDF haute qualité sans filigrane",
+            "Lettre de motivation correspondante incluse",
+            "Paiement unique sans pack ni abonnement",
+          ],
+    },
+    {
+      id: "job_apply_single",
+      group: "single",
+      enabled: jobSingle.enabled,
+      name: isEn ? jobSingle.labelEn : jobSingle.labelFr,
+      badge: isEn ? jobSingle.badgeEn : jobSingle.badgeFr,
+      priceEur: jobSingle.eur,
+      priceXaf: jobSingle.xaf,
+      summary: isEn ? jobSingle.summaryEn : jobSingle.summaryFr,
+      features: isEn
+        ? [
+            "Direct automated application email with CV",
+            "Status tracked in your account dashboard",
+            "One-time fee for a single targeted opening",
+          ]
+        : [
+            "Envoi direct automatisé au recruteur avec CV joint",
+            "Suivi du statut dans Mon Espace",
+            "Paiement à l'acte sans abonnement",
+          ],
+    },
+    {
+      id: "simulator_single",
+      group: "single",
+      enabled: simSingle.enabled,
+      name: isEn ? simSingle.labelEn : simSingle.labelFr,
+      badge: isEn ? simSingle.badgeEn : simSingle.badgeFr,
+      priceEur: simSingle.eur,
+      priceXaf: simSingle.xaf,
+      summary: isEn ? simSingle.summaryEn : simSingle.summaryFr,
+      features: isEn
+        ? [
+            "Line-by-line official fee breakdown",
+            "Airfare & proof-of-funds calculation",
+            "One-time unlock for 1 immigration pathway",
+          ]
+        : [
+            "Ventilation poste par poste des frais officiels",
+            "Calcul billets d'avion et preuve de fonds",
+            "Déblocage ponctuel pour 1 simulation",
+          ],
+    },
+    {
       id: "cv_pro",
+      group: "pack",
       enabled: cv.enabled,
       name: isEn ? cv.labelEn : cv.labelFr,
       badge: isEn ? cv.badgeEn : cv.badgeFr,
@@ -66,13 +142,37 @@ function buildPlansForLocale(
           ],
     },
     {
+      id: "monthly_pass",
+      group: "pack",
+      enabled: monthly.enabled,
+      name: isEn ? monthly.labelEn : monthly.labelFr,
+      badge: isEn ? monthly.badgeEn : monthly.badgeFr,
+      priceEur: monthly.eur,
+      priceXaf: monthly.xaf,
+      highlighted: true,
+      summary: isEn ? monthly.summaryEn : monthly.summaryFr,
+      features: isEn
+        ? [
+            `${monthly.creditsGranted} ATS resume generations + direct job applications`,
+            "Unlimited guided visa checklists & auto-tracking (1 month)",
+            "Full simulator cost breakdowns & official letter templates",
+            "Clear 1-month pass, zero surprise auto-charge",
+          ]
+        : [
+            `${monthly.creditsGranted} CV ATS + candidatures directes illimitées`,
+            "Accès complet à toutes les procédures et auto-suivi (1 mois)",
+            "Simulateur de coûts détaillé et modèles de lettres officielles",
+            "Accès mensuel clair sans frais cachés",
+          ],
+    },
+    {
       id: "horizon_pass",
+      group: "pack",
       enabled: horizon.enabled,
       name: `${isEn ? horizon.labelEn : horizon.labelFr}${isEn ? durationEn : durationFr}`,
       badge: isEn ? horizon.badgeEn : horizon.badgeFr,
       priceEur: horizon.eur,
       priceXaf: horizon.xaf,
-      highlighted: true,
       summary: isEn
         ? `Unlocks ALL countries and ALL guided visa checklists plus ${horizon.creditsGranted} tailored resume credits.`
         : `Débloque TOUS les pays et TOUTES les procédures guidées + ${horizon.creditsGranted} crédits CV ciblés.`,
@@ -92,6 +192,7 @@ function buildPlansForLocale(
     },
     {
       id: "expert_review",
+      group: "pack",
       enabled: expert.enabled,
       name: isEn ? expert.labelEn : expert.labelFr,
       badge: isEn ? expert.badgeEn : expert.badgeFr,
@@ -241,23 +342,99 @@ export function PricingCheckoutClient({
   };
 
   const activePlan = plans.find((p) => p.id === selectedPlan) || plans[0];
+  const singlePlans = plans.filter((p) => p.group === "single");
+  const packPlans = plans.filter((p) => p.group === "pack");
 
   return (
     <div className="space-y-10">
-      <div className="grid gap-6 lg:grid-cols-3">
-        {plans.map((plan) => {
-          const isSelected = activePlan.id === plan.id;
-          return (
-            <div
-              key={plan.id}
-              className={`flex flex-col justify-between rounded-3xl border p-6 transition ${
-                plan.highlighted
-                  ? "border-[#0F2A4A] bg-white shadow-lg"
-                  : "border-slate-200 bg-white shadow-xs"
-              } ${isSelected ? "ring-3 ring-[#0D9488]" : ""}`}
-            >
-              <div>
-                <span
+      {singlePlans.length > 0 && (
+        <section className="space-y-4">
+          <div>
+            <span className="inline-flex items-center rounded-full bg-teal-50 px-3 py-1 text-xs font-extrabold text-[#0F766E]">
+              {isEn ? "Pay-per-action (no subscription)" : "Paiement à l'acte (sans abonnement)"}
+            </span>
+            <h2 className="mt-1.5 font-display text-xl font-extrabold text-[#0F2A4A]">
+              {isEn
+                ? "Need just one resume, one direct application, or one cost breakdown?"
+                : "Besoin uniquement d'un CV, d'une candidature ou d'une simulation ?"}
+            </h2>
+          </div>
+          <div className="grid gap-5 md:grid-cols-3">
+            {singlePlans.map((plan) => {
+              const isSelected = activePlan.id === plan.id;
+              return (
+                <div
+                  key={plan.id}
+                  className={`flex flex-col justify-between rounded-3xl border bg-white p-5 transition ${
+                    isSelected ? "border-[#0D9488] ring-3 ring-[#0D9488] shadow-md" : "border-slate-200 shadow-xs"
+                  }`}
+                >
+                  <div>
+                    <span className="inline-block rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
+                      {plan.badge}
+                    </span>
+                    <h3 className="mt-2.5 font-display text-lg font-extrabold text-[#0F2A4A]">
+                      {plan.name}
+                    </h3>
+                    <p className="mt-2 flex flex-wrap items-baseline gap-2">
+                      <span className="font-display text-2xl font-extrabold text-[#0F2A4A]">
+                        {formatTariff(plan.priceEur, plan.priceXaf)}
+                      </span>
+                    </p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600">{plan.summary}</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
+                      {plan.features.map((f) => (
+                        <li key={f} className="flex items-start gap-2">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9488]" aria-hidden="true" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`mt-5 min-h-[48px] w-full rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                      isSelected
+                        ? "bg-[#0F2A4A] text-white"
+                        : "border border-slate-300 bg-white text-[#0F2A4A] hover:bg-slate-50"
+                    }`}
+                  >
+                    {isSelected
+                      ? isEn
+                        ? "✓ Selected"
+                        : "✓ Sélectionné"
+                      : isEn
+                        ? "Choose one-time option"
+                        : "Choisir à l'acte"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="space-y-4">
+        <div>
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-extrabold text-[#0F2A4A]">
+            {isEn ? "Packs & All-Access Subscriptions" : "Packs & Abonnements Tout-Accès"}
+          </span>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {packPlans.map((plan) => {
+            const isSelected = activePlan.id === plan.id;
+            return (
+              <div
+                key={plan.id}
+                className={`flex flex-col justify-between rounded-3xl border p-6 transition ${
+                  plan.highlighted
+                    ? "border-[#0F2A4A] bg-white shadow-lg"
+                    : "border-slate-200 bg-white shadow-xs"
+                } ${isSelected ? "ring-3 ring-[#0D9488]" : ""}`}
+              >
+                <div>
+                  <span
                   className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
                     plan.highlighted
                       ? "bg-amber-100 text-amber-900"
@@ -305,6 +482,7 @@ export function PricingCheckoutClient({
           );
         })}
       </div>
+      </section>
 
       {/* Formulaire de règlement rapide */}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">

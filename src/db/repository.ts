@@ -2690,7 +2690,20 @@ export async function updatePlatformPricingConfig(params: {
   const nowIso = new Date().toISOString();
 
   const mergedProducts: Partial<Record<TariffProductKey, Partial<ProductTariffConfig>>> = {
+    cv_single: { ...current.products.cv_single, ...(params.products?.cv_single ?? {}) },
     cv_pro: { ...current.products.cv_pro, ...(params.products?.cv_pro ?? {}) },
+    job_apply_single: {
+      ...current.products.job_apply_single,
+      ...(params.products?.job_apply_single ?? {}),
+    },
+    simulator_single: {
+      ...current.products.simulator_single,
+      ...(params.products?.simulator_single ?? {}),
+    },
+    monthly_pass: {
+      ...current.products.monthly_pass,
+      ...(params.products?.monthly_pass ?? {}),
+    },
     horizon_pass: { ...current.products.horizon_pass, ...(params.products?.horizon_pass ?? {}) },
     expert_review: { ...current.products.expert_review, ...(params.products?.expert_review ?? {}) },
     program_pack: { ...current.products.program_pack, ...(params.products?.program_pack ?? {}) },

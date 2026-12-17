@@ -7,6 +7,22 @@ import type {
 } from "@/types/domain";
 
 export const DEFAULT_PRODUCT_TARIFFS: Record<TariffProductKey, ProductTariffConfig> = {
+  cv_single: {
+    key: "cv_single",
+    eur: 3,
+    xaf: 2000,
+    creditsGranted: 1,
+    durationMonths: null,
+    enabled: true,
+    labelFr: "CV Unique à l'acte (1 CV + lettre)",
+    labelEn: "Single Resume Pay-Per-Use (1 CV + letter)",
+    badgeFr: "Paiement à l'acte",
+    badgeEn: "Pay once, 1 CV",
+    summaryFr:
+      "Débloque uniquement ton CV actuel (PDF haute qualité sans filigrane + lettre de motivation), sans abonnement.",
+    summaryEn:
+      "Unlocks only your current resume (clean print-ready PDF + cover letter), with no subscription.",
+  },
   cv_pro: {
     key: "cv_pro",
     eur: 8,
@@ -16,12 +32,60 @@ export const DEFAULT_PRODUCT_TARIFFS: Record<TariffProductKey, ProductTariffConf
     enabled: true,
     labelFr: "Pass CV Pro",
     labelEn: "Resume Pro Pass",
-    badgeFr: "Idéal pour postuler vite",
-    badgeEn: "Best for rapid applications",
+    badgeFr: "Pack 10 CV",
+    badgeEn: "10-CV Pack",
     summaryFr:
-      "Générations de CV adaptés à chaque pays et à chaque offre d'emploi + lettres.",
+      "Générations de 10 CV adaptés à chaque pays et à chaque offre d'emploi + lettres + candidatures directes.",
     summaryEn:
-      "Country-standard ATS resume generations and tailored cover letters.",
+      "10 country-standard ATS resume generations, tailored cover letters, and direct applications.",
+  },
+  job_apply_single: {
+    key: "job_apply_single",
+    eur: 2,
+    xaf: 1500,
+    creditsGranted: 0,
+    durationMonths: null,
+    enabled: true,
+    labelFr: "Candidature Directe Unique (1 offre)",
+    labelEn: "Single Direct Application (1 job)",
+    badgeFr: "Paiement à l'acte",
+    badgeEn: "One-time action",
+    summaryFr:
+      "Envoie ton dossier et ton CV structuré directement au recruteur pour cette offre d'emploi uniquement.",
+    summaryEn:
+      "Sends your tailored application and resume directly to the recruiter for this specific job only.",
+  },
+  simulator_single: {
+    key: "simulator_single",
+    eur: 2,
+    xaf: 1500,
+    creditsGranted: 0,
+    durationMonths: null,
+    enabled: true,
+    labelFr: "Détail Budget Unique (1 simulation)",
+    labelEn: "Single Cost Breakdown (1 pathway)",
+    badgeFr: "Paiement à l'acte",
+    badgeEn: "One-time breakdown",
+    summaryFr:
+      "Débloque la ventilation poste par poste (visa, billets, équivalences, preuve de fonds) de cette simulation.",
+    summaryEn:
+      "Unlocks the line-by-line cost breakdown (visa fees, flight, assessments, proof of funds) for this pathway.",
+  },
+  monthly_pass: {
+    key: "monthly_pass",
+    eur: 19,
+    xaf: 12500,
+    creditsGranted: 30,
+    durationMonths: 1,
+    enabled: true,
+    labelFr: "Abonnement Mensuel Tout-Accès",
+    labelEn: "Monthly All-Access Subscription",
+    badgeFr: "1 mois illimité",
+    badgeEn: "1-Month All-Access",
+    summaryFr:
+      "Accès complet pendant 1 mois : CV et candidatures directes, procédures guidées, simulateur et auto-suivi.",
+    summaryEn:
+      "Full 1-month access to resume exports, direct job applications, guided visa checklists, and cost breakdowns.",
   },
   horizon_pass: {
     key: "horizon_pass",
@@ -101,7 +165,11 @@ export function cloneDefaultPlatformPricing(): PlatformPricingConfig {
   return {
     id: "default",
     products: {
+      cv_single: { ...DEFAULT_PRODUCT_TARIFFS.cv_single },
       cv_pro: { ...DEFAULT_PRODUCT_TARIFFS.cv_pro },
+      job_apply_single: { ...DEFAULT_PRODUCT_TARIFFS.job_apply_single },
+      simulator_single: { ...DEFAULT_PRODUCT_TARIFFS.simulator_single },
+      monthly_pass: { ...DEFAULT_PRODUCT_TARIFFS.monthly_pass },
       horizon_pass: { ...DEFAULT_PRODUCT_TARIFFS.horizon_pass },
       expert_review: { ...DEFAULT_PRODUCT_TARIFFS.expert_review },
       program_pack: { ...DEFAULT_PRODUCT_TARIFFS.program_pack },
@@ -126,7 +194,11 @@ export function normalizePricingConfig(
   if (!raw) return base;
 
   const keys: TariffProductKey[] = [
+    "cv_single",
     "cv_pro",
+    "job_apply_single",
+    "simulator_single",
+    "monthly_pass",
     "horizon_pass",
     "expert_review",
     "program_pack",
@@ -215,8 +287,12 @@ export function getStartingPriceEur(pricing: PlatformPricingConfig): {
   xaf: number;
 } {
   const candidates = [
+    pricing.products.job_apply_single,
+    pricing.products.simulator_single,
+    pricing.products.cv_single,
     pricing.products.cv_pro,
     pricing.products.opportunity_pack,
+    pricing.products.monthly_pass,
     pricing.products.program_pack,
     pricing.products.horizon_pass,
     pricing.products.expert_review,

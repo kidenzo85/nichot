@@ -1,6 +1,7 @@
-import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
+import { getPlatformPricingConfig, listCountries, listOpportunities, listPrograms } from "@/db/repository";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import { resolveViewerEntitlements } from "@/lib/entitlements";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizeOpportunities } from "@/lib/opportunities-ui";
@@ -20,12 +21,13 @@ export async function SimulatorView({
   geo?: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, rawOpportunities, detected, entitlements] = await Promise.all([
+  const [rawCountries, rawPrograms, rawOpportunities, detected, entitlements, pricing] = await Promise.all([
     listCountries(),
     listPrograms(),
     listOpportunities(),
     detectVisitorCountryFromServer(geo),
     resolveViewerEntitlements().catch(() => null),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
@@ -108,8 +110,10 @@ export async function SimulatorView({
         opportunities={opportunities}
         initialProgramSlug={program}
         initialDepartureZone={visitorOption.departureZone}
-        unlockedSlugs={entitlements?.unlockedProgramSlugs ?? []}
+        unlockedSlugs={entitlements?.unlockedSimulatorSlugs ?? []}
         hasAllAccessPass={Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin)}
+        pricing={pricing}
+        defaultEmail={entitlements?.user?.email || ""}
       />
     </div>
   );

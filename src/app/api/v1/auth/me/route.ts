@@ -11,7 +11,7 @@ export async function GET() {
     return apiError("UNAUTHORIZED", "Connexion requise.", 401);
   }
 
-  const user = await getUserById(session.userId);
+  const user = await getUserById(session.userId, { bypassCache: true });
   if (!user) {
     return apiError("UNAUTHORIZED", "Session expirée.", 401);
   }

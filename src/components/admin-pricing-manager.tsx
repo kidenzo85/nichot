@@ -54,7 +54,11 @@ interface AdminPricingManagerProps {
 }
 
 const PRODUCT_ORDER: TariffProductKey[] = [
+  "cv_single",
+  "job_apply_single",
+  "simulator_single",
   "cv_pro",
+  "monthly_pass",
   "horizon_pass",
   "expert_review",
   "program_pack",

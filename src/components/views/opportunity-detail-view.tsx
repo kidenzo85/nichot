@@ -297,6 +297,7 @@ export async function OpportunityDetailView({
         initialCompletedSteps={progress?.completedSteps ?? []}
         isLoggedIn={Boolean(entitlements?.user)}
         defaultEmail={entitlements?.user?.email || ""}
+        pricing={pricing}
       />
 
       {/* FAQ */}
