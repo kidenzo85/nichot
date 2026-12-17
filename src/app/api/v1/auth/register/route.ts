@@ -147,7 +147,7 @@ export async function POST(request: Request) {
       profession: parsed.data.profession.trim(),
       experienceYears: parsed.data.experienceYears,
       languages: parsed.data.languages,
-      cvCredits: 1,
+      cvCredits: 0,
       hasAllAccessPass: isInitialSuperAdmin,
       unlockedProgramSlugs: [],
       emailVerified: false,

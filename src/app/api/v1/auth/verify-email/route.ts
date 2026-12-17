@@ -8,6 +8,7 @@ import {
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { checkRateLimit, getClientIp, VERIFY_IP_LIMIT } from "@/lib/anti-spam";
 import { clearAdminGateCookie, setSessionCookie, toPublicUser } from "@/lib/auth";
+import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
 import {
   isValidOtpFormat,
   normalizeOtpCode,
@@ -129,7 +130,8 @@ export async function POST(request: Request) {
       return apiError("NOT_FOUND", "Compte introuvable.", 404);
     }
 
-    const verifiedUser = await ensureInitialSuperAdminForUser(verifiedRaw);
+    const verifiedBase = await ensureInitialSuperAdminForUser(verifiedRaw);
+    const verifiedUser = await claimPaidOrdersForUser(verifiedBase);
 
     await setSessionCookie({
       userId: verifiedUser.id,

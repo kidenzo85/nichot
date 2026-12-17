@@ -1,9 +1,12 @@
 import { notFound } from "next/navigation";
 import { checkNeonHealth } from "@/db";
 import {
+  getPlatformPricingConfig,
   getPlatformStats,
   getSyncSettings,
   getUserById,
+  listOpportunities,
+  listPrograms,
   listRecentOrders,
   listSyncLogs,
   listUsers,
@@ -64,13 +67,26 @@ export async function AdminView({ locale }: { locale: Locale }) {
 
   const isSuperAdmin = isSuperAdminRole(effectiveRole);
 
-  const [settings, logs, dbHealth, stats, recentOrders, rawUsers] = await Promise.all([
+  const [
+    settings,
+    logs,
+    dbHealth,
+    stats,
+    recentOrders,
+    rawUsers,
+    pricing,
+    programs,
+    opportunities,
+  ] = await Promise.all([
     getSyncSettings(),
     listSyncLogs(25),
     checkNeonHealth(),
     getPlatformStats(),
     listRecentOrders(20),
     isSuperAdmin ? listUsers() : Promise.resolve([]),
+    getPlatformPricingConfig({ bypassCache: true }),
+    listPrograms(undefined, { bypassCache: true }),
+    listOpportunities({}, { bypassCache: true }),
   ]);
 
   const emailStatus = getEmailServiceStatus();
@@ -109,8 +125,8 @@ export async function AdminView({ locale }: { locale: Locale }) {
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {isEn
-            ? "Manage automatic sync intervals (every X minutes), publish bilingual jobs or guides, and track revenue."
-            : "Pilote la fréquence de mise à jour automatique (« X minutes »), publie des offres ou articles du guide et suis les revenus."}
+            ? "Manage automatic sync intervals (every X minutes), platform pricing, bilingual jobs or guides, and revenue."
+            : "Pilote la fréquence de mise à jour automatique (« X minutes »), configure tous les tarifs, publie des offres ou articles et suis les revenus."}
         </p>
       </header>
 
@@ -134,6 +150,29 @@ export async function AdminView({ locale }: { locale: Locale }) {
           totalRevenueXaf: stats.totalRevenueXaf,
         }}
         initialOrders={recentOrders}
+        initialPricing={pricing}
+        initialProgramPricing={programs.map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          countrySlug: p.countrySlug,
+          name: p.name,
+          category: p.category,
+          isPaidGuide: p.isPaidGuide,
+          guidePriceEur: p.guidePriceEur,
+          guidePriceXaf: p.guidePriceXaf,
+          updatedAt: p.updatedAt,
+        }))}
+        initialOpportunityPricing={opportunities.map((o) => ({
+          id: o.id,
+          slug: o.slug,
+          countrySlug: o.countrySlug,
+          title: o.title,
+          category: o.category,
+          isPaidGuide: o.isPaidGuide ?? true,
+          guidePriceEur: o.guidePriceEur ?? pricing.products.opportunity_pack.eur,
+          guidePriceXaf: o.guidePriceXaf ?? pricing.products.opportunity_pack.xaf,
+          updatedAt: o.updatedAt,
+        }))}
       />
     </div>
   );

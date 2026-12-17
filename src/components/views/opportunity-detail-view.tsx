@@ -9,7 +9,17 @@ import {
   Plane,
   RefreshCw,
 } from "lucide-react";
-import { getCountryBySlug, getOpportunityBySlug } from "@/db/repository";
+import {
+  getCountryBySlug,
+  getOpportunityBySlug,
+  getPlatformPricingConfig,
+  getProcedureProgress,
+} from "@/db/repository";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import {
+  hasProgramOrOpportunityAccess,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry } from "@/lib/i18n/data-en";
 import {
@@ -36,10 +46,30 @@ export async function OpportunityDetailView({
     notFound();
   }
 
-  const rawCountry = await getCountryBySlug(rawOpp.countrySlug);
+  const [rawCountry, entitlements, pricing] = await Promise.all([
+    getCountryBySlug(rawOpp.countrySlug),
+    resolveViewerEntitlements().catch(() => null),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+  ]);
   const country = rawCountry ? localizeCountry(rawCountry, locale) : null;
   const opp = localizeOpportunity(rawOpp, locale);
   const catMeta = getOpportunityCategoryMeta(opp.category, locale);
+
+  const oppTariff = pricing.products.opportunity_pack;
+  const isPaidGuide = rawOpp.isPaidGuide ?? true;
+  const oppPriceEur =
+    typeof rawOpp.guidePriceEur === "number" ? rawOpp.guidePriceEur : oppTariff.eur;
+  const oppPriceXaf =
+    typeof rawOpp.guidePriceXaf === "number" ? rawOpp.guidePriceXaf : oppTariff.xaf;
+
+  const initialUnlocked =
+    !isPaidGuide ||
+    (oppPriceEur === 0 && oppPriceXaf === 0) ||
+    (entitlements ? hasProgramOrOpportunityAccess(entitlements, opp.slug) : false);
+  const progress =
+    initialUnlocked && entitlements?.user
+      ? await getProcedureProgress(entitlements.user.id, opp.slug)
+      : null;
 
   const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("opportunityDetail", locale, {
@@ -255,8 +285,19 @@ export async function OpportunityDetailView({
         </div>
       </section>
 
-      {/* Free interactive step-by-step checklist */}
-      <OpportunityChecklistClient opportunitySlug={opp.slug} steps={opp.steps} />
+      {/* Interactive step-by-step checklist (Step 1 free, full auto-tracking & templates premium) */}
+      <OpportunityChecklistClient
+        opportunitySlug={opp.slug}
+        opportunityTitle={opp.title}
+        steps={opp.steps}
+        priceEur={oppPriceEur}
+        priceXaf={oppPriceXaf}
+        creditsGranted={oppTariff.creditsGranted}
+        initialUnlocked={initialUnlocked}
+        initialCompletedSteps={progress?.completedSteps ?? []}
+        isLoggedIn={Boolean(entitlements?.user)}
+        defaultEmail={entitlements?.user?.email || ""}
+      />
 
       {/* FAQ */}
       {opp.faq.length > 0 && (

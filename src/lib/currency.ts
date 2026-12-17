@@ -1,7 +1,7 @@
 import type { CurrencyCode } from "@/types/domain";
 import type { Locale } from "@/lib/i18n/config";
 
-const EUR_TO_RATES: Record<CurrencyCode, number> = {
+export const DEFAULT_EUR_TO_RATES: Record<CurrencyCode, number> = {
   EUR: 1,
   XAF: 655.957,
   CAD: 1.48,
@@ -10,9 +10,10 @@ const EUR_TO_RATES: Record<CurrencyCode, number> = {
 
 export function convertFromEur(
   amountEur: number,
-  currency: CurrencyCode = "EUR"
+  currency: CurrencyCode = "EUR",
+  customRates?: Partial<Record<CurrencyCode, number>>
 ): number {
-  const rate = EUR_TO_RATES[currency] ?? 1;
+  const rate = customRates?.[currency] ?? DEFAULT_EUR_TO_RATES[currency] ?? 1;
   const converted = amountEur * rate;
 
   if (currency === "XAF") {
@@ -24,29 +25,56 @@ export function convertFromEur(
   return amountEur;
 }
 
-export function formatPriceFromEur(
-  amountEur: number,
+export function formatAmountInCurrency(
+  amount: number,
   currency: CurrencyCode = "EUR",
   locale: Locale = "fr"
 ): string {
-  const converted = convertFromEur(amountEur, currency);
-
   if (currency === "XAF") {
     return locale === "en"
-      ? `${converted.toLocaleString("en-US")} XAF`
-      : `${converted.toLocaleString("fr-FR")} FCFA`;
+      ? `${amount.toLocaleString("en-US")} XAF`
+      : `${amount.toLocaleString("fr-FR")} FCFA`;
   }
   if (currency === "CAD") {
     return locale === "en"
-      ? `CAD $${converted.toLocaleString("en-US")}`
-      : `${converted} $ CA`;
+      ? `CAD $${amount.toLocaleString("en-US")}`
+      : `${amount} $ CA`;
   }
   if (currency === "USD") {
     return locale === "en"
-      ? `USD $${converted.toLocaleString("en-US")}`
-      : `${converted} $ US`;
+      ? `USD $${amount.toLocaleString("en-US")}`
+      : `${amount} $ US`;
   }
-  return locale === "en" ? `€${amountEur}` : `${amountEur} €`;
+  return locale === "en" ? `€${amount}` : `${amount} €`;
+}
+
+export function formatPriceFromEur(
+  amountEur: number,
+  currency: CurrencyCode = "EUR",
+  locale: Locale = "fr",
+  customRates?: Partial<Record<CurrencyCode, number>>
+): string {
+  const converted = convertFromEur(amountEur, currency, customRates);
+  return formatAmountInCurrency(converted, currency, locale);
+}
+
+/**
+ * Formate un tarif plateforme en utilisant le montant exact en FCFA lorsqu'il est défini
+ * (afin que l'affichage FCFA corresponde au centime près au montant débité par SasPay).
+ */
+export function formatTariffPrice(params: {
+  eur: number;
+  xaf?: number | null;
+  currency?: CurrencyCode;
+  locale?: Locale;
+  rates?: Partial<Record<CurrencyCode, number>>;
+}): string {
+  const currency = params.currency ?? "EUR";
+  const locale = params.locale ?? "fr";
+  if (currency === "XAF" && typeof params.xaf === "number" && params.xaf >= 0) {
+    return formatAmountInCurrency(params.xaf, "XAF", locale);
+  }
+  return formatPriceFromEur(params.eur, currency, locale, params.rates);
 }
 
 export function formatRelativeMinutes(isoDate: string, locale: Locale = "fr"): string {

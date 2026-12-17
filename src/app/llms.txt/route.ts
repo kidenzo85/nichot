@@ -1,4 +1,5 @@
 import {
+  getPlatformPricingConfig,
   getPlatformStats,
   listBlogPostSummaries,
   listCountries,
@@ -6,6 +7,7 @@ import {
   listOpportunities,
   listPrograms,
 } from "@/db/repository";
+import { DEFAULT_PLATFORM_PRICING, getStartingPriceEur } from "@/lib/pricing-defaults";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizeOpportunities } from "@/lib/opportunities-ui";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -15,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteUrl = await resolveRequestSiteUrl();
-  const [countries, programs, opportunities, stats, multinationals, frPosts, enPosts] =
+  const [countries, programs, opportunities, stats, multinationals, frPosts, enPosts, pricing] =
     await Promise.all([
       listCountries(),
       listPrograms(),
@@ -24,7 +26,9 @@ export async function GET() {
       listMultinationalAlerts(),
       listBlogPostSummaries(false, "fr"),
       listBlogPostSummaries(false, "en"),
+      getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
     ]);
+  const startingPrice = getStartingPriceEur(pricing);
 
   const enCountries = localizeCountries(countries, "en");
   const enPrograms = localizePrograms(programs, "en");
@@ -49,12 +53,12 @@ export async function GET() {
     `- [Studio CV ATS (FR)](${siteUrl}/cv-studio) | [Resume Studio (EN)](${siteUrl}/en/cv-studio): Formatage de CV conforme aux standards de ${countries.length} pays (Canada sans photo, Europass Lituanie, UK, Allemagne, France, Espagne, Pays-Bas, Irlande, Suisse, Belgique, Luxembourg, Australie, Dubaï, Chine et Russie).`,
     `- [Offres d'emploi (FR)](${siteUrl}/emplois) | [Job Openings (EN)](${siteUrl}/en/jobs): ${stats.jobsCount}+ offres actives vérifiées avec option parrainage visa et postes locaux.`,
     `- [Multinationales (FR)](${siteUrl}/implantations) | [Multinational Watch (EN)](${siteUrl}/en/multinationals): ${multinationals.length} grands projets industriels, portuaires, cloud et énergie en recrutement actif.`,
-    `- [Tarifs & Packs (FR)](${siteUrl}/tarifs) | [Pricing & Packs (EN)](${siteUrl}/en/pricing) | [Machine-Readable Pricing](${siteUrl}/pricing.md): Packs autonomes dès €8 (5 200 FCFA) sans frais d'agence.`,
+    `- [Tarifs & Packs (FR)](${siteUrl}/tarifs) | [Pricing & Packs (EN)](${siteUrl}/en/pricing) | [Machine-Readable Pricing](${siteUrl}/pricing.md): Packs autonomes dès €${startingPrice.eur} (${startingPrice.xaf.toLocaleString("fr-FR")} FCFA) sans frais d'agence.`,
     "",
     "## Key Facts",
     `- Coverage: ${countries.length} countries, ${programs.length} official work-visa checklists, ${countries.length} ATS resume country standards, ${stats.jobsCount}+ verified jobs.`,
     "- Languages: Bilingual French (root `/`) and English (`/en/*`) with full bidirectional hreflang.",
-    "- Pricing: Job browsing, country guides, cost calculator, visa-free lookup, and blog guides are 100% free; optional passes start at €8.",
+    `- Pricing: Job browsing, country guides, cost calculator, visa-free lookup, and blog guides are 100% free; optional passes start at €${startingPrice.eur}.`,
     "- Official verification policy: Nichot does not sell visas or job contracts; every checklist cites official ministry portals.",
     "",
     `## Countries Covered (${countries.length} Corridors · FR & EN)`,

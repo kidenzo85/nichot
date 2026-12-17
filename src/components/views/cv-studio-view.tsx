@@ -1,12 +1,13 @@
 import {
-  getUserById,
+  getPlatformPricingConfig,
   listCountries,
   listJobs,
   listPrograms,
 } from "@/db/repository";
-import { getCurrentSession } from "@/lib/auth";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { resolveCountryStandard } from "@/lib/cv-standards";
+import { resolveViewerEntitlements } from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import {
   localizeCountries,
@@ -39,22 +40,23 @@ export async function CvStudioView({
 }) {
   const isEn = locale === "en";
 
-  const [rawJobs, rawPrograms, rawCountries, session, detectedVisitor] = await Promise.all([
+  const [rawJobs, rawPrograms, rawCountries, entitlements, detectedVisitor, pricing] = await Promise.all([
     listJobs(),
     listPrograms(),
     listCountries(),
-    getCurrentSession().catch(() => null),
+    resolveViewerEntitlements().catch(() => null),
     detectVisitorCountryFromServer().catch(() => ({
       slug: "cameroun",
       source: "default" as const,
     })),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
   ]);
 
   const jobs = localizeJobs(rawJobs, locale);
   const programs = localizePrograms(rawPrograms, locale);
   const countries = localizeCountries(rawCountries, locale);
 
-  const userRecord = session ? await getUserById(session.userId).catch(() => null) : null;
+  const userRecord = entitlements?.user ?? null;
   const initialUser = userRecord
     ? {
         fullName: userRecord.fullName,
@@ -65,6 +67,12 @@ export async function CvStudioView({
         languages: userRecord.languages,
       }
     : null;
+  const initialAccess = {
+    canExportCv: Boolean(entitlements?.canExportCv),
+    hasAllAccessPass: Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin),
+    cvCredits: entitlements?.cvCreditsRemaining ?? 0,
+    isLoggedIn: Boolean(userRecord),
+  };
 
   const matchedJob = jobId
     ? jobs.find((j) => j.id === jobId || j.slug === jobId) ?? null
@@ -164,6 +172,8 @@ export async function CvStudioView({
         initialProgramSlug={matchedProgram?.slug ?? program ?? null}
         initialProfession={profession ?? null}
         initialUser={initialUser}
+        initialAccess={initialAccess}
+        pricing={pricing}
       />
     </div>
   );

@@ -8,9 +8,10 @@ import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { SiteFooter } from "@/components/site-footer";
-import { getSyncSettings, getUserById } from "@/db/repository";
+import { getPlatformPricingConfig, getSyncSettings, getUserById } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { SEO_KEYWORDS_BY_LOCALE } from "@/lib/i18n/keywords";
 import { buildLanguageAlternates } from "@/lib/i18n/routes";
@@ -78,12 +79,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [locale, syncSettings, sessionResult, detectedVisitor] = await Promise.all([
+  const [locale, syncSettings, pricingConfig, sessionResult, detectedVisitor] = await Promise.all([
     getRequestLocale(),
     getSyncSettings().catch(() => ({
       intervalMinutes: 15,
       lastSyncAt: new Date().toISOString(),
     })),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
     getCurrentSession()
       .then(async (session) => {
         if (!session) return { session: null, sessionUser: null };
@@ -107,7 +109,7 @@ export default async function RootLayout({
       <body className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-slate-900 antialiased">
         <LocaleProvider locale={locale}>
           <NavigationFeedback />
-          <CurrencyProvider>
+          <CurrencyProvider initialRates={pricingConfig.exchangeRates}>
             <VisitorCountryProvider initialCountrySlug={detectedVisitor.slug}>
               <SiteHeader
                 syncIntervalMinutes={syncSettings.intervalMinutes}

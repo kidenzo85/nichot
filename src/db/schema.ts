@@ -11,8 +11,11 @@ import type {
   CvEducationItem,
   CvExperienceItem,
   CvLanguageItem,
+  ExchangeRatesConfig,
   FaqItem,
+  ProductTariffConfig,
   ProgramStep,
+  TariffProductKey,
 } from "@/types/domain";
 
 export const countries = pgTable("countries", {
@@ -135,7 +138,7 @@ export const users = pgTable("users", {
   profession: text("profession").notNull().default(""),
   experienceYears: integer("experience_years").notNull().default(2),
   languages: jsonb("languages").$type<string[]>().notNull(),
-  cvCredits: integer("cv_credits").notNull().default(1),
+  cvCredits: integer("cv_credits").notNull().default(0),
   hasAllAccessPass: boolean("has_all_access_pass").notNull().default(false),
   unlockedProgramSlugs: jsonb("unlocked_program_slugs").$type<string[]>().notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
@@ -201,6 +204,7 @@ export const orders = pgTable("orders", {
   externalTransactionId: text("external_transaction_id"),
   externalReference: text("external_reference"),
   checkoutUrl: text("checkout_url"),
+  consumedCredits: integer("consumed_credits").notNull().default(0),
   paidAt: timestamp("paid_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -219,6 +223,14 @@ export const syncSettings = pgTable("sync_settings", {
   lastSyncAt: timestamp("last_sync_at", { withTimezone: true }).notNull().defaultNow(),
   nextSyncAt: timestamp("next_sync_at", { withTimezone: true }).notNull().defaultNow(),
   lastStatus: text("last_status").notNull().default("success"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pricingSettings = pgTable("pricing_settings", {
+  id: text("id").primaryKey(),
+  products: jsonb("products").$type<Record<TariffProductKey, ProductTariffConfig>>().notNull(),
+  exchangeRates: jsonb("exchange_rates").$type<ExchangeRatesConfig>().notNull(),
+  updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -258,6 +270,9 @@ export const opportunities = pgTable("opportunities", {
   seoDescriptionEn: text("seo_description_en").notNull(),
   isFeatured: boolean("is_featured").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
+  isPaidGuide: boolean("is_paid_guide").notNull().default(true),
+  guidePriceEur: integer("guide_price_eur").notNull().default(15),
+  guidePriceXaf: integer("guide_price_xaf").notNull().default(9900),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

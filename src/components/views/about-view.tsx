@@ -7,8 +7,9 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { getPlatformStats } from "@/db/repository";
+import { getPlatformPricingConfig, getPlatformStats } from "@/db/repository";
 import { buildAboutJsonLd, getAboutContent } from "@/lib/about-content";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
@@ -17,15 +18,18 @@ import { JsonLd } from "@/components/json-ld";
 
 export async function AboutView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
-  const stats = await getPlatformStats();
-
-  const siteUrl = await resolveRequestSiteUrl();
-  const { faq, steps } = getAboutContent(locale);
+  const [stats, pricing, siteUrl] = await Promise.all([
+    getPlatformStats(),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+    resolveRequestSiteUrl(),
+  ]);
+  const { faq, steps } = getAboutContent(locale, pricing);
   const jsonLd = buildAboutJsonLd({
     siteUrl,
     countriesCount: stats.countriesCount,
     programsCount: stats.programsCount,
     locale,
+    pricing,
   });
 
   return (

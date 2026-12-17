@@ -2,18 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Mail, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Lock, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
+import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
-import type { CvProfileRecord, JobRecord } from "@/types/domain";
+import type {
+  CvProfileRecord,
+  JobRecord,
+  PlatformPricingConfig,
+} from "@/types/domain";
 
 interface JobApplyClientProps {
   job: JobRecord;
   contactEmail: string;
   initialUser: { fullName: string; email: string } | null;
   savedCvs: CvProfileRecord[];
+  canApplyDirect?: boolean;
+  pricing?: PlatformPricingConfig;
 }
 
 export function JobApplyClient({
@@ -21,11 +30,25 @@ export function JobApplyClient({
   contactEmail,
   initialUser,
   savedCvs,
+  canApplyDirect = false,
+  pricing = DEFAULT_PLATFORM_PRICING,
 }: JobApplyClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
+  const { currency, formatTariff } = useCurrency();
+  const cvProTariff = pricing.products.cv_pro;
+  const horizonTariff = pricing.products.horizon_pass;
+  const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
+  const horizonLabel = formatTariff(horizonTariff.eur, horizonTariff.xaf);
   const jobExpired = !job.isActive || isJobExpired(job.expiresAt);
   const expiryBadge = formatJobExpirationBadge(job.expiresAt, locale);
+
+  const [directUnlocked, setDirectUnlocked] = useState(canApplyDirect);
+  const [unlockEmail, setUnlockEmail] = useState(initialUser?.email || "");
+  const [unlockPlan, setUnlockPlan] = useState<"cv_pro" | "horizon_pass">("cv_pro");
+  const [unlockMethod, setUnlockMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [unlockLoading, setUnlockLoading] = useState(false);
+  const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
 
   const [candidateName, setCandidateName] = useState(initialUser?.fullName || "");
   const [candidateEmail, setCandidateEmail] = useState(initialUser?.email || "");
@@ -55,6 +78,86 @@ export function JobApplyClient({
       formStartedAtRef.current = Date.now();
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref");
+    if (!paymentRef) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setUnlockNotice(
+        isEn
+          ? `Checking payment (${paymentRef})...`
+          : `Vérification de ton paiement (${paymentRef})...`
+      );
+      void verifyCheckoutWithRetry(paymentRef).then((result) => {
+        if (!active || !result) return;
+        if (result.status === "paid" || result.unlocked) {
+          setDirectUnlocked(true);
+          setUnlockNotice(
+            isEn
+              ? `Payment confirmed (${result.referenceCode})! Direct application is now unlocked.`
+              : `Paiement confirmé (${result.referenceCode}) ! L'envoi direct de candidature est débloqué.`
+          );
+        } else {
+          setUnlockNotice(
+            isEn
+              ? `Payment (${result.referenceCode}) is still pending or incomplete.`
+              : `Le paiement (${result.referenceCode}) est encore en attente ou incomplet.`
+          );
+        }
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isEn]);
+
+  const handleUnlockDirectApply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlockLoading(true);
+    setUnlockNotice(null);
+    try {
+      const returnPath = localizedHref("jobDetail", locale, { slug: job.slug });
+      const res = await fetch("/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: unlockPlan,
+          productRef: unlockPlan,
+          email: unlockEmail || candidateEmail || "candidat@nichot.com",
+          currency,
+          paymentMethod: unlockMethod,
+          returnPath,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data?.checkoutUrl) {
+        window.location.assign(json.data.checkoutUrl);
+        return;
+      }
+      if (json.success) {
+        setDirectUnlocked(true);
+        setUnlockNotice(
+          isEn
+            ? `Payment confirmed (${json.data.order.referenceCode})! Direct application is unlocked.`
+            : `Paiement confirmé (${json.data.order.referenceCode}) ! Tu peux envoyer ta candidature.`
+        );
+      } else {
+        setUnlockNotice(
+          json.error?.message ||
+            (isEn ? "Unable to start payment." : "Impossible de lancer le paiement.")
+        );
+      }
+    } finally {
+      setUnlockLoading(false);
+    }
+  };
 
   const mailtoDirectHref = buildJobMailtoUrl({
     to: contactEmail,
@@ -265,6 +368,106 @@ export function JobApplyClient({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      ) : !directUnlocked ? (
+        <div className="mt-6 rounded-2xl border-2 border-[#0F2A4A] bg-gradient-to-br from-[#0F2A4A] to-[#1E3A5F] p-6 text-white sm:p-7">
+          <div className="grid items-center gap-6 lg:grid-cols-12">
+            <div className="space-y-2 lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-900">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                {isEn ? "Premium Direct Apply + Tailored CV" : "Envoi Direct Premium + CV Joint"}
+              </span>
+              <h3 className="font-display text-2xl font-extrabold text-white">
+                {isEn
+                  ? `Unlock automated application to ${job.company}`
+                  : `Débloque la candidature directe vers ${job.company}`}
+              </h3>
+              <p className="text-sm text-slate-200">
+                {isEn
+                  ? "Send your formatted resume directly from Nichot with instant email confirmation and application tracking. Included with Resume Pro Pass or Horizon Pass."
+                  : "Envoie ton CV formaté directement depuis Nichot avec accusé de réception et suivi dans Mon Espace. Inclus dans le Pass CV Pro ou le Pass Horizon."}
+              </p>
+              {unlockNotice && (
+                <p className="rounded-xl bg-white/15 p-3 text-xs font-bold text-amber-200">
+                  {unlockNotice}
+                </p>
+              )}
+            </div>
+
+            <form onSubmit={handleUnlockDirectApply} className="space-y-3 lg:col-span-5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUnlockPlan("cv_pro")}
+                  className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                    unlockPlan === "cv_pro"
+                      ? "bg-amber-400 text-slate-900"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  <span className="block">{isEn ? cvProTariff.labelEn : cvProTariff.labelFr}</span>
+                  <span className="block font-extrabold">{cvProLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUnlockPlan("horizon_pass")}
+                  className={`min-h-[52px] rounded-xl p-2.5 text-left text-xs font-bold ${
+                    unlockPlan === "horizon_pass"
+                      ? "bg-amber-400 text-slate-900"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  <span className="block">{isEn ? horizonTariff.labelEn : horizonTariff.labelFr}</span>
+                  <span className="block font-extrabold">{horizonLabel}</span>
+                </button>
+              </div>
+              <input
+                type="email"
+                required
+                value={unlockEmail}
+                onChange={(e) => setUnlockEmail(e.target.value)}
+                placeholder={isEn ? "Your email address" : "Ton adresse e-mail"}
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUnlockMethod("mobile_money")}
+                  className={`min-h-[44px] rounded-xl px-3 text-xs font-bold ${
+                    unlockMethod === "mobile_money"
+                      ? "bg-[#0D9488] text-white"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  Mobile Money
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUnlockMethod("card")}
+                  className={`min-h-[44px] rounded-xl px-3 text-xs font-bold ${
+                    unlockMethod === "card"
+                      ? "bg-[#0D9488] text-white"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  {isEn ? "Bank Card" : "Carte Bancaire"}
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={unlockLoading}
+                className="min-h-[54px] w-full rounded-xl bg-[#D97706] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
+              >
+                {unlockLoading
+                  ? isEn
+                    ? "Redirecting..."
+                    : "Ouverture du paiement..."
+                  : isEn
+                    ? `Unlock direct apply (${unlockPlan === "cv_pro" ? cvProLabel : horizonLabel})`
+                    : `Débloquer la candidature (${unlockPlan === "cv_pro" ? cvProLabel : horizonLabel})`}
+              </button>
+            </form>
           </div>
         </div>
       ) : (

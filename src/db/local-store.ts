@@ -11,6 +11,7 @@ import type {
   MultinationalAlertRecord,
   OpportunityRecord,
   OrderRecord,
+  PlatformPricingConfig,
   ProcedureProgressRecord,
   SyncLogRecord,
   SyncSettingsRecord,
@@ -22,6 +23,10 @@ import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
+import {
+  cloneDefaultPlatformPricing,
+  normalizePricingConfig,
+} from "@/lib/pricing-defaults";
 
 export interface LocalDbSnapshot {
   countries: CountryRecord[];
@@ -37,6 +42,7 @@ export interface LocalDbSnapshot {
   jobApplications: JobApplicationRecord[];
   syncSettings: SyncSettingsRecord;
   syncLogs: SyncLogRecord[];
+  pricingSettings?: PlatformPricingConfig;
 }
 
 function getLocalDbPath(): string {
@@ -158,6 +164,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
       lastStatus: "success",
       updatedAt: nowIso,
     },
+    pricingSettings: cloneDefaultPlatformPricing(),
     syncLogs: [
       {
         id: "sync-init-1",
@@ -337,18 +344,39 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       !parsed.syncSettings?.lastWeeklySyncAt ||
       !parsed.syncSettings?.nextWeeklySyncAt;
 
+    const pricingSettingsMigrated = !parsed.pricingSettings;
+    let oppPricingMigrated = false;
+    oMerge.merged = oMerge.merged.map((opp) => {
+      if (
+        typeof opp.isPaidGuide === "boolean" &&
+        typeof opp.guidePriceEur === "number" &&
+        typeof opp.guidePriceXaf === "number"
+      ) {
+        return opp;
+      }
+      oppPricingMigrated = true;
+      return {
+        ...opp,
+        isPaidGuide: opp.isPaidGuide ?? true,
+        guidePriceEur: opp.guidePriceEur ?? 15,
+        guidePriceXaf: opp.guidePriceXaf ?? 9900,
+      };
+    });
+
     if (
       cMerge.changed ||
       countryCodesUpdated ||
       pMerge.changed ||
       oMerge.changed ||
+      oppPricingMigrated ||
       jMerge.changed ||
       jobsEmailsMigrated ||
       mMerge.changed ||
       bChanged ||
       usersMigrated ||
       jobAppsMigrated ||
-      weeklySettingsMigrated
+      weeklySettingsMigrated ||
+      pricingSettingsMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
@@ -359,6 +387,11 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       parsed.users = migratedUsers;
       if (!Array.isArray(parsed.jobApplications)) {
         parsed.jobApplications = [];
+      }
+      if (!parsed.pricingSettings) {
+        parsed.pricingSettings = cloneDefaultPlatformPricing();
+      } else {
+        parsed.pricingSettings = normalizePricingConfig(parsed.pricingSettings);
       }
       if (parsed.syncSettings && weeklySettingsMigrated) {
         const nowIso = new Date().toISOString();

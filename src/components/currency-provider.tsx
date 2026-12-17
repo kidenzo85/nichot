@@ -1,14 +1,20 @@
 "use client";
 
 import React, { createContext, useContext, useSyncExternalStore } from "react";
-import type { CurrencyCode } from "@/types/domain";
-import { formatPriceFromEur } from "@/lib/currency";
+import type { CurrencyCode, ExchangeRatesConfig } from "@/types/domain";
+import {
+  DEFAULT_EUR_TO_RATES,
+  formatPriceFromEur,
+  formatTariffPrice,
+} from "@/lib/currency";
 import { useLocale } from "./locale-provider";
 
 interface CurrencyContextValue {
   currency: CurrencyCode;
   setCurrency: (next: CurrencyCode) => void;
+  rates: ExchangeRatesConfig;
   formatEur: (amountEur: number) => string;
+  formatTariff: (amountEur: number, amountXaf?: number | null) => string;
 }
 
 const STORAGE_KEY = "nichot_currency";
@@ -47,10 +53,25 @@ function getCurrencyServerSnapshot(): CurrencyCode {
 const CurrencyContext = createContext<CurrencyContextValue>({
   currency: "XAF",
   setCurrency: () => undefined,
-  formatEur: (amountEur) => formatPriceFromEur(amountEur, "XAF", "fr"),
+  rates: DEFAULT_EUR_TO_RATES,
+  formatEur: (amountEur) => formatPriceFromEur(amountEur, "XAF", "fr", DEFAULT_EUR_TO_RATES),
+  formatTariff: (amountEur, amountXaf) =>
+    formatTariffPrice({
+      eur: amountEur,
+      xaf: amountXaf,
+      currency: "XAF",
+      locale: "fr",
+      rates: DEFAULT_EUR_TO_RATES,
+    }),
 });
 
-export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+export function CurrencyProvider({
+  children,
+  initialRates = DEFAULT_EUR_TO_RATES,
+}: {
+  children: React.ReactNode;
+  initialRates?: ExchangeRatesConfig;
+}) {
   const { locale } = useLocale();
   const currency = useSyncExternalStore(
     subscribeCurrency,
@@ -72,7 +93,17 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       value={{
         currency,
         setCurrency,
-        formatEur: (amountEur) => formatPriceFromEur(amountEur, currency, locale),
+        rates: initialRates,
+        formatEur: (amountEur) =>
+          formatPriceFromEur(amountEur, currency, locale, initialRates),
+        formatTariff: (amountEur, amountXaf) =>
+          formatTariffPrice({
+            eur: amountEur,
+            xaf: amountXaf,
+            currency,
+            locale,
+            rates: initialRates,
+          }),
       }}
     >
       {children}

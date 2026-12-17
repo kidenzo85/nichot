@@ -2,13 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
+import { Coins, Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { useLocale } from "./locale-provider";
 import { isAdminRole, isSuperAdminRole, type UserRole } from "@/lib/roles";
+import {
+  AdminPricingManager,
+  type AdminOpportunityPricingItem,
+  type AdminProgramPricingItem,
+} from "./admin-pricing-manager";
 import type {
   OrderRecord,
+  PlatformPricingConfig,
   PublicUser,
   SyncLogRecord,
   SyncSettingsRecord,
@@ -43,6 +50,9 @@ interface AdminPanelClientProps {
     totalRevenueXaf: number;
   } | null;
   initialOrders: OrderRecord[];
+  initialPricing?: PlatformPricingConfig;
+  initialProgramPricing?: AdminProgramPricingItem[];
+  initialOpportunityPricing?: AdminOpportunityPricingItem[];
 }
 
 const PRESET_MINUTES = [60, 180, 360, 720, 1440];
@@ -58,6 +68,9 @@ export function AdminPanelClient({
   initialEmailStatus,
   initialStats,
   initialOrders,
+  initialPricing = DEFAULT_PLATFORM_PRICING,
+  initialProgramPricing = [],
+  initialOpportunityPricing = [],
 }: AdminPanelClientProps) {
   const router = useRouter();
   const { locale } = useLocale();
@@ -106,7 +119,7 @@ export function AdminPanelClient({
 
   // Quick publish state (job / blog / multinational)
   const [activeTab, setActiveTab] = useState<
-    "sync" | "publish" | "orders" | "users"
+    "sync" | "pricing" | "publish" | "orders" | "users"
   >("sync");
   const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
   const [pubLocale, setPubLocale] = useState<"fr" | "en">(locale);
@@ -517,6 +530,18 @@ export function AdminPanelClient({
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("pricing")}
+          className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+            activeTab === "pricing"
+              ? "bg-[#0F2A4A] text-white"
+              : "border border-slate-200 bg-white text-slate-700"
+          }`}
+        >
+          <Coins className="h-4 w-4" aria-hidden="true" />
+          <span>{isEn ? "Pricing & Tariffs" : "Tarifs & Prix"}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("publish")}
           className={`min-h-[48px] rounded-xl px-5 py-2.5 text-sm font-bold ${
             activeTab === "publish"
@@ -776,7 +801,16 @@ export function AdminPanelClient({
         </div>
       )}
 
-      {/* Tab 2: Quick publish */}
+      {/* Tab 2: Pricing & Tariffs */}
+      {activeTab === "pricing" && (
+        <AdminPricingManager
+          initialPricing={initialPricing}
+          initialPrograms={initialProgramPricing}
+          initialOpportunities={initialOpportunityPricing}
+        />
+      )}
+
+      {/* Tab 3: Quick publish */}
       {activeTab === "publish" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="mb-4 font-display text-xl font-extrabold text-[#0F2A4A]">

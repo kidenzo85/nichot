@@ -29,6 +29,7 @@ import {
 } from "@/db/repository";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import { resetRateLimitsForTests } from "@/lib/anti-spam";
+import * as entitlementsModule from "@/lib/entitlements";
 import { sendJobApplicationEmails } from "@/lib/mailer";
 import { POST as applyJobPost } from "@/app/api/v1/jobs/apply/route";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
@@ -106,8 +107,32 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
     expect(candidateMail.text).toContain("samuel.ndongo@gmail.com");
   });
 
-  it("traite POST /api/v1/jobs/apply, rejette les e-mails jetables et enregistre la candidature", async () => {
+  it("traite POST /api/v1/jobs/apply avec barrière 402 sans paiement et succès après paiement", async () => {
     const job = INITIAL_JOBS[0];
+
+    const unpaidRes = await applyJobPost(
+      makeApplyRequest({
+        jobId: job.id,
+        candidateName: "Nadine Tchoupo",
+        candidateEmail: "nadine.tchoupo@gmail.com",
+        message: "Bonjour, je suis ingénieure Next.js et je souhaite postuler.",
+        formStartedAt: Date.now() - 6000,
+      })
+    );
+    expect(unpaidRes.status).toBe(402);
+    const unpaidJson = await unpaidRes.json();
+    expect(unpaidJson.error?.code).toBe("PAYMENT_REQUIRED");
+
+    vi.spyOn(entitlementsModule, "resolveViewerEntitlements").mockResolvedValue({
+      user: null,
+      isAdmin: false,
+      hasAllAccessPass: false,
+      cvCreditsRemaining: 10,
+      unlockedProgramSlugs: [],
+      guestPaidOrders: [],
+      canExportCv: true,
+      canApplyDirect: true,
+    });
 
     const spamRes = await applyJobPost(
       makeApplyRequest({

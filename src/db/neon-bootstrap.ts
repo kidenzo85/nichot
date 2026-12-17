@@ -8,12 +8,13 @@ import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
+import { cloneDefaultPlatformPricing } from "@/lib/pricing-defaults";
 import {
   inferEligibleProgramSlugs,
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-16-v9";
+const BOOTSTRAP_VERSION = "2026-12-17-v11";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -199,7 +200,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       profession TEXT NOT NULL DEFAULT '',
       experience_years INTEGER NOT NULL DEFAULT 2,
       languages JSONB NOT NULL,
-      cv_credits INTEGER NOT NULL DEFAULT 1,
+      cv_credits INTEGER NOT NULL DEFAULT 0,
       has_all_access_pass BOOLEAN NOT NULL DEFAULT FALSE,
       unlocked_program_slugs JSONB NOT NULL,
       email_verified BOOLEAN NOT NULL DEFAULT FALSE,
@@ -216,6 +217,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
 
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE`;
   await sql`ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE`;
+  await sql`ALTER TABLE users ALTER COLUMN cv_credits SET DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash TEXT`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`;
@@ -359,6 +361,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       external_transaction_id TEXT,
       external_reference TEXT,
       checkout_url TEXT,
+      consumed_credits INTEGER NOT NULL DEFAULT 0,
       paid_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -369,6 +372,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_transaction_id TEXT`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_reference TEXT`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_url TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS consumed_credits INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ`;
 
   await sql`
@@ -432,11 +436,39 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       seo_description_en TEXT NOT NULL,
       is_featured BOOLEAN NOT NULL DEFAULT FALSE,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      is_paid_guide BOOLEAN NOT NULL DEFAULT TRUE,
+      guide_price_eur INTEGER NOT NULL DEFAULT 15,
+      guide_price_xaf INTEGER NOT NULL DEFAULT 9900,
       synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS is_paid_guide BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS guide_price_eur INTEGER NOT NULL DEFAULT 15`;
+  await sql`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS guide_price_xaf INTEGER NOT NULL DEFAULT 9900`;
   await sql`CREATE INDEX IF NOT EXISTS idx_opportunities_country_category ON opportunities (country_slug, category)`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS pricing_settings (
+      id TEXT PRIMARY KEY,
+      products JSONB NOT NULL,
+      exchange_rates JSONB NOT NULL,
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  const defaultPricing = cloneDefaultPlatformPricing();
+  await sql`
+    INSERT INTO pricing_settings (id, products, exchange_rates, updated_by)
+    VALUES (
+      'default',
+      ${JSON.stringify(defaultPricing.products)}::jsonb,
+      ${JSON.stringify(defaultPricing.exchangeRates)}::jsonb,
+      NULL
+    )
+    ON CONFLICT (id) DO NOTHING
+  `;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sync_logs (

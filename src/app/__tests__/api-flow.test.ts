@@ -25,7 +25,10 @@ import { runScheduledSync } from "@/lib/sync-engine";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth";
 import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
 import { POST as cvGeneratePost } from "@/app/api/v1/cv/generate/route";
+import { POST as oppProgressPost } from "@/app/api/v1/opportunities/progress/route";
+import { POST as procProgressPost } from "@/app/api/v1/procedures/progress/route";
 import { POST as countryPrefPost } from "@/app/api/v1/preferences/country/route";
+import * as entitlementsModule from "@/lib/entitlements";
 
 describe("Moteur de synchronisation configurable (toutes les X minutes)", () => {
   beforeEach(() => {
@@ -306,6 +309,7 @@ describe("API Génération CV Multi-Pays & Programmes (/api/v1/cv/generate)", ()
         education: [{ degree: "Licence Logistique", school: "UOB", year: "2021" }],
         skills: ["Logistique", "Douane", "SYDONIA", "bilan."],
         languages: [{ name: "Français", level: "Courant" }],
+        saveAndUnlockExport: false,
       }),
     });
 
@@ -348,6 +352,7 @@ describe("API Génération CV Multi-Pays & Programmes (/api/v1/cv/generate)", ()
         education: [{ degree: "BTS Mécanique", school: "ENSET", year: "2019" }],
         skills: ["Diesel", "Hydraulique", "Diagnostic"],
         languages: [{ name: "English", level: "IELTS 6.0" }],
+        saveAndUnlockExport: false,
       }),
     });
 
@@ -383,6 +388,7 @@ describe("API Génération CV Multi-Pays & Programmes (/api/v1/cv/generate)", ()
         education: [{ degree: "Licence Informatique", school: "UD", year: "2020" }],
         skills: ["Next.js", "TypeScript", "PostgreSQL", "API REST"],
         languages: [{ name: "Français", level: "NCLC 8" }],
+        saveAndUnlockExport: false,
       }),
     });
 
@@ -390,5 +396,88 @@ describe("API Génération CV Multi-Pays & Programmes (/api/v1/cv/generate)", ()
     expect(caRes.status).toBe(200);
     const caJson = await caRes.json();
     expect(caJson.data.analysis.appliedTemplateId).toBe("canadien-ats");
+  });
+
+  it("bloque l'export final CV (402) et l'auto-suivi sans paiement, puis débloque avec crédit", async () => {
+    const blockedCvRes = await cvGeneratePost(
+      new Request("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          standardCountry: "canada",
+          mode: "free",
+          fullName: "Marc Obiang",
+          email: "marc.obiang@exemple.com",
+          phone: "+241 06 12 34 56",
+          location: "Libreville, Gabon",
+          headline: "Coordinateur Logistique",
+          summary: "Professionnel avec 4 ans d'expérience dans la gestion de flux.",
+          experiences: [],
+          education: [],
+          skills: ["Logistique"],
+          languages: [{ name: "Français", level: "Courant" }],
+          saveAndUnlockExport: true,
+        }),
+      })
+    );
+    expect(blockedCvRes.status).toBe(402);
+    const blockedCvJson = await blockedCvRes.json();
+    expect(blockedCvJson.error?.code).toBe("PAYMENT_REQUIRED");
+
+    const blockedProcRes = await procProgressPost(
+      new Request("http://localhost/api/v1/procedures/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programSlug: "canada-entree-express",
+          completedSteps: [1, 2],
+        }),
+      })
+    );
+    expect(blockedProcRes.status).toBe(402);
+
+    const blockedOppRes = await oppProgressPost(
+      new Request("http://localhost/api/v1/opportunities/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          opportunitySlug: "visa-visiteur-dubai-emirats-30-60-jours",
+          completedSteps: [1, 2],
+        }),
+      })
+    );
+    expect(blockedOppRes.status).toBe(402);
+
+    vi.spyOn(entitlementsModule, "consumeCvExportEntitlement").mockResolvedValueOnce({
+      allowed: true,
+      remainingCredits: 9,
+      userId: "user-demo-1",
+    });
+
+    const paidCvRes = await cvGeneratePost(
+      new Request("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          standardCountry: "canada",
+          mode: "free",
+          fullName: "Marc Obiang",
+          email: "marc.obiang@exemple.com",
+          phone: "+241 06 12 34 56",
+          location: "Libreville, Gabon",
+          headline: "Coordinateur Logistique",
+          summary: "Professionnel avec 4 ans d'expérience dans la gestion de flux.",
+          experiences: [],
+          education: [],
+          skills: ["Logistique"],
+          languages: [{ name: "Français", level: "Courant" }],
+          saveAndUnlockExport: true,
+        }),
+      })
+    );
+    expect(paidCvRes.status).toBe(200);
+    const paidCvJson = await paidCvRes.json();
+    expect(paidCvJson.data.profile.isPaidExport).toBe(true);
+    expect(paidCvJson.data.remainingCredits).toBe(9);
   });
 });

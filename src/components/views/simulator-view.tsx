@@ -1,5 +1,6 @@
 import { listCountries, listOpportunities, listPrograms } from "@/db/repository";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
+import { resolveViewerEntitlements } from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizeOpportunities } from "@/lib/opportunities-ui";
@@ -19,11 +20,12 @@ export async function SimulatorView({
   geo?: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, rawOpportunities, detected] = await Promise.all([
+  const [rawCountries, rawPrograms, rawOpportunities, detected, entitlements] = await Promise.all([
     listCountries(),
     listPrograms(),
     listOpportunities(),
     detectVisitorCountryFromServer(geo),
+    resolveViewerEntitlements().catch(() => null),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
@@ -106,6 +108,8 @@ export async function SimulatorView({
         opportunities={opportunities}
         initialProgramSlug={program}
         initialDepartureZone={visitorOption.departureZone}
+        unlockedSlugs={entitlements?.unlockedProgramSlugs ?? []}
+        hasAllAccessPass={Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin)}
       />
     </div>
   );

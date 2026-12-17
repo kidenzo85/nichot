@@ -1,16 +1,64 @@
+import { getPlatformPricingConfig } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
 import { JsonLd } from "@/components/json-ld";
 
 export async function PricingView({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
-  const session = await getCurrentSession().catch(() => null);
-  const siteUrl = await resolveRequestSiteUrl();
+  const [session, pricing, siteUrl] = await Promise.all([
+    getCurrentSession().catch(() => null),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+    resolveRequestSiteUrl(),
+  ]);
   const pageUrl = `${siteUrl}${localizedHref("pricing", locale)}`;
+
+  const cv = pricing.products.cv_pro;
+  const horizon = pricing.products.horizon_pass;
+  const expert = pricing.products.expert_review;
+  const horizonDuration =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? isEn
+        ? ` (${horizon.durationMonths} months)`
+        : ` (${horizon.durationMonths} mois)`
+      : "";
+
+  const offerItems = [
+    cv.enabled
+      ? {
+          "@type": "Offer",
+          name: isEn ? cv.labelEn : cv.labelFr,
+          price: String(cv.eur),
+          priceCurrency: "EUR",
+          availability: "https://schema.org/InStock",
+          url: pageUrl,
+        }
+      : null,
+    horizon.enabled
+      ? {
+          "@type": "Offer",
+          name: `${isEn ? horizon.labelEn : horizon.labelFr}${horizonDuration}`,
+          price: String(horizon.eur),
+          priceCurrency: "EUR",
+          availability: "https://schema.org/InStock",
+          url: pageUrl,
+        }
+      : null,
+    expert.enabled
+      ? {
+          "@type": "Offer",
+          name: isEn ? expert.labelEn : expert.labelFr,
+          price: String(expert.eur),
+          priceCurrency: "EUR",
+          availability: "https://schema.org/InStock",
+          url: pageUrl,
+        }
+      : null,
+  ].filter(Boolean);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -20,32 +68,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
         name: isEn ? "Nichot Self-Service Packs" : "Packs Autonomes Nichot",
         url: pageUrl,
         inLanguage: locale,
-        itemListElement: [
-          {
-            "@type": "Offer",
-            name: isEn ? "Resume Pro Pass" : "Pass CV Pro",
-            price: "8",
-            priceCurrency: "EUR",
-            availability: "https://schema.org/InStock",
-            url: pageUrl,
-          },
-          {
-            "@type": "Offer",
-            name: isEn ? "Horizon All-Access Pass (3 months)" : "Pass Horizon Tout-Accès (3 mois)",
-            price: "39",
-            priceCurrency: "EUR",
-            availability: "https://schema.org/InStock",
-            url: pageUrl,
-          },
-          {
-            "@type": "Offer",
-            name: isEn ? "Advisor Express File Review" : "Vérification Express Conseiller",
-            price: "79",
-            priceCurrency: "EUR",
-            availability: "https://schema.org/InStock",
-            url: pageUrl,
-          },
-        ],
+        itemListElement: offerItems,
       },
       {
         "@type": "BreadcrumbList",
@@ -92,7 +115,10 @@ export async function PricingView({ locale }: { locale: Locale }) {
         </p>
       </header>
 
-      <PricingCheckoutClient defaultEmail={session?.email || ""} />
+      <PricingCheckoutClient
+        defaultEmail={session?.email || ""}
+        pricing={pricing}
+      />
     </div>
   );
 }

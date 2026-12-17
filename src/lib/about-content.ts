@@ -75,6 +75,7 @@ export const ABOUT_STEPS: AboutStep[] = [
 ];
 
 import type { Locale } from "@/lib/i18n/config";
+import type { PlatformPricingConfig } from "@/types/domain";
 
 export const ABOUT_FAQ_EN: AboutFaqItem[] = [
   {
@@ -134,10 +135,39 @@ export const ABOUT_STEPS_EN: AboutStep[] = [
   },
 ];
 
-export function getAboutContent(locale: Locale = "fr") {
-  return locale === "en"
-    ? { faq: ABOUT_FAQ_EN, steps: ABOUT_STEPS_EN }
-    : { faq: ABOUT_FAQ, steps: ABOUT_STEPS };
+export function getAboutContent(
+  locale: Locale = "fr",
+  pricing?: PlatformPricingConfig | null
+) {
+  const baseFaq = locale === "en" ? ABOUT_FAQ_EN : ABOUT_FAQ;
+  const steps = locale === "en" ? ABOUT_STEPS_EN : ABOUT_STEPS;
+  if (!pricing) {
+    return { faq: baseFaq, steps };
+  }
+
+  const cv = pricing.products.cv_pro;
+  const horizon = pricing.products.horizon_pass;
+  const expert = pricing.products.expert_review;
+  const durationFr =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? ` pour ${horizon.durationMonths} mois`
+      : "";
+  const durationEn =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? ` for ${horizon.durationMonths} months`
+      : "";
+
+  const faq = baseFaq.map((item, idx) => {
+    if (idx !== 1) return item;
+    return {
+      ...item,
+      answer:
+        locale === "en"
+          ? `Browsing jobs, country profiles, immigration guides, and taking the 60-second eligibility test are 100% free. Optional packs unlock full official checklists (${horizon.labelEn}, €${horizon.eur}${durationEn}), extra resumes (${cv.labelEn}, from €${cv.eur}), or human review (€${expert.eur}).`
+          : `La consultation des offres, des fiches pays, des guides et le test d'éligibilité sont 100 % gratuits. Des packs optionnels existent pour débloquer les checklists complètes (${horizon.labelFr}, ${horizon.eur} €${durationFr}), générer plus de CV (${cv.labelFr}, dès ${cv.eur} €) ou obtenir une relecture humaine (${expert.eur} €).`,
+    };
+  });
+  return { faq, steps };
 }
 
 interface AboutJsonLdInput {
@@ -145,6 +175,7 @@ interface AboutJsonLdInput {
   countriesCount: number;
   programsCount: number;
   locale?: Locale;
+  pricing?: PlatformPricingConfig | null;
 }
 
 export function buildAboutJsonLd({
@@ -152,12 +183,16 @@ export function buildAboutJsonLd({
   countriesCount,
   programsCount,
   locale = "fr",
+  pricing,
 }: AboutJsonLdInput) {
   const isEn = locale === "en";
   const orgId = `${siteUrl}/#organization`;
   const pageUrl = isEn ? `${siteUrl}/en/about` : `${siteUrl}/a-propos`;
   const homeUrl = isEn ? `${siteUrl}/en` : siteUrl;
-  const { faq, steps } = getAboutContent(locale);
+  const { faq, steps } = getAboutContent(locale, pricing);
+  const cv = pricing?.products.cv_pro;
+  const horizon = pricing?.products.horizon_pass;
+  const expert = pricing?.products.expert_review;
 
   return {
     "@context": "https://schema.org",
@@ -215,20 +250,24 @@ export function buildAboutJsonLd({
         makesOffer: [
           {
             "@type": "Offer",
-            name: isEn ? "Resume Pro Pass" : "Pass CV Pro",
-            price: "8",
+            name: isEn ? (cv?.labelEn ?? "Resume Pro Pass") : (cv?.labelFr ?? "Pass CV Pro"),
+            price: String(cv?.eur ?? 8),
             priceCurrency: "EUR",
           },
           {
             "@type": "Offer",
-            name: isEn ? "Horizon All-Access Pass (3 months)" : "Pass Horizon Tout-Accès (3 mois)",
-            price: "39",
+            name: isEn
+              ? `${horizon?.labelEn ?? "Horizon All-Access Pass"} (${horizon?.durationMonths ?? 3} months)`
+              : `${horizon?.labelFr ?? "Pass Horizon Tout-Accès"} (${horizon?.durationMonths ?? 3} mois)`,
+            price: String(horizon?.eur ?? 39),
             priceCurrency: "EUR",
           },
           {
             "@type": "Offer",
-            name: isEn ? "Advisor Express File Review" : "Vérification Express Conseiller",
-            price: "79",
+            name: isEn
+              ? (expert?.labelEn ?? "Advisor Express File Review")
+              : (expert?.labelFr ?? "Vérification Express Conseiller"),
+            price: String(expert?.eur ?? 79),
             priceCurrency: "EUR",
           },
         ],

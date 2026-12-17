@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   createJobApplication,
   getJobBySlugOrId,
+  getPlatformPricingConfig,
   listCvProfilesByUser,
   listJobApplicationsByUser,
 } from "@/db/repository";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/anti-spam";
 import { getCurrentSession } from "@/lib/auth";
 import { buildJobMailtoUrl, resolveJobContactEmail } from "@/lib/job-email";
+import { resolveViewerEntitlements } from "@/lib/entitlements";
 import { isJobExpired } from "@/lib/job-program-matcher";
 import { sendJobApplicationEmails } from "@/lib/mailer";
 import type { CvProfileRecord, JobApplicationRecord } from "@/types/domain";
@@ -202,6 +204,22 @@ export async function POST(request: Request) {
       });
 
     const session = await getCurrentSession();
+    const entitlements = await resolveViewerEntitlements();
+    if (!entitlements.canApplyDirect) {
+      const pricing = await getPlatformPricingConfig().catch(() => null);
+      const cvPro = pricing?.products.cv_pro;
+      const cvProText = cvPro
+        ? `${cvPro.eur} € / ${cvPro.xaf.toLocaleString("fr-FR")} FCFA`
+        : "8 € / 4 900 FCFA";
+      return apiError(
+        "PAYMENT_REQUIRED",
+        isEn
+          ? "Activate the Resume Pro Pass or Horizon Pass to send automated direct applications with your tailored resume attached."
+          : `Activez le Pass CV Pro (${cvProText}) ou le Pass Horizon pour envoyer vos candidatures directes automatisées avec votre CV joint.`,
+        402
+      );
+    }
+
     let attachedCv: CvProfileRecord | null = null;
     if (session && parsed.data.cvProfileId) {
       const userCvs = await listCvProfilesByUser(session.userId);

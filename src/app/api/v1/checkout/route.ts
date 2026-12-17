@@ -6,6 +6,7 @@ import {
   grantOrderEntitlements,
   resolveProductQuote,
 } from "@/lib/checkout-fulfillment";
+import { appendGuestEntitlementCookie } from "@/lib/entitlements";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import {
   createSaspayCheckoutSession,
@@ -65,8 +66,9 @@ export async function POST(request: Request) {
     const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const paymentMode = getPaymentMode();
+    const isZeroCostOffer = quote.amountEur === 0 && quote.amountXaf === 0;
 
-    if (paymentMode === "saspay") {
+    if (paymentMode === "saspay" && !isZeroCostOffer) {
       if (!getSaspayApiKey()) {
         return apiError(
           "PAYMENT_GATEWAY_NOT_CONFIGURED",
@@ -158,6 +160,7 @@ export async function POST(request: Request) {
 
     await createOrder(order);
     await grantOrderEntitlements(order);
+    await appendGuestEntitlementCookie(order.referenceCode);
 
     return apiSuccess(
       {

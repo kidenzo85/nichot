@@ -14,10 +14,11 @@ import {
 import {
   getCountryBySlug,
   getJobBySlugOrId,
-  getUserById,
+  getPlatformPricingConfig,
   listCvProfilesByUser,
 } from "@/db/repository";
-import { getCurrentSession } from "@/lib/auth";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { resolveViewerEntitlements } from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJob } from "@/lib/i18n/data-en";
 import { resolveJobContactEmail } from "@/lib/job-email";
@@ -45,7 +46,10 @@ export async function JobDetailView({
     notFound();
   }
 
-  const rawCountry = await getCountryBySlug(rawJob.countrySlug);
+  const [rawCountry, pricing] = await Promise.all([
+    getCountryBySlug(rawJob.countrySlug),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+  ]);
   const job = localizeJob(rawJob, locale);
   const country = rawCountry ? localizeCountry(rawCountry, locale) : null;
   const contactEmail =
@@ -61,14 +65,16 @@ export async function JobDetailView({
 
   let initialUser: { fullName: string; email: string } | null = null;
   let savedCvs: CvProfileRecord[] = [];
+  let canApplyDirect = false;
   try {
-    const session = await getCurrentSession();
-    if (session) {
-      const user = await getUserById(session.userId);
-      if (user) {
-        initialUser = { fullName: user.fullName, email: user.email };
-        savedCvs = await listCvProfilesByUser(user.id);
-      }
+    const entitlements = await resolveViewerEntitlements();
+    canApplyDirect = entitlements.canApplyDirect;
+    if (entitlements.user) {
+      initialUser = {
+        fullName: entitlements.user.fullName,
+        email: entitlements.user.email,
+      };
+      savedCvs = await listCvProfilesByUser(entitlements.user.id);
     }
   } catch {
     // Ignore when session cookies are unavailable
@@ -345,6 +351,8 @@ export async function JobDetailView({
           contactEmail={contactEmail}
           initialUser={initialUser}
           savedCvs={savedCvs}
+          canApplyDirect={canApplyDirect}
+          pricing={pricing}
         />
       </article>
     </div>

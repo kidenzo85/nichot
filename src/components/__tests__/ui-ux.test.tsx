@@ -19,6 +19,8 @@ import { VerifyEmailClient } from "@/components/verify-email-client";
 import { CostSimulatorClient } from "@/components/cost-simulator-client";
 import { SiteFooter } from "@/components/site-footer";
 import { AdminPanelClient } from "@/components/admin-panel-client";
+import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
+import { cloneDefaultPlatformPricing } from "@/lib/pricing-defaults";
 import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
 import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
 import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
@@ -94,12 +96,25 @@ describe("Composants UI & Accessibilité UX", () => {
       )
     );
 
+    const { getByText: getLockedText } = render(
+      <JobApplyClient
+        job={job}
+        contactEmail={job.contactEmail!}
+        initialUser={null}
+        savedCvs={[]}
+        canApplyDirect={false}
+      />
+    );
+    expect(getLockedText(/Débloque la candidature directe/i)).toBeInTheDocument();
+    cleanup();
+
     const { getByLabelText, getByRole, getByText } = render(
       <JobApplyClient
         job={job}
         contactEmail={job.contactEmail!}
         initialUser={{ fullName: "Samuel Ndongo", email: "samuel.ndongo@gmail.com" }}
         savedCvs={[]}
+        canApplyDirect={true}
       />
     );
 
@@ -344,8 +359,8 @@ describe("Studio CV : modèles modernes et conformité programme", () => {
     expect(queryByText("Photo pro")).not.toBeInTheDocument();
   });
 
-  it("impose le modèle Canada ATS et bloque la photo pour Entrée Express", () => {
-    const { getByText, queryByText } = render(
+  it("impose le modèle Canada ATS, bloque la photo et demande le paiement à l'étape finale sans crédit", () => {
+    const { getByText, getByRole, queryByText } = render(
       <CvStudioClient
         jobs={INITIAL_JOBS}
         programs={INITIAL_PROGRAMS}
@@ -358,6 +373,36 @@ describe("Studio CV : modèles modernes et conformité programme", () => {
     expect(getByText(/Modèle officiel imposé/i)).toBeInTheDocument();
     expect(getByText(/Photo bloquée automatiquement/i)).toBeInTheDocument();
     expect(queryByText("Moderne Bicolonne")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      getByRole("button", { name: /Générer & Télécharger mon CV PDF \(Étape finale\)/i })
+    );
+    expect(
+      getByText(/Dernière étape : télécharge ton CV PDF sans filigrane/i)
+    ).toBeInTheDocument();
+  });
+
+  it("adapte automatiquement l'occupation A4 >= 90 % sur 1 page et sur 2 pages selon le choix du client", () => {
+    const { container, getByRole, getByText } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    const sheet = container.querySelector(".cv-print-sheet") as HTMLElement;
+    expect(sheet).toBeInTheDocument();
+    expect(sheet.getAttribute("data-target-pages")).toBe("1");
+    expect(Number(sheet.getAttribute("data-occupancy-pct"))).toBeGreaterThanOrEqual(90);
+
+    fireEvent.click(getByRole("button", { name: /2 pages \(Aérées/i }));
+
+    expect(sheet.getAttribute("data-target-pages")).toBe("2");
+    expect(Number(sheet.getAttribute("data-occupancy-pct"))).toBeGreaterThanOrEqual(90);
+    expect(getByText("Page 1 / Page 2")).toBeInTheDocument();
   });
 });
 
@@ -369,6 +414,7 @@ describe("Simulateur de coûts : options et postes adaptés par programme", () =
         programs={INITIAL_PROGRAMS}
         initialProgramSlug="lituanie-permis-travail-migris"
         initialDepartureZone="afrique_centrale"
+        hasAllAccessPass={true}
       />
     );
 
@@ -603,18 +649,37 @@ describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", (
     ).not.toBeInTheDocument();
   });
 
-  it("permet de cocher les étapes d'une opportunité et affiche le pourcentage d'avancement", () => {
+  it("verrouille l'auto-suivi opportunité par défaut et permet de cocher les étapes une fois débloqué", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: {} }), { status: 200 })
+    );
     const dubai = INITIAL_OPPORTUNITIES.find(
       (o) => o.slug === "visa-visiteur-dubai-emirats-30-60-jours"
     )!;
-    const { getAllByRole, getByText } = render(
+    const { getByText: getLockedText } = render(
       <OpportunityChecklistClient opportunitySlug={dubai.slug} steps={dubai.steps} />
+    );
+    expect(getLockedText(/Débloque le suivi complet/i)).toBeInTheDocument();
+    cleanup();
+
+    const { getAllByRole, getByText } = render(
+      <OpportunityChecklistClient
+        opportunitySlug={dubai.slug}
+        steps={dubai.steps}
+        initialUnlocked={true}
+      />
     );
 
     expect(getByText("0 %")).toBeInTheDocument();
     const buttons = getAllByRole("button", { name: /C'est fait/i });
     fireEvent.click(buttons[0]);
     expect(getByText("33 %")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/opportunities/progress",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
   });
 
   it("évite l'impasse quand un pays sans opportunité dédiée est pré-sélectionné et filtre les procédures travail", () => {
@@ -666,7 +731,7 @@ describe("Explorateur d'opportunités (Études, Bourses, Visiteur, Affaires)", (
 
     expect(queryByText(/J'ai une offre d'emploi/i)).not.toBeInTheDocument();
     expect(queryByText(/Test de langue/i)).not.toBeInTheDocument();
-    expect(getByText(/Billets d'avion & assurance visa initiale/i)).toBeInTheDocument();
+    expect(getByText(/Débloquer le détail/i)).toBeInTheDocument();
   });
 });
 
@@ -832,6 +897,134 @@ describe("Réaction instantanée au clic, prefetch d'intention et squelette de t
     const { container } = render(<RootLoading />);
     const busyEl = container.querySelector('[aria-busy="true"]');
     expect(busyEl).toBeInTheDocument();
+  });
+});
+
+describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () => {
+  it("permet à l'administrateur de configurer les packs globaux, taux de change, programmes et opportunités depuis Tarifs & Prix", async () => {
+    const defaults = cloneDefaultPlatformPricing();
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Tarifs globaux et taux de change enregistrés et appliqués immédiatement.",
+          data: {
+            pricing: {
+              ...defaults,
+              products: {
+                ...defaults.products,
+                cv_pro: { ...defaults.products.cv_pro, eur: 14, xaf: 8900 },
+              },
+            },
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { getByRole, getByText, getByLabelText } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={true}
+        currentUserRole="admin"
+        currentUserId="admin-1"
+        initialSettings={{
+          id: "default",
+          intervalMinutes: 720,
+          autoSyncEnabled: true,
+          syncJobsEnabled: true,
+          syncProgramsEnabled: true,
+          syncBlogCacheEnabled: true,
+          lastSyncAt: new Date().toISOString(),
+          nextSyncAt: new Date(Date.now() + 3600_000).toISOString(),
+          lastStatus: "success",
+          updatedAt: new Date().toISOString(),
+        }}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={{
+          countriesCount: 16,
+          programsCount: 13,
+          jobsCount: 10,
+          blogPostsCount: 16,
+          ordersCount: 0,
+          totalRevenueEur: 0,
+          totalRevenueXaf: 0,
+        }}
+        initialOrders={[]}
+        initialPricing={defaults}
+        initialProgramPricing={INITIAL_PROGRAMS.slice(0, 2).map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          countrySlug: p.countrySlug,
+          name: p.name,
+          category: p.category,
+          isPaidGuide: p.isPaidGuide,
+          guidePriceEur: p.guidePriceEur,
+          guidePriceXaf: p.guidePriceXaf,
+          updatedAt: p.updatedAt,
+        }))}
+        initialOpportunityPricing={INITIAL_OPPORTUNITIES.slice(0, 2).map((o) => ({
+          id: o.id,
+          slug: o.slug,
+          countrySlug: o.countrySlug,
+          title: o.title,
+          category: o.category,
+          isPaidGuide: true,
+          guidePriceEur: 15,
+          guidePriceXaf: 9900,
+          updatedAt: o.updatedAt,
+        }))}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: /Tarifs & Prix/i }));
+    expect(
+      getByText(/Pilotage Centralisé de Tous les Tarifs/i)
+    ).toBeInTheDocument();
+
+    const cvEurInput = document.getElementById("price-eur-cv_pro") as HTMLInputElement;
+    const cvXafInput = document.getElementById("price-xaf-cv_pro") as HTMLInputElement;
+    expect(cvEurInput.value).toBe("8");
+    expect(cvXafInput.value).toBe("4900");
+
+    fireEvent.change(cvEurInput, { target: { value: "14" } });
+    fireEvent.change(cvXafInput, { target: { value: "8900" } });
+
+    fireEvent.click(getByRole("button", { name: /Enregistrer tous les packs globaux/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/admin/pricing",
+        expect.objectContaining({ method: "PATCH" })
+      );
+    });
+    expect(
+      getByText(/Tarifs globaux et taux de change enregistrés/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /2\. Taux de change/i }));
+    expect(getByLabelText(/1 EUR = \? Franc CFA/i)).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /3\. Programmes Pays/i }));
+    expect(getByText(INITIAL_PROGRAMS[0].name)).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /4\. Opportunités/i }));
+    expect(getByText(INITIAL_OPPORTUNITIES[0].title)).toBeInTheDocument();
+  });
+
+  it("affiche les tarifs configurés dynamiquement dans PricingCheckoutClient", () => {
+    const customPricing = cloneDefaultPlatformPricing();
+    customPricing.products.cv_pro.eur = 11;
+    customPricing.products.cv_pro.xaf = 6900;
+    customPricing.products.horizon_pass.eur = 45;
+    customPricing.products.horizon_pass.xaf = 29000;
+
+    const { getByText } = render(
+      <PricingCheckoutClient pricing={customPricing} />
+    );
+
+    expect(getByText("6 900 FCFA")).toBeInTheDocument();
+    expect(getByText("29 000 FCFA")).toBeInTheDocument();
   });
 });
 

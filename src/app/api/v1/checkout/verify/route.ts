@@ -4,6 +4,7 @@ import {
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { grantOrderEntitlements } from "@/lib/checkout-fulfillment";
+import { appendGuestEntitlementCookie } from "@/lib/entitlements";
 import {
   getSaspayApiKey,
   getSaspayCheckoutSessionStatus,
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
     }
 
     if (order.status === "paid") {
+      await appendGuestEntitlementCookie(order.referenceCode);
       return apiSuccess(
         { order, status: "paid", unlocked: true },
         "Paiement confirmé ! Votre accès est activé."
@@ -55,6 +57,7 @@ export async function GET(request: Request) {
         if (transitioned && updated) {
           await grantOrderEntitlements(updated);
         }
+        await appendGuestEntitlementCookie((updated || order).referenceCode);
         return apiSuccess(
           {
             order: updated || order,

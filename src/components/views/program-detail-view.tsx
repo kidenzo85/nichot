@@ -3,12 +3,16 @@ import { notFound } from "next/navigation";
 import { Calculator, ExternalLink, FileText } from "lucide-react";
 import {
   getCountryBySlug,
+  getPlatformPricingConfig,
   getProcedureProgress,
   getProgramBySlug,
-  getUserById,
   listJobs,
 } from "@/db/repository";
-import { getCurrentSession, isAdminRole } from "@/lib/auth";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import {
+  hasProgramOrOpportunityAccess,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeCountry, localizeJobs, localizeProgram } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -29,11 +33,12 @@ export async function ProgramDetailView({
   programSlug: string;
 }) {
   const isEn = locale === "en";
-  const [rawCountry, rawProgram, rawProgramJobs, session] = await Promise.all([
+  const [rawCountry, rawProgram, rawProgramJobs, entitlements, pricing] = await Promise.all([
     getCountryBySlug(slug),
     getProgramBySlug(programSlug),
     listJobs({ programSlug }),
-    getCurrentSession().catch(() => null),
+    resolveViewerEntitlements().catch(() => null),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
   ]);
 
   if (!rawCountry || !rawProgram) {
@@ -44,22 +49,18 @@ export async function ProgramDetailView({
   const program = localizeProgram(rawProgram, locale);
   const matchingJobs = localizeJobs(rawProgramJobs, locale).slice(0, 6);
 
-  let initialUnlocked = !program.isPaidGuide;
+  let initialUnlocked = !program.isPaidGuide || (program.guidePriceEur === 0 && program.guidePriceXaf === 0);
   let initialCompletedSteps: number[] = [];
 
-  if (session) {
-    const user = await getUserById(session.userId);
-    if (
-      user &&
-      (isAdminRole(user.role) ||
-        user.hasAllAccessPass ||
-        user.unlockedProgramSlugs.includes(program.slug))
-    ) {
+  if (entitlements) {
+    if (hasProgramOrOpportunityAccess(entitlements, program.slug)) {
       initialUnlocked = true;
     }
-    const progress = await getProcedureProgress(session.userId, program.slug);
-    if (progress) {
-      initialCompletedSteps = progress.completedSteps;
+    if (entitlements.user && initialUnlocked) {
+      const progress = await getProcedureProgress(entitlements.user.id, program.slug);
+      if (progress) {
+        initialCompletedSteps = progress.completedSteps;
+      }
     }
   }
 
@@ -244,7 +245,9 @@ export async function ProgramDetailView({
         program={program}
         initialUnlocked={initialUnlocked}
         initialCompletedSteps={initialCompletedSteps}
-        isLoggedIn={Boolean(session)}
+        isLoggedIn={Boolean(entitlements?.user)}
+        defaultEmail={entitlements?.user?.email || ""}
+        creditsGranted={pricing.products.program_pack.creditsGranted}
       />
 
       {/* Live Matching Job Offers */}

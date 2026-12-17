@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import type { ImmigrationProgramRecord } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -15,6 +16,8 @@ interface ProgramCopilotClientProps {
   initialUnlocked: boolean;
   initialCompletedSteps: number[];
   isLoggedIn: boolean;
+  defaultEmail?: string;
+  creditsGranted?: number;
 }
 
 export function ProgramCopilotClient({
@@ -22,10 +25,13 @@ export function ProgramCopilotClient({
   initialUnlocked,
   initialCompletedSteps,
   isLoggedIn,
+  defaultEmail = "",
+  creditsGranted = DEFAULT_PRODUCT_TARIFFS.program_pack.creditsGranted,
 }: ProgramCopilotClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, formatEur } = useCurrency();
+  const { currency, formatTariff } = useCurrency();
+  const guidePriceLabel = formatTariff(program.guidePriceEur, program.guidePriceXaf);
   const [unlocked, setUnlocked] = useState(initialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(initialCompletedSteps);
   const [savingStep, setSavingStep] = useState(false);
@@ -42,7 +48,7 @@ export function ProgramCopilotClient({
   const [showEligResult, setShowEligResult] = useState(false);
 
   // Déblocage express
-  const [checkoutEmail, setCheckoutEmail] = useState("");
+  const [checkoutEmail, setCheckoutEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
@@ -56,10 +62,9 @@ export function ProgramCopilotClient({
       : [...completedSteps, stepNumber].sort((a, b) => a - b);
     setCompletedSteps(next);
 
-    if (!isLoggedIn) return;
     setSavingStep(true);
     try {
-      await fetch("/api/v1/procedures/progress", {
+      const res = await fetch("/api/v1/procedures/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,6 +72,17 @@ export function ProgramCopilotClient({
           completedSteps: next,
         }),
       });
+      if (!res.ok && res.status === 402) {
+        setUnlocked(false);
+      }
+      if (!isLoggedIn && typeof window !== "undefined") {
+        window.localStorage.setItem(
+          `nichot-proc-steps-${program.slug}`,
+          JSON.stringify(next)
+        );
+      }
+    } catch {
+      // Ignore network errors during background progress sync
     } finally {
       setSavingStep(false);
     }
@@ -330,11 +346,22 @@ export function ProgramCopilotClient({
                   <p className="text-xs font-bold uppercase text-amber-900">
                     {isEn ? "To boost your score:" : "Pour améliorer tes chances :"}
                   </p>
-                  <ul className="mt-1.5 space-y-1 text-sm text-slate-800">
-                    {eligResult.actionItems.map((a) => (
-                      <li key={a}>→ {a}</li>
-                    ))}
-                  </ul>
+                  {unlocked ? (
+                    <ul className="mt-1.5 space-y-1 text-sm text-slate-800">
+                      {eligResult.actionItems.map((a) => (
+                        <li key={a}>→ {a}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1.5 flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">
+                      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isEn
+                          ? `${eligResult.actionItems.length} personalized action items locked. Unlock the procedure pack below to view them.`
+                          : `${eligResult.actionItems.length} actions personnalisées verrouillées. Débloque le pack ci-dessous pour les consulter.`}
+                      </span>
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -356,8 +383,8 @@ export function ProgramCopilotClient({
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   {isEn
-                    ? `Step 1 free · Full procedure pack: ${formatEur(program.guidePriceEur)}`
-                    : `Étape 1 gratuite · Pack procédure complète : ${formatEur(program.guidePriceEur)}`}
+                    ? `Step 1 free · Full procedure pack: ${guidePriceLabel}`
+                    : `Étape 1 gratuite · Pack procédure complète : ${guidePriceLabel}`}
                 </span>
               )}
               {savingStep && (
@@ -519,13 +546,13 @@ export function ProgramCopilotClient({
                 </span>
                 <h3 className="font-display text-2xl font-extrabold text-white">
                   {isEn
-                    ? `Unlock full guide: ${program.name} - ${formatEur(program.guidePriceEur)}`
-                    : `Débloque le guide complet ${program.name} - ${formatEur(program.guidePriceEur)}`}
+                    ? `Unlock full guide: ${program.name} - ${guidePriceLabel}`
+                    : `Débloque le guide complet ${program.name} - ${guidePriceLabel}`}
                 </h3>
                 <p className="text-sm text-slate-200">
                   {isEn
-                    ? "Instant access: every interactive checklist step, official letter templates ready to copy, plus 2 tailored ATS resume credits included."
-                    : "Inclus immédiatement : toutes les étapes avec cases à cocher, modèles de lettres officielles à copier + 2 crédits CV adaptés offerts."}
+                    ? `Instant access: every interactive checklist step, official letter templates ready to copy, plus ${creditsGranted} tailored ATS resume credits included.`
+                    : `Inclus immédiatement : toutes les étapes avec cases à cocher, modèles de lettres officielles à copier + ${creditsGranted} crédits CV adaptés offerts.`}
                 </p>
               </div>
 
@@ -574,8 +601,8 @@ export function ProgramCopilotClient({
                       ? "Processing..."
                       : "Validation en cours..."
                     : isEn
-                      ? `Unlock now (${formatEur(program.guidePriceEur)})`
-                      : `Débloquer maintenant (${formatEur(program.guidePriceEur)})`}
+                      ? `Unlock now (${guidePriceLabel})`
+                      : `Débloquer maintenant (${guidePriceLabel})`}
                 </button>
               </form>
             </div>

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { getNeonDb, getNeonSqlClient, isNeonConfigured } from "./index";
 import {
@@ -22,6 +22,7 @@ import {
   multinationalAlerts,
   opportunities,
   orders,
+  pricingSettings,
   procedureProgress,
   syncLogs,
   syncSettings,
@@ -44,11 +45,16 @@ import {
   isValidUserRole,
   type UserRole,
 } from "@/lib/roles";
+import {
+  cloneDefaultPlatformPricing,
+  normalizePricingConfig,
+} from "@/lib/pricing-defaults";
 import type {
   BlogPostRecord,
   ContentLocale,
   CountryRecord,
   CvProfileRecord,
+  ExchangeRatesConfig,
   ImmigrationProgramRecord,
   JobApplicationRecord,
   JobRecord,
@@ -57,9 +63,12 @@ import type {
   OpportunityCategory,
   OpportunityRecord,
   OrderRecord,
+  PlatformPricingConfig,
   ProcedureProgressRecord,
+  ProductTariffConfig,
   SyncLogRecord,
   SyncSettingsRecord,
+  TariffProductKey,
   UserRecord,
 } from "@/types/domain";
 
@@ -71,6 +80,7 @@ export const CACHE_TAGS = {
   blog: "nichot-blog",
   multinationals: "nichot-multinationals",
   syncSettings: "nichot-sync-settings",
+  pricing: "nichot-pricing-settings",
   stats: "nichot-stats",
   sitemap: "nichot-sitemap",
 } as const;
@@ -197,38 +207,47 @@ export async function getCountryBySlug(slug: string): Promise<CountryRecord | nu
   return all.find((c) => c.slug === slug) ?? null;
 }
 
-export async function listPrograms(countrySlug?: string): Promise<ImmigrationProgramRecord[]> {
+export async function listPrograms(
+  countrySlug?: string,
+  options: { bypassCache?: boolean } = {}
+): Promise<ImmigrationProgramRecord[]> {
   if (!isNeonConfigured()) {
     const all = readLocalSnapshot().programs;
     return countrySlug ? all.filter((p) => p.countrySlug === countrySlug) : all;
   }
-  const all = await withSeedFallback(
-    "listPrograms",
-    () =>
-      withDataCache(
-        async () => {
-          await ensureNeonBootstrap();
-          const db = getNeonDb();
-          const rows = await db.select().from(immigrationPrograms);
-          return rows.map((r) => ({
-            ...r,
-            status: r.status as ImmigrationProgramRecord["status"],
-            syncedAt: toIso(r.syncedAt),
-            updatedAt: toIso(r.updatedAt),
-          }));
-        },
-        ["programs-all"],
-        [CACHE_TAGS.programs],
-        86400,
-        1800
-      ),
-    () => INITIAL_PROGRAMS
-  );
+  const fetchPrograms = async (): Promise<ImmigrationProgramRecord[]> => {
+    await ensureNeonBootstrap();
+    const db = getNeonDb();
+    const rows = await db.select().from(immigrationPrograms);
+    return rows.map((r) => ({
+      ...r,
+      status: r.status as ImmigrationProgramRecord["status"],
+      syncedAt: toIso(r.syncedAt),
+      updatedAt: toIso(r.updatedAt),
+    }));
+  };
+  const all = options.bypassCache
+    ? await fetchPrograms()
+    : await withSeedFallback(
+        "listPrograms",
+        () =>
+          withDataCache(
+            fetchPrograms,
+            ["programs-all"],
+            [CACHE_TAGS.programs],
+            86400,
+            1800
+          ),
+        () => INITIAL_PROGRAMS
+      );
   return countrySlug ? all.filter((p) => p.countrySlug === countrySlug) : all;
 }
 
-export async function getProgramBySlug(slug: string): Promise<ImmigrationProgramRecord | null> {
-  const all = await listPrograms();
+export async function getProgramBySlug(
+  slug: string,
+  options: { bypassCache?: boolean } = {}
+): Promise<ImmigrationProgramRecord | null> {
+  const all = await listPrograms(undefined, options);
   return all.find((p) => p.slug === slug) ?? null;
 }
 
@@ -1499,6 +1518,7 @@ function mapOrderRow(r: typeof orders.$inferSelect): OrderRecord {
     externalTransactionId: r.externalTransactionId ?? null,
     externalReference: r.externalReference ?? null,
     checkoutUrl: r.checkoutUrl ?? null,
+    consumedCredits: r.consumedCredits ?? 0,
     paidAt: r.paidAt ? toIso(r.paidAt) : null,
     createdAt: toIso(r.createdAt),
   };
@@ -1617,6 +1637,7 @@ export async function createOrder(order: OrderRecord): Promise<OrderRecord> {
     externalTransactionId: order.externalTransactionId ?? null,
     externalReference: order.externalReference ?? null,
     checkoutUrl: order.checkoutUrl ?? null,
+    consumedCredits: order.consumedCredits ?? 0,
     paidAt: order.paidAt ?? null,
   };
   if (!isNeonConfigured()) {
@@ -1714,6 +1735,109 @@ export async function transitionOrderStatus(params: {
     order: currentRows[0] ? mapOrderRow(currentRows[0]) : null,
     transitioned: false,
   };
+}
+
+export async function listPaidOrdersByReferenceCodes(
+  referenceCodes: string[]
+): Promise<OrderRecord[]> {
+  const cleanCodes = Array.from(
+    new Set(referenceCodes.map((c) => c.trim()).filter(Boolean))
+  );
+  if (cleanCodes.length === 0) return [];
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.filter(
+      (o) => o.status === "paid" && cleanCodes.includes(o.referenceCode)
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.status, "paid"), inArray(orders.referenceCode, cleanCodes)))
+    .orderBy(desc(orders.createdAt));
+  return rows.map(mapOrderRow);
+}
+
+export async function listUnclaimedPaidOrdersByEmail(
+  email: string
+): Promise<OrderRecord[]> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return [];
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.filter(
+      (o) =>
+        o.status === "paid" &&
+        !o.userId &&
+        o.email.trim().toLowerCase() === cleanEmail
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "paid"),
+        isNull(orders.userId),
+        sql`LOWER(${orders.email}) = ${cleanEmail}`
+      )
+    )
+    .orderBy(desc(orders.createdAt));
+  return rows.map(mapOrderRow);
+}
+
+export async function markOrderClaimedByUser(
+  orderId: string,
+  userId: string
+): Promise<boolean> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.orders.findIndex((o) => o.id === orderId && !o.userId);
+    if (idx < 0) return false;
+    snap.orders[idx] = { ...snap.orders[idx], userId };
+    writeLocalSnapshot(snap);
+    return true;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .update(orders)
+    .set({ userId })
+    .where(and(eq(orders.id, orderId), isNull(orders.userId)))
+    .returning();
+  return rows.length > 0;
+}
+
+export async function incrementOrderConsumedCredits(
+  orderId: string,
+  maxGrantedCredits: number
+): Promise<boolean> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) return false;
+    const used = snap.orders[idx].consumedCredits ?? 0;
+    if (used >= maxGrantedCredits) return false;
+    snap.orders[idx] = { ...snap.orders[idx], consumedCredits: used + 1 };
+    writeLocalSnapshot(snap);
+    return true;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .update(orders)
+    .set({ consumedCredits: sql`${orders.consumedCredits} + 1` })
+    .where(
+      and(
+        eq(orders.id, orderId),
+        eq(orders.status, "paid"),
+        sql`${orders.consumedCredits} < ${maxGrantedCredits}`
+      )
+    )
+    .returning();
+  return rows.length > 0;
 }
 
 export async function getSyncSettings(
@@ -2158,9 +2282,10 @@ export async function listOpportunities(
 }
 
 export async function getOpportunityBySlug(
-  slug: string
+  slug: string,
+  options: { bypassCache?: boolean } = {}
 ): Promise<OpportunityRecord | null> {
-  const all = await listOpportunities();
+  const all = await listOpportunities({}, options);
   return all.find((o) => o.slug === slug || o.id === slug) ?? null;
 }
 
@@ -2510,4 +2635,269 @@ export async function getSitemapSnapshot(): Promise<SitemapSnapshot> {
       })),
     })
   );
+}
+
+export async function getPlatformPricingConfig(
+  options: { bypassCache?: boolean } = {}
+): Promise<PlatformPricingConfig> {
+  if (!isNeonConfigured()) {
+    return normalizePricingConfig(readLocalSnapshot().pricingSettings);
+  }
+
+  const fetchPricing = async (): Promise<PlatformPricingConfig> => {
+    await ensureNeonBootstrap();
+    const db = getNeonDb();
+    const rows = await db
+      .select()
+      .from(pricingSettings)
+      .where(eq(pricingSettings.id, "default"))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      return cloneDefaultPlatformPricing();
+    }
+    return normalizePricingConfig({
+      id: row.id,
+      products: row.products,
+      exchangeRates: row.exchangeRates,
+      updatedBy: row.updatedBy ?? null,
+      updatedAt: toIso(row.updatedAt),
+    });
+  };
+
+  return options.bypassCache
+    ? fetchPricing()
+    : withSeedFallback(
+        "getPlatformPricingConfig",
+        () =>
+          withDataCache(
+            fetchPricing,
+            ["pricing-settings"],
+            [CACHE_TAGS.pricing],
+            3600,
+            600
+          ),
+        () => cloneDefaultPlatformPricing()
+      );
+}
+
+export async function updatePlatformPricingConfig(params: {
+  products?: Partial<Record<TariffProductKey, Partial<ProductTariffConfig>>>;
+  exchangeRates?: Partial<ExchangeRatesConfig>;
+  updatedBy?: string | null;
+}): Promise<PlatformPricingConfig> {
+  const current = await getPlatformPricingConfig({ bypassCache: true });
+  const nowIso = new Date().toISOString();
+
+  const mergedProducts: Partial<Record<TariffProductKey, Partial<ProductTariffConfig>>> = {
+    cv_pro: { ...current.products.cv_pro, ...(params.products?.cv_pro ?? {}) },
+    horizon_pass: { ...current.products.horizon_pass, ...(params.products?.horizon_pass ?? {}) },
+    expert_review: { ...current.products.expert_review, ...(params.products?.expert_review ?? {}) },
+    program_pack: { ...current.products.program_pack, ...(params.products?.program_pack ?? {}) },
+    opportunity_pack: {
+      ...current.products.opportunity_pack,
+      ...(params.products?.opportunity_pack ?? {}),
+    },
+  };
+
+  const next = normalizePricingConfig({
+    id: "default",
+    products: mergedProducts,
+    exchangeRates: {
+      ...current.exchangeRates,
+      ...(params.exchangeRates ?? {}),
+      EUR: 1,
+    },
+    updatedBy: params.updatedBy ?? current.updatedBy ?? null,
+    updatedAt: nowIso,
+  });
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    snap.pricingSettings = next;
+    writeLocalSnapshot(snap);
+    return next;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .insert(pricingSettings)
+    .values({
+      id: "default",
+      products: next.products,
+      exchangeRates: next.exchangeRates,
+      updatedBy: next.updatedBy ?? null,
+      updatedAt: new Date(nowIso),
+    })
+    .onConflictDoUpdate({
+      target: pricingSettings.id,
+      set: {
+        products: next.products,
+        exchangeRates: next.exchangeRates,
+        updatedBy: next.updatedBy ?? null,
+        updatedAt: new Date(nowIso),
+      },
+    });
+
+  safeRevalidateTag(CACHE_TAGS.pricing);
+  return next;
+}
+
+export async function updateProgramPricing(
+  slug: string,
+  patch: {
+    isPaidGuide?: boolean;
+    guidePriceEur?: number;
+    guidePriceXaf?: number;
+  }
+): Promise<ImmigrationProgramRecord | null> {
+  const nowIso = new Date().toISOString();
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.programs.findIndex((p) => p.slug === slug);
+    if (idx < 0) return null;
+    const current = snap.programs[idx];
+    const updated: ImmigrationProgramRecord = {
+      ...current,
+      isPaidGuide:
+        typeof patch.isPaidGuide === "boolean" ? patch.isPaidGuide : current.isPaidGuide,
+      guidePriceEur:
+        typeof patch.guidePriceEur === "number"
+          ? Math.max(0, Math.round(patch.guidePriceEur))
+          : current.guidePriceEur,
+      guidePriceXaf:
+        typeof patch.guidePriceXaf === "number"
+          ? Math.max(0, Math.round(patch.guidePriceXaf))
+          : current.guidePriceXaf,
+      updatedAt: nowIso,
+    };
+    snap.programs[idx] = updated;
+    writeLocalSnapshot(snap);
+    return updated;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const existingRows = await db
+    .select()
+    .from(immigrationPrograms)
+    .where(eq(immigrationPrograms.slug, slug))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) return null;
+
+  const nextIsPaid =
+    typeof patch.isPaidGuide === "boolean" ? patch.isPaidGuide : existing.isPaidGuide;
+  const nextEur =
+    typeof patch.guidePriceEur === "number"
+      ? Math.max(0, Math.round(patch.guidePriceEur))
+      : existing.guidePriceEur;
+  const nextXaf =
+    typeof patch.guidePriceXaf === "number"
+      ? Math.max(0, Math.round(patch.guidePriceXaf))
+      : existing.guidePriceXaf;
+
+  const updatedRows = await db
+    .update(immigrationPrograms)
+    .set({
+      isPaidGuide: nextIsPaid,
+      guidePriceEur: nextEur,
+      guidePriceXaf: nextXaf,
+      updatedAt: new Date(nowIso),
+    })
+    .where(eq(immigrationPrograms.slug, slug))
+    .returning();
+
+  safeRevalidateTag(CACHE_TAGS.programs);
+  const r = updatedRows[0];
+  if (!r) return null;
+  return {
+    ...r,
+    status: r.status as ImmigrationProgramRecord["status"],
+    syncedAt: toIso(r.syncedAt),
+    updatedAt: toIso(r.updatedAt),
+  };
+}
+
+export async function updateOpportunityPricing(
+  slug: string,
+  patch: {
+    isPaidGuide?: boolean;
+    guidePriceEur?: number;
+    guidePriceXaf?: number;
+  }
+): Promise<OpportunityRecord | null> {
+  const nowIso = new Date().toISOString();
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.opportunities.findIndex((o) => o.slug === slug);
+    if (idx < 0) return null;
+    const current = snap.opportunities[idx];
+    const updated: OpportunityRecord = {
+      ...current,
+      isPaidGuide:
+        typeof patch.isPaidGuide === "boolean"
+          ? patch.isPaidGuide
+          : current.isPaidGuide ?? true,
+      guidePriceEur:
+        typeof patch.guidePriceEur === "number"
+          ? Math.max(0, Math.round(patch.guidePriceEur))
+          : current.guidePriceEur ?? 15,
+      guidePriceXaf:
+        typeof patch.guidePriceXaf === "number"
+          ? Math.max(0, Math.round(patch.guidePriceXaf))
+          : current.guidePriceXaf ?? 9900,
+      updatedAt: nowIso,
+    };
+    snap.opportunities[idx] = updated;
+    writeLocalSnapshot(snap);
+    return updated;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const existingRows = await db
+    .select()
+    .from(opportunities)
+    .where(eq(opportunities.slug, slug))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) return null;
+
+  const nextIsPaid =
+    typeof patch.isPaidGuide === "boolean" ? patch.isPaidGuide : existing.isPaidGuide;
+  const nextEur =
+    typeof patch.guidePriceEur === "number"
+      ? Math.max(0, Math.round(patch.guidePriceEur))
+      : existing.guidePriceEur;
+  const nextXaf =
+    typeof patch.guidePriceXaf === "number"
+      ? Math.max(0, Math.round(patch.guidePriceXaf))
+      : existing.guidePriceXaf;
+
+  const updatedRows = await db
+    .update(opportunities)
+    .set({
+      isPaidGuide: nextIsPaid,
+      guidePriceEur: nextEur,
+      guidePriceXaf: nextXaf,
+      updatedAt: new Date(nowIso),
+    })
+    .where(eq(opportunities.slug, slug))
+    .returning();
+
+  safeRevalidateTag(CACHE_TAGS.opportunities);
+  const r = updatedRows[0];
+  if (!r) return null;
+  return {
+    ...r,
+    externalId: r.externalId ?? null,
+    category: r.category as OpportunityCategory,
+    status: r.status as OpportunityRecord["status"],
+    syncedAt: toIso(r.syncedAt),
+    updatedAt: toIso(r.updatedAt),
+  };
 }

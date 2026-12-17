@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ensureInitialSuperAdminForUser, getUserByEmail } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { clearAdminGateCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
 
 const loginSchema = z.object({
   email: z.string().email("Adresse e-mail invalide."),
@@ -44,7 +45,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await ensureInitialSuperAdminForUser(rawUser);
+    const adminChecked = await ensureInitialSuperAdminForUser(rawUser);
+    const user = await claimPaidOrdersForUser(adminChecked);
 
     await setSessionCookie({
       userId: user.id,

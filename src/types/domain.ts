@@ -30,6 +30,7 @@ export type CvCountryStandard =
 export type CvMode = "free" | "job" | "program";
 export type CvLanguageCode = "fr" | "en";
 export type CvDensityMode = "compact" | "comfortable";
+export type CvPageCountTarget = 1 | 2;
 export type CvAccentColorId = "navy" | "emerald" | "royal" | "burgundy" | "slate";
 
 export type CvTemplateId =
@@ -316,6 +317,38 @@ export type PublicUser = Omit<
   | "verificationResendCount"
 >;
 
+export type TariffProductKey =
+  | "cv_pro"
+  | "program_pack"
+  | "horizon_pass"
+  | "expert_review"
+  | "opportunity_pack";
+
+export interface ProductTariffConfig {
+  key: TariffProductKey;
+  eur: number;
+  xaf: number;
+  creditsGranted: number;
+  durationMonths?: number | null;
+  enabled: boolean;
+  labelFr: string;
+  labelEn: string;
+  badgeFr: string;
+  badgeEn: string;
+  summaryFr: string;
+  summaryEn: string;
+}
+
+export type ExchangeRatesConfig = Record<CurrencyCode, number>;
+
+export interface PlatformPricingConfig {
+  id: string;
+  products: Record<TariffProductKey, ProductTariffConfig>;
+  exchangeRates: ExchangeRatesConfig;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
 export interface OrderRecord {
   id: string;
   userId: string | null;
@@ -333,6 +366,7 @@ export interface OrderRecord {
   externalTransactionId?: string | null;
   externalReference?: string | null;
   checkoutUrl?: string | null;
+  consumedCredits?: number;
   paidAt?: string | null;
   createdAt: string;
 }
@@ -392,6 +426,9 @@ export interface OpportunityRecord {
   seoDescriptionEn: string;
   isFeatured: boolean;
   isActive: boolean;
+  isPaidGuide?: boolean;
+  guidePriceEur?: number;
+  guidePriceXaf?: number;
   syncedAt: string;
   updatedAt: string;
 }

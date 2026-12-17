@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Calculator, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
+import { Calculator, CheckCircle2, FileText, Lock, ShieldCheck } from "lucide-react";
 import type { CountryRecord, ImmigrationProgramRecord } from "@/types/domain";
 import {
   getOpportunityCategoryMeta,
@@ -24,6 +24,8 @@ interface CostSimulatorClientProps {
   opportunities?: LocalizedOpportunity[];
   initialProgramSlug?: string;
   initialDepartureZone: DepartureZoneType;
+  unlockedSlugs?: string[];
+  hasAllAccessPass?: boolean;
 }
 
 interface SimulatorTarget {
@@ -43,6 +45,8 @@ export function CostSimulatorClient({
   opportunities = [],
   initialProgramSlug,
   initialDepartureZone,
+  unlockedSlugs = [],
+  hasAllAccessPass = false,
 }: CostSimulatorClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
@@ -130,6 +134,12 @@ export function CostSimulatorClient({
   );
 
   const destCountry = countryBySlug.get(selectedProgram.countrySlug);
+  const isTargetUnlocked =
+    hasAllAccessPass || unlockedSlugs.includes(selectedProgram.slug);
+  const visibleLineItems = isTargetUnlocked
+    ? result.lineItems
+    : result.lineItems.slice(0, 2);
+  const lockedLineItemsCount = Math.max(0, result.lineItems.length - 2);
 
   return (
     <div className="grid gap-8 lg:grid-cols-12">
@@ -415,7 +425,7 @@ export function CostSimulatorClient({
             {isEn ? "Line-by-line breakdown" : "Détail poste par poste"}
           </h3>
           <div className="mt-4 divide-y divide-slate-100">
-            {result.lineItems.map((item) => (
+            {visibleLineItems.map((item) => (
               <div
                 key={item.label}
                 className="flex flex-wrap items-start justify-between gap-2 py-3.5"
@@ -430,6 +440,36 @@ export function CostSimulatorClient({
               </div>
             ))}
           </div>
+
+          {!isTargetUnlocked && lockedLineItemsCount > 0 && (
+            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" />
+                  <p className="text-xs font-bold text-amber-950">
+                    {isEn
+                      ? `${lockedLineItemsCount} detailed cost items (language tests, apostille, airfare & budget checklist) are reserved for unlocked procedures.`
+                      : `${lockedLineItemsCount} postes détaillés (tests, légalisations, billet & plan budgétaire) réservés au pack débloqué.`}
+                  </p>
+                </div>
+                <Link
+                  href={
+                    selectedProgram.kind === "opportunity"
+                      ? localizedHref("opportunityDetail", locale, {
+                          slug: selectedProgram.slug,
+                        })
+                      : localizedHref("programDetail", locale, {
+                          slug: selectedProgram.countrySlug,
+                          programSlug: selectedProgram.slug,
+                        })
+                  }
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0F2A4A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#1E3A5F]"
+                >
+                  {isEn ? "Unlock full breakdown" : "Débloquer le détail"}
+                </Link>
+              </div>
+            </div>
+          )}
 
           <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
             <Link

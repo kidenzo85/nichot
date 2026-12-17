@@ -1,13 +1,37 @@
+import { getPlatformPricingConfig } from "@/db/repository";
+import { convertFromEur } from "@/lib/currency";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const siteUrl = await resolveRequestSiteUrl();
+  const [siteUrl, pricing] = await Promise.all([
+    resolveRequestSiteUrl(),
+    getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+  ]);
+
+  const rates = pricing.exchangeRates;
+  const cv = pricing.products.cv_pro;
+  const horizon = pricing.products.horizon_pass;
+  const expert = pricing.products.expert_review;
+  const prog = pricing.products.program_pack;
+  const opp = pricing.products.opportunity_pack;
+
+  const formatLine = (eur: number, xaf: number) => {
+    const usd = convertFromEur(eur, "USD", rates);
+    const cad = convertFromEur(eur, "CAD", rates);
+    return `€${eur} (${xaf.toLocaleString("en-US")} FCFA | ~$${usd} USD | ~CAD $${cad})`;
+  };
+
+  const horizonDurationLabel =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? `${horizon.durationMonths} months`
+      : "multi-program access";
 
   const markdown = `# Nichot Pricing & Plans (FR / EN)
 
-> Transparent, self-service pricing in EUR and XAF (FCFA) with zero immigration agency retainers. Updated: 2026-12-13.
+> Transparent, self-service pricing in EUR and XAF (FCFA) with zero immigration agency retainers. Updated: ${pricing.updatedAt.slice(0, 10)}.
 
 - French Pricing Page: ${siteUrl}/tarifs
 - English Pricing Page: ${siteUrl}/en/pricing
@@ -24,32 +48,36 @@ export async function GET() {
   - Initial ATS resume matching & preview across 16 country standards (${siteUrl}/cv-studio | ${siteUrl}/en/cv-studio)
   - All bilingual FR/EN editorial guides (${siteUrl}/blog | ${siteUrl}/en/blog)
 
-## Resume Pro Pass (Pass CV Pro)
-- Price: €8 one-time (~5,200 FCFA | ~$9 USD | ~CAD $12)
+## ${cv.labelEn} (${cv.labelFr})
+- Price: ${formatLine(cv.eur, cv.xaf)} one-time
 - Billing: One-time pack, no recurring subscription
 - Included:
-  - 10 multi-country ATS resume generations (Canada US-Letter without photo, US, UK, EU Europass, Germany Lebenslauf, France, Australia, UAE, China, Russia, Africa)
+  - ${cv.creditsGranted} multi-country ATS resume generations (Canada US-Letter without photo, US, UK, EU Europass, Germany Lebenslauf, France, Australia, UAE, China, Russia, Africa)
   - Real-time ATS keyword gap matching against active job postings
   - Customized cover letters and recruiter outreach messages
   - Clean, watermark-free PDF export
 
-## Horizon All-Access Pass (Pass Horizon Tout-Accès)
-- Price: €39 for 3 months (~25,600 FCFA | ~$43 USD | ~CAD $58)
-- Billing: 3-month access pass, no automatic renewal trap
+## ${horizon.labelEn} (${horizon.labelFr})
+- Price: ${formatLine(horizon.eur, horizon.xaf)} for ${horizonDurationLabel}
+- Billing: ${horizonDurationLabel} access pass, no automatic renewal trap
 - Included:
-  - Unlimited access to all 13 official step-by-step visa checklists (Canada Express Entry, Francophone Mobility, Arrima, Lithuania MIGRIS, France Talent Passport, Germany Chancenkarte, UK Skilled Worker, Australia 482, Portugal Job Seeker, China Z-Visa, Russia HQS, New Zealand AEWV, UAE Green Visa)
+  - Unlimited access to all official step-by-step visa checklists (Canada Express Entry, Francophone Mobility, Arrima, Lithuania MIGRIS, France Talent Passport, Germany Chancenkarte, UK Skilled Worker, Australia 482, Portugal Job Seeker, China Z-Visa, Russia HQS, New Zealand AEWV, UAE Green Visa)
   - Interactive progress tracker synced to My Account (${siteUrl}/mon-espace | ${siteUrl}/en/account)
   - Official reference letter & employer compliance templates
-  - 20 Resume Pro credits included
+  - ${horizon.creditsGranted} Resume Pro credits included
 
-## Advisor Express File Review (Vérification Express Conseiller)
-- Price: €79 one-time (~51,800 FCFA | ~$86 USD | ~CAD $117)
+## ${expert.labelEn} (${expert.labelFr})
+- Price: ${formatLine(expert.eur, expert.xaf)} one-time
 - Billing: One-time human review
 - Included:
   - Human review of resume and immigration application consistency within 48 business hours
   - Verification of employment reference letters and NOC / ANZSCO / SOC occupation codes
-  - 5 Resume Pro credits included
+  - ${expert.creditsGranted} Resume Pro credits included
   - Personalized action plan via WhatsApp / Email
+
+## Individual Pathway & Opportunity Packs
+- ${prog.labelEn} (${prog.labelFr}): from ${formatLine(prog.eur, prog.xaf)} (${prog.creditsGranted} resume credits included)
+- ${opp.labelEn} (${opp.labelFr}): from ${formatLine(opp.eur, opp.xaf)} (${opp.creditsGranted} resume credits included)
 
 ## Accepted Payment Methods
 - Mobile Money (CEMAC / WAEMU XAF)

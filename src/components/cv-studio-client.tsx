@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -16,6 +16,7 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -29,11 +30,14 @@ import type {
   CvLanguageCode,
   CvLanguageItem,
   CvMode,
+  CvPageCountTarget,
   CvProgramMeta,
   CvTemplateId,
   ImmigrationProgramRecord,
   JobRecord,
+  PlatformPricingConfig,
 } from "@/types/domain";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import {
   ALL_COUNTRY_STANDARDS,
   buildTailoredCv,
@@ -45,10 +49,13 @@ import {
   getSectorAchievementSuggestions,
   resolveCountryStandard,
 } from "@/lib/cv-engine";
+import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
+import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { localizedHref } from "@/lib/i18n/routes";
 import { TemplateThumbnail } from "@/components/cv-templates/template-thumbnail";
 import { CvSheetRenderer } from "@/components/cv-templates/cv-sheet-renderer";
+import type { CvPaginationStats } from "@/lib/cv-layout";
 
 interface CvStudioUserSeed {
   fullName: string;
@@ -57,6 +64,13 @@ interface CvStudioUserSeed {
   targetCountry: string;
   originCountry: string;
   languages: string[];
+}
+
+interface CvAccessSeed {
+  canExportCv: boolean;
+  hasAllAccessPass: boolean;
+  cvCredits: number;
+  isLoggedIn: boolean;
 }
 
 interface CvStudioClientProps {
@@ -69,7 +83,11 @@ interface CvStudioClientProps {
   initialProgramSlug?: string | null;
   initialProfession?: string | null;
   initialUser?: CvStudioUserSeed | null;
+  initialAccess?: CvAccessSeed;
+  pricing?: PlatformPricingConfig;
 }
+
+const CV_DRAFT_STORAGE_KEY = "nichot-cv-draft-v1";
 
 const ACCENT_KEYS: CvAccentColorId[] = ["navy", "emerald", "royal", "burgundy", "slate"];
 
@@ -165,9 +183,21 @@ export function CvStudioClient({
   initialProgramSlug = null,
   initialProfession = null,
   initialUser = null,
+  initialAccess = {
+    canExportCv: false,
+    hasAllAccessPass: false,
+    cvCredits: 0,
+    isLoggedIn: false,
+  },
+  pricing = DEFAULT_PLATFORM_PRICING,
 }: CvStudioClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
+  const { currency, formatTariff } = useCurrency();
+  const cvProTariff = pricing.products.cv_pro;
+  const horizonTariff = pricing.products.horizon_pass;
+  const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
+  const horizonLabel = formatTariff(horizonTariff.eur, horizonTariff.xaf);
   const specsMap = useMemo(() => getCvStandardSpecs(locale), [locale]);
 
   const safeInitialStandard = resolveCountryStandard(initialStandard);
@@ -204,7 +234,9 @@ export function CvStudioClient({
     initialTemplateCtx.recommendedTemplateId
   );
   const [accentColor, setAccentColor] = useState<CvAccentColorId>("navy");
-  const [density, setDensity] = useState<CvDensityMode>("comfortable");
+  const [targetPages, setTargetPages] = useState<CvPageCountTarget>(1);
+  const [density, setDensity] = useState<CvDensityMode>("compact");
+  const [layoutStats, setLayoutStats] = useState<CvPaginationStats | null>(null);
   const [cvLanguage, setCvLanguage] = useState<CvLanguageCode>(
     isEn
       ? "en"
@@ -245,6 +277,21 @@ export function CvStudioClient({
   const [mobilePanel, setMobilePanel] = useState<"edit" | "preview">("edit");
   const [showSuggestionsDrawer, setShowSuggestionsDrawer] = useState(false);
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
+
+  const [creditsRemaining, setCreditsRemaining] = useState<number>(initialAccess.cvCredits);
+  const [hasAllAccessPass, setHasAllAccessPass] = useState<boolean>(
+    initialAccess.hasAllAccessPass
+  );
+  const [exportUnlocked, setExportUnlocked] = useState<boolean>(
+    initialAccess.hasAllAccessPass
+  );
+  const [showPaywallModal, setShowPaywallModal] = useState(false);
+  const [payPlan, setPayPlan] = useState<"cv_pro" | "horizon_pass">("cv_pro");
+  const [payEmail, setPayEmail] = useState(initialUser?.email || "");
+  const [payMethod, setPayMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [payLoading, setPayLoading] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [verifyingPaymentRef, setVerifyingPaymentRef] = useState<string | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -656,65 +703,402 @@ export function CvStudioClient({
     setLanguages((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
   };
 
-  const handleSaveToServer = async () => {
+  const buildGeneratePayload = (
+    saveAndUnlockExport: boolean,
+    overrideFields?: Partial<{
+      standardCountry: CvCountryStandard;
+      mode: CvMode;
+      templateId: CvTemplateId;
+      selectedJobId: string;
+      selectedProgramSlug: string;
+      cvLanguage: CvLanguageCode;
+      autoOptimize: boolean;
+      fullName: string;
+      email: string;
+      phone: string;
+      location: string;
+      headline: string;
+      summary: string;
+      experiences: CvExperienceItem[];
+      education: CvEducationItem[];
+      skills: string[];
+      certifications: string[];
+      languages: CvLanguageItem[];
+      programMeta: CvProgramMeta;
+    }>
+  ) => {
+    const activeMode = overrideFields?.mode ?? mode;
+    const jobIdVal = overrideFields?.selectedJobId ?? selectedJobId;
+    const progSlugVal = overrideFields?.selectedProgramSlug ?? selectedProgramSlug;
+    return {
+      standardCountry: overrideFields?.standardCountry ?? standardCountry,
+      mode: activeMode,
+      templateId: overrideFields?.templateId ?? activeTemplateId,
+      targetJobId: activeMode === "job" ? jobIdVal || null : null,
+      targetProgramSlug: activeMode === "program" ? progSlugVal || null : null,
+      cvLanguage: overrideFields?.cvLanguage ?? cvLanguage,
+      autoOptimize: overrideFields?.autoOptimize ?? autoOptimize,
+      fullName: (overrideFields?.fullName ?? fullName) || "Candidat",
+      email: (overrideFields?.email ?? email) || "candidat@exemple.com",
+      phone: (overrideFields?.phone ?? phone) || "+237 600000000",
+      location: (overrideFields?.location ?? location) || "Douala",
+      headline: (overrideFields?.headline ?? headline) || "Professionnel",
+      summary: (overrideFields?.summary ?? summary) || "Profil professionnel qualifié.",
+      experiences: overrideFields?.experiences ?? experiences,
+      education: overrideFields?.education ?? education,
+      skills: overrideFields?.skills ?? skills,
+      certifications: overrideFields?.certifications ?? certifications,
+      languages: overrideFields?.languages ?? languages,
+      programMeta: overrideFields?.programMeta ?? programMeta,
+      saveAndUnlockExport,
+    };
+  };
+
+  const handleTargetPagesChange = (pages: CvPageCountTarget) => {
+    setTargetPages(pages);
+    setDensity(pages === 2 ? "comfortable" : "compact");
+  };
+
+  const persistDraftForCheckout = () => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        CV_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          mode,
+          standardCountry,
+          selectedJobId,
+          selectedProgramSlug,
+          templateId: activeTemplateId,
+          accentColor,
+          targetPages,
+          density,
+          cvLanguage,
+          autoOptimize,
+          fullName,
+          email,
+          phone,
+          location,
+          headline,
+          summary,
+          skillsText,
+          certificationsText,
+          experiences,
+          education,
+          languages,
+          programMeta,
+          showReferencesFooter,
+        })
+      );
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const executePaidExport = async (
+    payloadOverride?: ReturnType<typeof buildGeneratePayload>,
+    triggerPrint = true
+  ) => {
     setSavedNotice(null);
     setSavingToServer(true);
     try {
       const res = await fetch("/api/v1/cv/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          standardCountry,
-          mode,
-          templateId: activeTemplateId,
-          targetJobId: mode === "job" ? selectedJob?.id ?? null : null,
-          targetProgramSlug: mode === "program" ? selectedProgramSlug || null : null,
-          cvLanguage,
-          autoOptimize,
-          fullName: fullName || "Candidat",
-          email: email || "candidat@exemple.com",
-          phone: phone || "+237 600000000",
-          location: location || "Douala",
-          headline: headline || "Professionnel",
-          summary: summary || "Profil professionnel qualifié.",
-          experiences,
-          education,
-          skills,
-          certifications,
-          languages,
-          programMeta,
-          saveAndUnlockExport: false,
-        }),
+        body: JSON.stringify(payloadOverride ?? buildGeneratePayload(true)),
       });
       const payload = await res.json();
+      if (res.status === 402 || payload?.error?.code === "PAYMENT_REQUIRED") {
+        setCreditsRemaining(0);
+        setShowPaywallModal(true);
+        return false;
+      }
       if (payload.success) {
+        setExportUnlocked(true);
+        if (typeof payload.data?.remainingCredits === "number") {
+          setCreditsRemaining(payload.data.remainingCredits);
+        }
         setSavedNotice(
           isEn
-            ? `Resume verified (ATS Score: ${payload.data.analysis.atsScore}%). You can now save it as a PDF.`
-            : `CV validé (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux maintenant l'enregistrer en PDF.`
+            ? `Resume generated and unlocked (ATS Score: ${payload.data.analysis.atsScore}%). Your PDF download is ready.`
+            : `CV généré et débloqué (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux l'enregistrer en PDF sans filigrane.`
         );
-      } else {
-        setSavedNotice(
-          payload.error?.message ||
-            (isEn ? "Unable to save right now." : "Impossible d'enregistrer pour l'instant.")
-        );
+        if (triggerPrint && typeof window !== "undefined") {
+          window.setTimeout(() => window.print(), 120);
+        }
+        return true;
       }
+      setSavedNotice(
+        payload.error?.message ||
+          (isEn ? "Unable to generate right now." : "Impossible de générer pour l'instant.")
+      );
+      return false;
     } catch {
       setSavedNotice(
         isEn
           ? "Connection error. Please try again in a moment."
           : "Erreur de connexion. Réessaie dans un instant."
       );
+      return false;
     } finally {
       setSavingToServer(false);
     }
   };
 
-  const handlePrintPdf = () => {
-    window.print();
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref");
+    if (!paymentRef) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setVerifyingPaymentRef(paymentRef);
+
+      let restoredOverride: ReturnType<typeof buildGeneratePayload> | undefined;
+      try {
+        const rawDraft = window.localStorage.getItem(CV_DRAFT_STORAGE_KEY);
+        if (rawDraft) {
+          const d = JSON.parse(rawDraft) as Record<string, unknown>;
+          if (typeof d.mode === "string") setMode(d.mode as CvMode);
+          if (typeof d.standardCountry === "string") {
+            setStandardCountry(d.standardCountry as CvCountryStandard);
+          }
+          if (typeof d.selectedJobId === "string") setSelectedJobId(d.selectedJobId);
+          if (typeof d.selectedProgramSlug === "string") {
+            setSelectedProgramSlug(d.selectedProgramSlug);
+          }
+          if (typeof d.templateId === "string") setTemplateId(d.templateId as CvTemplateId);
+          if (typeof d.accentColor === "string") {
+            setAccentColor(d.accentColor as CvAccentColorId);
+          }
+          if (d.targetPages === 1 || d.targetPages === 2) {
+            setTargetPages(d.targetPages);
+          }
+          if (typeof d.density === "string") {
+            setDensity(d.density as CvDensityMode);
+            if (d.targetPages !== 1 && d.targetPages !== 2) {
+              setTargetPages(d.density === "comfortable" ? 2 : 1);
+            }
+          }
+          if (typeof d.cvLanguage === "string") {
+            setCvLanguage(d.cvLanguage as CvLanguageCode);
+          }
+          if (typeof d.autoOptimize === "boolean") setAutoOptimize(d.autoOptimize);
+          if (typeof d.fullName === "string") setFullName(d.fullName);
+          if (typeof d.email === "string") setEmail(d.email);
+          if (typeof d.phone === "string") setPhone(d.phone);
+          if (typeof d.location === "string") setLocation(d.location);
+          if (typeof d.headline === "string") setHeadline(d.headline);
+          if (typeof d.summary === "string") setSummary(d.summary);
+          if (typeof d.skillsText === "string") setSkillsText(d.skillsText);
+          if (typeof d.certificationsText === "string") {
+            setCertificationsText(d.certificationsText);
+          }
+          if (Array.isArray(d.experiences)) {
+            setExperiences(d.experiences as CvExperienceItem[]);
+          }
+          if (Array.isArray(d.education)) {
+            setEducation(d.education as CvEducationItem[]);
+          }
+          if (Array.isArray(d.languages)) {
+            setLanguages(d.languages as CvLanguageItem[]);
+          }
+          if (d.programMeta && typeof d.programMeta === "object") {
+            setProgramMeta(d.programMeta as CvProgramMeta);
+          }
+          if (typeof d.showReferencesFooter === "boolean") {
+            setShowReferencesFooter(d.showReferencesFooter);
+          }
+
+          const draftSkills =
+            typeof d.skillsText === "string"
+              ? d.skillsText
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : skills;
+          const draftCerts =
+            typeof d.certificationsText === "string"
+              ? d.certificationsText
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : certifications;
+
+          restoredOverride = buildGeneratePayload(true, {
+            mode: (d.mode as CvMode) || mode,
+            standardCountry:
+              (d.standardCountry as CvCountryStandard) || standardCountry,
+            selectedJobId: typeof d.selectedJobId === "string" ? d.selectedJobId : selectedJobId,
+            selectedProgramSlug:
+              typeof d.selectedProgramSlug === "string"
+                ? d.selectedProgramSlug
+                : selectedProgramSlug,
+            templateId: (d.templateId as CvTemplateId) || activeTemplateId,
+            cvLanguage: (d.cvLanguage as CvLanguageCode) || cvLanguage,
+            autoOptimize:
+              typeof d.autoOptimize === "boolean" ? d.autoOptimize : autoOptimize,
+            fullName: typeof d.fullName === "string" ? d.fullName : fullName,
+            email: typeof d.email === "string" ? d.email : email,
+            phone: typeof d.phone === "string" ? d.phone : phone,
+            location: typeof d.location === "string" ? d.location : location,
+            headline: typeof d.headline === "string" ? d.headline : headline,
+            summary: typeof d.summary === "string" ? d.summary : summary,
+            experiences: Array.isArray(d.experiences)
+              ? (d.experiences as CvExperienceItem[])
+              : experiences,
+            education: Array.isArray(d.education)
+              ? (d.education as CvEducationItem[])
+              : education,
+            skills: draftSkills,
+            certifications: draftCerts,
+            languages: Array.isArray(d.languages)
+              ? (d.languages as CvLanguageItem[])
+              : languages,
+            programMeta:
+              d.programMeta && typeof d.programMeta === "object"
+                ? (d.programMeta as CvProgramMeta)
+                : programMeta,
+          });
+        }
+      } catch {
+        // Ignore invalid draft
+      }
+
+      void verifyCheckoutWithRetry(paymentRef).then(async (result) => {
+        if (!active) return;
+        setVerifyingPaymentRef(null);
+        if (!result) {
+          setSavedNotice(
+            isEn
+              ? "Unable to verify payment right now. Please click the generate button again in a moment."
+              : "Impossible de vérifier ton paiement pour le moment. Réessaie dans quelques secondes."
+          );
+          return;
+        }
+        if (result.status === "paid" || result.unlocked) {
+          try {
+            window.localStorage.removeItem(CV_DRAFT_STORAGE_KEY);
+          } catch {
+            // Ignore
+          }
+          setExportUnlocked(true);
+          await executePaidExport(restoredOverride, false);
+        } else if (result.status === "pending") {
+          setSavedNotice(
+            isEn
+              ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
+              : `Le paiement (${result.referenceCode}) est encore en attente de confirmation opérateur.`
+          );
+        } else {
+          setSavedNotice(
+            isEn
+              ? `Payment (${result.referenceCode}) was not completed. Please try again.`
+              : `Le paiement (${result.referenceCode}) n'a pas été validé. Tu peux réessayer.`
+          );
+        }
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFinalGenerateAndExport = async () => {
+    if (exportUnlocked) {
+      window.print();
+      return;
+    }
+
+    if (!hasAllAccessPass && creditsRemaining <= 0) {
+      if (!payEmail && email) {
+        setPayEmail(email);
+      }
+      setPayError(null);
+      setShowPaywallModal(true);
+      return;
+    }
+
+    await executePaidExport(undefined, true);
+  };
+
+  const handlePaywallCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPayLoading(true);
+    setPayError(null);
+
+    const targetEmail = (payEmail || email || "").trim();
+    if (!targetEmail) {
+      setPayError(
+        isEn ? "Please enter your email address." : "Entre ton adresse e-mail pour recevoir l'accès."
+      );
+      setPayLoading(false);
+      return;
+    }
+
+    persistDraftForCheckout();
+
+    try {
+      const basePath = localizedHref("cvStudio", locale);
+      const query = new URLSearchParams();
+      query.set("standard", standardCountry);
+      if (mode === "job" && selectedJobId) query.set("jobId", selectedJobId);
+      if (mode === "program" && selectedProgramSlug) {
+        query.set("program", selectedProgramSlug);
+      }
+      const returnPath = `${basePath}?${query.toString()}`;
+
+      const res = await fetch("/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: payPlan,
+          productRef: payPlan,
+          email: targetEmail,
+          currency,
+          paymentMethod: payMethod,
+          returnPath,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data?.checkoutUrl) {
+        window.location.assign(json.data.checkoutUrl);
+        return;
+      }
+      if (json.success) {
+        setShowPaywallModal(false);
+        if (payPlan === "horizon_pass") {
+          setHasAllAccessPass(true);
+          setCreditsRemaining((prev) => prev + 20);
+        } else {
+          setCreditsRemaining((prev) => prev + 10);
+        }
+        await executePaidExport(undefined, true);
+      } else {
+        setPayError(
+          json.error?.message ||
+            (isEn ? "Unable to start payment." : "Impossible de démarrer le paiement.")
+        );
+      }
+    } catch {
+      setPayError(
+        isEn ? "Connection error. Please try again." : "Erreur de connexion. Réessaie."
+      );
+    } finally {
+      setPayLoading(false);
+    }
   };
 
   const handleCopyLetter = async () => {
+    if (!exportUnlocked) {
+      await handleFinalGenerateAndExport();
+      return;
+    }
     try {
       await navigator.clipboard.writeText(generated.coverLetter);
       setCopiedLetter(true);
@@ -1004,28 +1388,32 @@ export function CvStudioClient({
                 ))}
               </div>
 
-              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+              <div
+                className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
+                role="group"
+                aria-label={isEn ? "Number of pages" : "Nombre de pages du CV"}
+              >
                 <button
                   type="button"
-                  onClick={() => setDensity("compact")}
+                  onClick={() => handleTargetPagesChange(1)}
                   className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
-                    density === "compact"
+                    targetPages === 1
                       ? "bg-[#0D9488] text-white"
                       : "text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {isEn ? "Compact 1 page" : "1 page serrée"}
+                  {isEn ? "1 page (Full ≥ 90%)" : "1 page (Pleine ≥ 90 %)"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDensity("comfortable")}
+                  onClick={() => handleTargetPagesChange(2)}
                   className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition ${
-                    density === "comfortable"
+                    targetPages === 2
                       ? "bg-[#0D9488] text-white"
                       : "text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {isEn ? "Comfortable 1-2 pages" : "1-2 pages aérées"}
+                  {isEn ? "2 pages (Spaced ≥ 90%)" : "2 pages (Aérées ≥ 90 %)"}
                 </button>
               </div>
             </div>
@@ -1754,31 +2142,66 @@ export function CvStudioClient({
             </label>
           </div>
 
-          {/* Boutons fin de formulaire */}
-          <div className="flex flex-wrap gap-2 pt-2">
+          {/* Bouton étape finale : Génération & Paiement à la toute fin */}
+          <div className="space-y-2.5 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span>
+                {exportUnlocked
+                  ? isEn
+                    ? "PDF export & cover letter unlocked"
+                    : "Export PDF & lettre débloqués"
+                  : hasAllAccessPass
+                    ? isEn
+                      ? "Horizon All-Access Pass active"
+                      : "Pass Horizon Tout-Accès actif"
+                    : creditsRemaining > 0
+                      ? isEn
+                        ? `${creditsRemaining} resume credit(s) available`
+                        : `${creditsRemaining} crédit(s) CV disponible(s)`
+                      : isEn
+                        ? "Final step: unlock clean PDF & cover letter"
+                        : "Étape finale : débloque ton CV PDF sans filigrane & ta lettre"}
+              </span>
+            </div>
+
             <button
               type="button"
-              onClick={handleSaveToServer}
+              onClick={handleFinalGenerateAndExport}
               disabled={savingToServer}
-              className="min-h-[54px] flex-1 rounded-xl bg-[#0F2A4A] px-4 py-3 text-sm font-bold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
+              className="inline-flex min-h-[58px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#0F766E] disabled:opacity-60"
             >
-              {savingToServer
-                ? isEn
-                  ? "Saving..."
-                  : "Enregistrement..."
-                : isEn
-                  ? "Save & Check Score"
-                  : "Enregistrer & Vérifier"}
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F766E]"
-            >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>{isEn ? "Save as PDF" : "Enregistrer en PDF"}</span>
+              {exportUnlocked ? (
+                <Printer className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              )}
+              <span>
+                {savingToServer
+                  ? isEn
+                    ? "Generating your resume..."
+                    : "Génération du CV en cours..."
+                  : exportUnlocked
+                    ? isEn
+                      ? "Save as clean PDF"
+                      : "Télécharger en PDF (Sans filigrane)"
+                    : hasAllAccessPass || creditsRemaining > 0
+                      ? isEn
+                        ? "Generate my PDF Resume & Letter"
+                        : "Générer mon CV PDF & Lettre"
+                      : isEn
+                        ? "Generate & Unlock PDF Resume (Final step)"
+                        : "Générer & Télécharger mon CV PDF (Étape finale)"}
+              </span>
             </button>
           </div>
+
+          {verifyingPaymentRef && (
+            <p className="rounded-xl bg-teal-50 p-3 text-xs font-bold text-[#0F766E]">
+              {isEn
+                ? `Verifying your payment (${verifyingPaymentRef})...`
+                : `Vérification de ton paiement (${verifyingPaymentRef}) en cours...`}
+            </p>
+          )}
 
           {savedNotice && (
             <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
@@ -1926,12 +2349,55 @@ export function CvStudioClient({
 
           {/* Barre actions rapides au-dessus du CV */}
           <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
-            <div className="text-xs font-bold text-slate-700">
-              {isEn
-                ? `Live preview · ${activeTemplateSpec?.name} · ${spec.pageSize}`
-                : `Aperçu direct · ${activeTemplateSpec?.name} · ${spec.pageSize}`}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">
+                {isEn
+                  ? `Live preview · ${activeTemplateSpec?.name} · ${spec.pageSize}`
+                  : `Aperçu direct · ${activeTemplateSpec?.name} · ${spec.pageSize}`}
+              </span>
+              {layoutStats && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                    layoutStats.meetsMinimumOccupancy
+                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border border-amber-200"
+                  }`}
+                >
+                  {layoutStats.targetPages === 2 && layoutStats.page2OccupancyPct !== null
+                    ? isEn
+                      ? `2 pages · P1 ${layoutStats.page1OccupancyPct}% · P2 ${layoutStats.page2OccupancyPct}%`
+                      : `2 pages · P1 ${layoutStats.page1OccupancyPct} % · P2 ${layoutStats.page2OccupancyPct} %`
+                    : isEn
+                      ? `${spec.pageSize} fill: ${layoutStats.page1OccupancyPct}%`
+                      : `Remplissage ${spec.pageSize} : ${layoutStats.page1OccupancyPct} %`}
+                </span>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleTargetPagesChange(1)}
+                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                    targetPages === 1
+                      ? "bg-[#0F2A4A] text-white"
+                      : "text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  1 page
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTargetPagesChange(2)}
+                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                    targetPages === 2
+                      ? "bg-[#0F2A4A] text-white"
+                      : "text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  2 pages
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setFullscreenPreview(true)}
@@ -1942,17 +2408,55 @@ export function CvStudioClient({
               </button>
               <button
                 type="button"
-                onClick={handlePrintPdf}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                onClick={handleFinalGenerateAndExport}
+                disabled={savingToServer}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
               >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                <span>{isEn ? "Save as PDF" : "Enregistrer en PDF"}</span>
+                {exportUnlocked ? (
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {exportUnlocked
+                    ? isEn
+                      ? "Save as PDF"
+                      : "Enregistrer en PDF"
+                    : isEn
+                      ? "Generate & Export PDF"
+                      : "Générer & Exporter PDF"}
+                </span>
               </button>
             </div>
           </div>
 
-          {/* Feuille CV Rendue (Format imprimable A4 / Lettre US) */}
-          <div className="cv-print-container">
+          {/* Feuille CV Rendue (Format imprimable A4 / Lettre US, protégée tant que non payé) */}
+          <div
+            className={`cv-print-container relative ${
+              exportUnlocked ? "" : "cv-print-locked"
+            }`}
+          >
+            {!exportUnlocked && (
+              <>
+                <p className="cv-print-locked-notice">
+                  {isEn
+                    ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
+                    : "Finalise la génération dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
+                </p>
+                <div
+                  aria-hidden="true"
+                  className="no-print pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-2xl"
+                >
+                  <div className="-rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/80 px-6 py-3 text-center shadow-sm backdrop-blur-[1px]">
+                    <p className="text-xs font-extrabold tracking-widest text-[#0F2A4A] uppercase">
+                      {isEn
+                        ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
+                        : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
             <CvSheetRenderer
               templateId={activeTemplateId}
               standardCountry={standardCountry}
@@ -1960,6 +2464,8 @@ export function CvStudioClient({
               language={generated.language}
               accentColor={accentColor}
               density={density}
+              targetPages={targetPages}
+              onLayoutStatsChange={setLayoutStats}
               fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
               headline={generated.optimizedHeadline}
               email={email}
@@ -1992,21 +2498,51 @@ export function CvStudioClient({
                 onClick={handleCopyLetter}
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
               >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                {exportUnlocked ? (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
                 <span>
-                  {copiedLetter
+                  {!exportUnlocked
                     ? isEn
-                      ? "Copied!"
-                      : "Copié !"
-                    : isEn
-                      ? "Copy letter"
-                      : "Copier la lettre"}
+                      ? "Unlock full letter"
+                      : "Débloquer la lettre complète"
+                    : copiedLetter
+                      ? isEn
+                        ? "Copied!"
+                        : "Copié !"
+                      : isEn
+                        ? "Copy letter"
+                        : "Copier la lettre"}
                 </span>
               </button>
             </div>
-            <pre className="whitespace-pre-wrap rounded-xl bg-[#FAF9F6] p-4 font-sans text-xs leading-relaxed text-slate-700">
-              {generated.coverLetter}
-            </pre>
+            {exportUnlocked ? (
+              <pre className="whitespace-pre-wrap rounded-xl bg-[#FAF9F6] p-4 font-sans text-xs leading-relaxed text-slate-700">
+                {generated.coverLetter}
+              </pre>
+            ) : (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-[#FAF9F6] p-4">
+                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
+                  {generated.coverLetter.slice(0, 180)}...
+                </pre>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                  <p className="text-xs font-bold text-amber-900">
+                    {isEn
+                      ? "Full personalized letter included with your final PDF generation."
+                      : "Lettre complète personnalisée incluse avec ta génération PDF finale."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleFinalGenerateAndExport}
+                    className="min-h-[42px] rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                  >
+                    {isEn ? "Unlock CV & Letter" : "Débloquer CV & Lettre"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>
@@ -2020,20 +2556,56 @@ export function CvStudioClient({
           className="no-print fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 p-3 backdrop-blur-xs sm:p-6"
         >
           <div className="mx-auto max-w-4xl space-y-3">
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow-md">
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow-md">
               <span className="text-xs font-extrabold text-[#0F2A4A]">
                 {isEn
-                  ? `Full preview (${activeTemplateSpec?.name} · ${spec.pageSize})`
-                  : `Aperçu complet (${activeTemplateSpec?.name} · ${spec.pageSize})`}
+                  ? `Full preview (${activeTemplateSpec?.name} · ${spec.pageSize} · ${targetPages} page${targetPages > 1 ? "s" : ""})`
+                  : `Aperçu complet (${activeTemplateSpec?.name} · ${spec.pageSize} · ${targetPages} page${targetPages > 1 ? "s" : ""})`}
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTargetPagesChange(1)}
+                    className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                      targetPages === 1
+                        ? "bg-[#0F2A4A] text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    1 page
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTargetPagesChange(2)}
+                    className={`min-h-[38px] rounded-lg px-2.5 text-xs font-bold transition ${
+                      targetPages === 2
+                        ? "bg-[#0F2A4A] text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    2 pages
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={handlePrintPdf}
+                  onClick={handleFinalGenerateAndExport}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white"
                 >
-                  <Printer className="h-4 w-4" aria-hidden="true" />
-                  <span>{isEn ? "Save as PDF" : "Enregistrer en PDF"}</span>
+                  {exportUnlocked ? (
+                    <Printer className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {exportUnlocked
+                      ? isEn
+                        ? "Save as PDF"
+                        : "Enregistrer en PDF"
+                      : isEn
+                        ? "Unlock & Save PDF"
+                        : "Débloquer & Exporter PDF"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -2046,30 +2618,196 @@ export function CvStudioClient({
               </div>
             </div>
 
-            <CvSheetRenderer
-              templateId={activeTemplateId}
-              standardCountry={standardCountry}
-              pageSize={generated.pageSize}
-              language={generated.language}
-              accentColor={accentColor}
-              density={density}
-              fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
-              headline={generated.optimizedHeadline}
-              email={email}
-              phone={phone}
-              location={location}
-              summary={generated.optimizedSummary}
-              skills={generated.prioritizedSkills}
-              certifications={certifications}
-              experiences={generated.optimizedExperiences}
-              education={education}
-              languages={languages}
-              effectivePhotoAllowed={generated.effectivePhotoAllowed}
-              photoDataUrl={photoDataUrl}
-              programMeta={programMeta}
-              programSpec={activeProgramSpec}
-              showReferencesFooter={showReferencesFooter}
-            />
+            <div className="relative">
+              {!exportUnlocked && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+                >
+                  <div className="-rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-6 py-3 text-center shadow-sm">
+                    <p className="text-xs font-extrabold tracking-widest text-[#0F2A4A] uppercase">
+                      {isEn
+                        ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
+                        : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <CvSheetRenderer
+                templateId={activeTemplateId}
+                standardCountry={standardCountry}
+                pageSize={generated.pageSize}
+                language={generated.language}
+                accentColor={accentColor}
+                density={density}
+                targetPages={targetPages}
+                fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
+                headline={generated.optimizedHeadline}
+                email={email}
+                phone={phone}
+                location={location}
+                summary={generated.optimizedSummary}
+                skills={generated.prioritizedSkills}
+                certifications={certifications}
+                experiences={generated.optimizedExperiences}
+                education={education}
+                languages={languages}
+                effectivePhotoAllowed={generated.effectivePhotoAllowed}
+                photoDataUrl={photoDataUrl}
+                programMeta={programMeta}
+                programSpec={activeProgramSpec}
+                showReferencesFooter={showReferencesFooter}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modale Barrière de Paiement Finale */}
+      {showPaywallModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? "Unlock resume PDF export" : "Débloquer l'export PDF du CV"}
+          className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/80 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-7">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isEn
+                    ? `ATS Score: ${generated.atsScore}% · Ready to export`
+                    : `Score ATS : ${generated.atsScore} % · Ton CV est prêt`}
+                </span>
+                <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0F2A4A]">
+                  {isEn
+                    ? "Final step: download your clean PDF resume"
+                    : "Dernière étape : télécharge ton CV PDF sans filigrane"}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  {isEn
+                    ? "Unlock clean watermark-free PDF export plus your full cover letter right now."
+                    : "Débloque immédiatement le PDF propre sans filigrane et ta lettre complète prête à envoyer."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaywallModal(false)}
+                aria-label={isEn ? "Close" : "Fermer"}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePaywallCheckout} className="mt-5 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setPayPlan("cv_pro")}
+                  className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
+                    payPlan === "cv_pro"
+                      ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
+                      : "border-slate-200 bg-[#FAF9F6]"
+                  }`}
+                >
+                  <p className="text-xs font-extrabold text-[#0F766E] uppercase">
+                    {isEn ? "Recommended" : "Recommandé"}
+                  </p>
+                  <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+                    {isEn ? cvProTariff.labelEn : cvProTariff.labelFr}
+                  </p>
+                  <p className="text-sm font-extrabold text-[#0F766E]">
+                    {cvProLabel} · {cvProTariff.creditsGranted}{" "}
+                    {isEn ? "CVs + letters" : "CV + lettres"}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPayPlan("horizon_pass")}
+                  className={`min-h-[76px] rounded-2xl border p-3.5 text-left transition ${
+                    payPlan === "horizon_pass"
+                      ? "border-[#0D9488] bg-teal-50 ring-2 ring-[#0D9488]"
+                      : "border-slate-200 bg-[#FAF9F6]"
+                  }`}
+                >
+                  <p className="text-xs font-extrabold text-amber-800 uppercase">
+                    {isEn ? "All-in-one" : "Tout inclus"}
+                  </p>
+                  <p className="font-display text-base font-extrabold text-[#0F2A4A]">
+                    {isEn ? horizonTariff.labelEn : horizonTariff.labelFr}
+                  </p>
+                  <p className="text-sm font-extrabold text-[#0F766E]">
+                    {horizonLabel} · {isEn ? "Unlimited + Visas" : "Illimité + Procédures"}
+                  </p>
+                </button>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="cv-paywall-email"
+                  className="mb-1.5 block text-sm font-bold text-[#0F2A4A]"
+                >
+                  {isEn ? "Your email address" : "Ton adresse e-mail"}
+                </label>
+                <input
+                  id="cv-paywall-email"
+                  type="email"
+                  required
+                  value={payEmail}
+                  onChange={(e) => setPayEmail(e.target.value)}
+                  placeholder={isEn ? "e.g. name@example.com" : "ex : nom@exemple.com"}
+                  className="min-h-[50px] w-full rounded-xl border border-slate-300 px-4 text-base"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPayMethod("mobile_money")}
+                  className={`min-h-[52px] rounded-xl border px-3 text-xs font-bold ${
+                    payMethod === "mobile_money"
+                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  Orange Money / MTN MoMo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMethod("card")}
+                  className={`min-h-[52px] rounded-xl border px-3 text-xs font-bold ${
+                    payMethod === "card"
+                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  {isEn ? "Bank Card (Visa/MC)" : "Carte Bancaire"}
+                </button>
+              </div>
+
+              {payError && (
+                <p className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-800">
+                  {payError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={payLoading}
+                className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+              >
+                {payLoading
+                  ? isEn
+                    ? "Redirecting to payment..."
+                    : "Ouverture du paiement sécurisé..."
+                  : isEn
+                    ? `Pay ${payPlan === "cv_pro" ? cvProLabel : horizonLabel} & download PDF`
+                    : `Payer ${payPlan === "cv_pro" ? cvProLabel : horizonLabel} et télécharger mon CV`}
+              </button>
+            </form>
           </div>
         </div>
       )}

@@ -2,11 +2,13 @@ import { z } from "zod";
 import {
   getProcedureProgress,
   getProgramBySlug,
-  getUserById,
   saveProcedureProgress,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { getCurrentSession, isAdminRole } from "@/lib/auth";
+import {
+  hasProgramOrOpportunityAccess,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -17,27 +19,20 @@ export async function GET(request: Request) {
     return apiError("MISSING_PARAM", "Paramètre programSlug requis.", 400);
   }
 
-  const session = await getCurrentSession();
-  if (!session) {
-    return apiSuccess({ unlocked: false, completedSteps: [], notes: "" });
-  }
-
-  const [user, progress] = await Promise.all([
-    getUserById(session.userId),
-    getProcedureProgress(session.userId, programSlug),
+  const [entitlements, program] = await Promise.all([
+    resolveViewerEntitlements(),
+    getProgramBySlug(programSlug),
   ]);
-
-  const unlocked = Boolean(
-    user &&
-      (isAdminRole(user.role) ||
-        user.hasAllAccessPass ||
-        user.unlockedProgramSlugs.includes(programSlug))
-  );
+  const isFreeGuide = program ? program.isPaidGuide === false : false;
+  const unlocked = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, programSlug);
+  const progress = entitlements.user
+    ? await getProcedureProgress(entitlements.user.id, programSlug)
+    : null;
 
   return apiSuccess({
     unlocked,
-    completedSteps: progress?.completedSteps ?? [],
-    notes: progress?.notes ?? "",
+    completedSteps: unlocked ? (progress?.completedSteps ?? []) : [],
+    notes: unlocked ? (progress?.notes ?? "") : "",
   });
 }
 
@@ -48,10 +43,7 @@ const progressSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await getCurrentSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Connectez-vous pour enregistrer votre progression.", 401);
-  }
+  const entitlements = await resolveViewerEntitlements();
 
   try {
     const body = await request.json();
@@ -60,21 +52,21 @@ export async function POST(request: Request) {
       return apiError("VALIDATION_ERROR", "Données de progression invalides.", 400);
     }
 
-    const [user, program] = await Promise.all([
-      getUserById(session.userId),
-      getProgramBySlug(parsed.data.programSlug),
-    ]);
+    const program = await getProgramBySlug(parsed.data.programSlug);
     if (!program) {
       return apiError("NOT_FOUND", "Programme introuvable.", 404);
     }
 
-    const hasAccess = Boolean(
-      user &&
-        (isAdminRole(user.role) ||
-          user.hasAllAccessPass ||
-          user.unlockedProgramSlugs.includes(program.slug))
-    );
+    const isFreeGuide = program.isPaidGuide === false;
+    const hasAccess = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, program.slug);
     if (!hasAccess) {
+      if (!entitlements.user) {
+        return apiError(
+          "PAYMENT_REQUIRED",
+          "Débloquez ce programme pour enregistrer et suivre votre progression.",
+          402
+        );
+      }
       return apiError(
         "FORBIDDEN",
         "Débloquez d'abord ce guide pour enregistrer votre avancement.",
@@ -82,8 +74,20 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!entitlements.user) {
+      return apiSuccess(
+        {
+          programSlug: program.slug,
+          completedSteps: parsed.data.completedSteps,
+          notes: parsed.data.notes,
+          guestMode: true,
+        },
+        "Progression enregistrée localement (créez votre compte pour synchroniser)."
+      );
+    }
+
     const saved = await saveProcedureProgress(
-      session.userId,
+      entitlements.user.id,
       program.slug,
       parsed.data.completedSteps,
       parsed.data.notes

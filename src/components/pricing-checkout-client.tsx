@@ -1,114 +1,136 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { localizedHref } from "@/lib/i18n/routes";
+import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import type { PlatformPricingConfig } from "@/types/domain";
 
-const PLANS_FR = [
-  {
-    id: "cv_pro" as const,
-    name: "Pass CV Pro",
-    badge: "Idéal pour postuler vite",
-    priceEur: 8,
-    summary: "10 générations de CV adaptés à chaque pays et à chaque offre d'emploi + lettres.",
-    features: [
-      "10 crédits CV multi-pays (Canada, Lituanie, France, Chine, Russie, Cameroun)",
-      "Alignement automatique sur les mots-clés ATS des offres",
-      "Lettres d'accompagnement personnalisées",
-      "Export PDF haute qualité sans filigrane",
-    ],
-  },
-  {
-    id: "horizon_pass" as const,
-    name: "Pass Horizon Tout-Accès (3 mois)",
-    badge: "Le plus rentable",
-    priceEur: 39,
-    highlighted: true,
-    summary:
-      "Débloque TOUS les pays et TOUTES les procédures guidées + 20 crédits CV ciblés.",
-    features: [
-      "Accès illimité à tous les programmes (Entrée Express, MIGRIS, Passeport Talent, Visa Z, HQS...)",
-      "Checklists interactives sauvegardées dans Mon Espace",
-      "Modèles de lettres officielles et calculateurs de budget",
-      "20 crédits CV Pro inclus",
-    ],
-  },
-  {
-    id: "expert_review" as const,
-    name: "Vérification Express Conseiller",
-    badge: "Accompagnement humain",
-    priceEur: 79,
-    summary:
-      "Relecture complète de votre CV + vérification de cohérence de votre dossier avant dépôt.",
-    features: [
-      "Relecture humaine sous 48h ouvrées",
-      "Correction de vos attestations et choix de code métier",
-      "5 crédits CV Pro offerts",
-      "Plan d'action personnalisé sur WhatsApp / E-mail",
-    ],
-  },
-];
+type CheckoutPlanId = "cv_pro" | "horizon_pass" | "expert_review";
 
-const PLANS_EN = [
-  {
-    id: "cv_pro" as const,
-    name: "Resume Pro Pass",
-    badge: "Best for rapid applications",
-    priceEur: 8,
-    summary: "10 country-standard ATS resume generations and tailored cover letters.",
-    features: [
-      "10 multi-country resume credits (Canada, UK, USA, EU, Australia, Dubai)",
-      "Automatic ATS keyword matching to any live posting",
-      "Custom recruiter outreach and cover letters",
-      "Clean, watermark-free PDF export",
-    ],
-  },
-  {
-    id: "horizon_pass" as const,
-    name: "Horizon All-Access Pass (3 months)",
-    badge: "Best value",
-    priceEur: 39,
-    highlighted: true,
-    summary:
-      "Unlocks ALL countries and ALL guided visa checklists plus 20 tailored resume credits.",
-    features: [
-      "Unlimited access to every program (Express Entry, MIGRIS, Skilled Worker, Chancenkarte, 482)",
-      "Interactive step checklists saved inside My Account",
-      "Official reference letter templates & cost calculators",
-      "20 Resume Pro credits included",
-    ],
-  },
-  {
-    id: "expert_review" as const,
-    name: "Advisor Express File Review",
-    badge: "Human specialist check",
-    priceEur: 79,
-    summary:
-      "Comprehensive resume overhaul plus document consistency audit before embassy filing.",
-    features: [
-      "Detailed human review within 48 business hours",
-      "Verification of work reference letters and NOC / ANZSCO code",
-      "5 Resume Pro credits included",
-      "Personal action plan delivered via WhatsApp / Email",
-    ],
-  },
-];
+interface DisplayPlan {
+  id: CheckoutPlanId;
+  name: string;
+  badge: string;
+  priceEur: number;
+  priceXaf: number;
+  highlighted?: boolean;
+  summary: string;
+  features: string[];
+}
+
+function buildPlansForLocale(
+  pricing: PlatformPricingConfig,
+  isEn: boolean
+): DisplayPlan[] {
+  const cv = pricing.products.cv_pro;
+  const horizon = pricing.products.horizon_pass;
+  const expert = pricing.products.expert_review;
+
+  const durationFr =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? ` (${horizon.durationMonths} mois)`
+      : "";
+  const durationEn =
+    horizon.durationMonths && horizon.durationMonths > 0
+      ? ` (${horizon.durationMonths} months)`
+      : "";
+
+  const all: Array<DisplayPlan & { enabled: boolean }> = [
+    {
+      id: "cv_pro",
+      enabled: cv.enabled,
+      name: isEn ? cv.labelEn : cv.labelFr,
+      badge: isEn ? cv.badgeEn : cv.badgeFr,
+      priceEur: cv.eur,
+      priceXaf: cv.xaf,
+      summary: isEn
+        ? `${cv.creditsGranted} country-standard ATS resume generations and tailored cover letters.`
+        : `${cv.creditsGranted} générations de CV adaptés à chaque pays et à chaque offre d'emploi + lettres.`,
+      features: isEn
+        ? [
+            `${cv.creditsGranted} multi-country resume credits (Canada, UK, USA, EU, Australia, Dubai)`,
+            "Automatic ATS keyword matching to any live posting",
+            "Custom recruiter outreach and cover letters",
+            "Clean, watermark-free PDF export",
+          ]
+        : [
+            `${cv.creditsGranted} crédits CV multi-pays (Canada, Lituanie, France, Chine, Russie, Cameroun)`,
+            "Alignement automatique sur les mots-clés ATS des offres",
+            "Lettres d'accompagnement personnalisées",
+            "Export PDF haute qualité sans filigrane",
+          ],
+    },
+    {
+      id: "horizon_pass",
+      enabled: horizon.enabled,
+      name: `${isEn ? horizon.labelEn : horizon.labelFr}${isEn ? durationEn : durationFr}`,
+      badge: isEn ? horizon.badgeEn : horizon.badgeFr,
+      priceEur: horizon.eur,
+      priceXaf: horizon.xaf,
+      highlighted: true,
+      summary: isEn
+        ? `Unlocks ALL countries and ALL guided visa checklists plus ${horizon.creditsGranted} tailored resume credits.`
+        : `Débloque TOUS les pays et TOUTES les procédures guidées + ${horizon.creditsGranted} crédits CV ciblés.`,
+      features: isEn
+        ? [
+            "Unlimited access to every program (Express Entry, MIGRIS, Skilled Worker, Chancenkarte, 482)",
+            "Interactive step checklists saved inside My Account",
+            "Official reference letter templates & cost calculators",
+            `${horizon.creditsGranted} Resume Pro credits included`,
+          ]
+        : [
+            "Accès illimité à tous les programmes (Entrée Express, MIGRIS, Passeport Talent, Visa Z, HQS...)",
+            "Checklists interactives sauvegardées dans Mon Espace",
+            "Modèles de lettres officielles et calculateurs de budget",
+            `${horizon.creditsGranted} crédits CV Pro inclus`,
+          ],
+    },
+    {
+      id: "expert_review",
+      enabled: expert.enabled,
+      name: isEn ? expert.labelEn : expert.labelFr,
+      badge: isEn ? expert.badgeEn : expert.badgeFr,
+      priceEur: expert.eur,
+      priceXaf: expert.xaf,
+      summary: isEn ? expert.summaryEn : expert.summaryFr,
+      features: isEn
+        ? [
+            "Detailed human review within 48 business hours",
+            "Verification of work reference letters and NOC / ANZSCO code",
+            `${expert.creditsGranted} Resume Pro credits included`,
+            "Personal action plan delivered via WhatsApp / Email",
+          ]
+        : [
+            "Relecture humaine sous 48h ouvrées",
+            "Correction de vos attestations et choix de code métier",
+            `${expert.creditsGranted} crédits CV Pro offerts`,
+            "Plan d'action personnalisé sur WhatsApp / E-mail",
+          ],
+    },
+  ];
+
+  const enabledPlans = all.filter((p) => p.enabled);
+  return enabledPlans.length > 0 ? enabledPlans : all;
+}
 
 export function PricingCheckoutClient({
   defaultEmail = "",
+  pricing = DEFAULT_PLATFORM_PRICING,
 }: {
   defaultEmail?: string;
+  pricing?: PlatformPricingConfig;
 }) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const plans = isEn ? PLANS_EN : PLANS_FR;
-  const { currency, formatEur } = useCurrency();
-  const [selectedPlan, setSelectedPlan] = useState<"cv_pro" | "horizon_pass" | "expert_review">(
-    "horizon_pass"
+  const plans = useMemo(() => buildPlansForLocale(pricing, isEn), [pricing, isEn]);
+  const { currency, formatTariff } = useCurrency();
+  const [selectedPlan, setSelectedPlan] = useState<CheckoutPlanId>(() =>
+    plans.some((p) => p.id === "horizon_pass") ? "horizon_pass" : plans[0]?.id ?? "cv_pro"
   );
   const [email, setEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
@@ -218,13 +240,13 @@ export function PricingCheckoutClient({
     }
   };
 
-  const activePlan = plans.find((p) => p.id === selectedPlan) || plans[1];
+  const activePlan = plans.find((p) => p.id === selectedPlan) || plans[0];
 
   return (
     <div className="space-y-10">
       <div className="grid gap-6 lg:grid-cols-3">
         {plans.map((plan) => {
-          const isSelected = selectedPlan === plan.id;
+          const isSelected = activePlan.id === plan.id;
           return (
             <div
               key={plan.id}
@@ -248,7 +270,7 @@ export function PricingCheckoutClient({
                   {plan.name}
                 </h2>
                 <p className="mt-2 font-display text-3xl font-extrabold text-[#0F766E]">
-                  {formatEur(plan.priceEur)}
+                  {formatTariff(plan.priceEur, plan.priceXaf)}
                 </p>
                 <p className="mt-2 text-sm text-slate-600">{plan.summary}</p>
 
@@ -298,7 +320,7 @@ export function PricingCheckoutClient({
 
           <h2 className="font-display text-2xl font-extrabold text-[#0F2A4A]">
             {isEn ? "Complete order: " : "Finaliser : "}
-            {activePlan.name} ({formatEur(activePlan.priceEur)})
+            {activePlan.name} ({formatTariff(activePlan.priceEur, activePlan.priceXaf)})
           </h2>
 
           {confirmation && (
@@ -402,8 +424,8 @@ export function PricingCheckoutClient({
                   ? "Processing securely..."
                   : "Traitement sécurisé..."
                 : isEn
-                  ? `Confirm and activate (${formatEur(activePlan.priceEur)})`
-                  : `Confirmer et activer (${formatEur(activePlan.priceEur)})`}
+                  ? `Confirm and activate (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`
+                  : `Confirmer et activer (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`}
             </button>
           </form>
         </div>
