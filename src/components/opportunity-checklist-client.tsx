@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS, normalizePricingConfig } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import type { PlatformPricingConfig, ProgramStep } from "@/types/domain";
@@ -38,14 +38,15 @@ export function OpportunityChecklistClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
+  const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const priceLabel = formatTariff(priceEur, priceXaf);
   const monthlyLabel = formatTariff(
-    pricing.products.monthly_pass.eur,
-    pricing.products.monthly_pass.xaf
+    safePricing.products.monthly_pass.eur,
+    safePricing.products.monthly_pass.xaf
   );
   const horizonLabel = formatTariff(
-    pricing.products.horizon_pass.eur,
-    pricing.products.horizon_pass.xaf
+    safePricing.products.horizon_pass.eur,
+    safePricing.products.horizon_pass.xaf
   );
 
   const [unlocked, setUnlocked] = useState(initialUnlocked);

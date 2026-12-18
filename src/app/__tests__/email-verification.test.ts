@@ -40,7 +40,7 @@ import {
   OTP_MAX_ATTEMPTS,
   verifyOtpHash,
 } from "@/lib/email-verification";
-import { sendAccountOtpEmail } from "@/lib/mailer";
+import { isGmailConfigured, sendAccountOtpEmail } from "@/lib/mailer";
 import { POST as registerPost } from "@/app/api/v1/auth/register/route";
 import { POST as loginPost } from "@/app/api/v1/auth/login/route";
 import { POST as verifyEmailPost } from "@/app/api/v1/auth/verify-email/route";
@@ -623,5 +623,80 @@ describe("Flux complet de confirmation OTP & anti-spam sur les routes Auth", () 
       })
     );
     expect(demoLogin.status).toBe(200);
+  });
+
+  it("normalise les variables Gmail entourées de guillemets, rejette les placeholders et accepte les e-mails avec espaces mobile", async () => {
+    vi.stubEnv("GMAIL_USER", ' "votre.adresse@gmail.com" ');
+    vi.stubEnv("GMAIL_APP_PASSWORD", '"xxxx xxxx xxxx xxxx"');
+    expect(isGmailConfigured()).toBe(false);
+
+    vi.stubEnv("GMAIL_USER", ' "contact@nichot-test.com" ');
+    vi.stubEnv("GMAIL_APP_PASSWORD", ' "abcd efgh ijkl mnop" ');
+    expect(isGmailConfigured()).toBe(true);
+
+    // E-mail avec espaces autour (autocomplétion clavier mobile)
+    const regTrimRes = await registerPost(
+      makeJsonRequest(
+        "http://localhost/api/v1/auth/register",
+        {
+          fullName: "  Brice Martial  ",
+          email: "  brice.mobile@gmail.com  ",
+          password: "Password2026!",
+          formStartedAt: Date.now() - 5000,
+        },
+        "198.51.100.50"
+      )
+    );
+    expect(regTrimRes.status).toBe(201);
+    expect(createTransportMock).toHaveBeenCalledWith({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: {
+        user: "contact@nichot-test.com",
+        pass: "abcdefghijklmnop",
+      },
+    });
+
+    const otp = extractOtpFromSentEmail(0);
+    const verifyTrimRes = await verifyEmailPost(
+      makeJsonRequest(
+        "http://localhost/api/v1/auth/verify-email",
+        { email: " brice.mobile@gmail.com ", code: otp },
+        "198.51.100.51"
+      )
+    );
+    expect(verifyTrimRes.status).toBe(200);
+
+    const loginTrimRes = await loginPost(
+      makeJsonRequest("http://localhost/api/v1/auth/login", {
+        email: " brice.mobile@gmail.com ",
+        password: "Password2026!",
+      })
+    );
+    expect(loginTrimRes.status).toBe(200);
+
+    // Erreur SMTP 535 BadCredentials -> message clair sans accuser l'e-mail du visiteur
+    const smtpAuthError = Object.assign(
+      new Error("Invalid login: 535-5.7.8 Username and Password not accepted."),
+      { code: "EAUTH", responseCode: 535 }
+    );
+    sendMailMock.mockRejectedValueOnce(smtpAuthError);
+    const authFailRes = await registerPost(
+      makeJsonRequest(
+        "http://localhost/api/v1/auth/register",
+        {
+          fullName: "Autre Visiteur",
+          email: "autre.visiteur@gmail.com",
+          password: "Password2026!",
+          formStartedAt: Date.now() - 5000,
+        },
+        "198.51.100.52"
+      )
+    );
+    expect(authFailRes.status).toBe(503);
+    const authFailJson = await authFailRes.json();
+    expect(authFailJson.error.code).toBe("EMAIL_DELIVERY_FAILED");
+    expect(authFailJson.error.message).toContain("authentification SMTP");
   });
 });

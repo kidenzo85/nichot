@@ -1201,6 +1201,66 @@ describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () =
       queryByRole("dialog", { name: /Débloquer l'export PDF du CV/i })
     ).not.toBeInTheDocument();
   });
+
+  it("normalise une configuration tarifaire incomplète (cache ancien) sans erreur undefined .eur dans CvStudioClient, CostSimulatorClient, JobApplyClient et PricingCheckoutClient", () => {
+    const defaults = cloneDefaultPlatformPricing();
+    const legacyPartialPricing = {
+      id: "default",
+      products: {
+        cv_pro: defaults.products.cv_pro,
+        horizon_pass: defaults.products.horizon_pass,
+        expert_review: defaults.products.expert_review,
+        program_pack: defaults.products.program_pack,
+        opportunity_pack: defaults.products.opportunity_pack,
+      },
+      exchangeRates: defaults.exchangeRates,
+      updatedBy: null,
+      updatedAt: defaults.updatedAt,
+    } as unknown as typeof defaults;
+
+    const { getByText: getCvText } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+        pricing={legacyPartialPricing}
+      />
+    );
+    expect(getCvText("Créer un CV libre")).toBeInTheDocument();
+    cleanup();
+
+    const { getByText: getSimText } = render(
+      <CostSimulatorClient
+        countries={INITIAL_COUNTRIES}
+        programs={INITIAL_PROGRAMS}
+        initialProgramSlug="canada-entree-express"
+        initialDepartureZone="afrique_centrale"
+        pricing={legacyPartialPricing}
+      />
+    );
+    expect(getSimText(/Débloquer le détail/i)).toBeInTheDocument();
+    cleanup();
+
+    const { getByText: getJobText } = render(
+      <JobApplyClient
+        job={INITIAL_JOBS[0]}
+        contactEmail={INITIAL_JOBS[0].contactEmail!}
+        initialUser={null}
+        savedCvs={[]}
+        canApplyDirect={false}
+        pricing={legacyPartialPricing}
+      />
+    );
+    expect(getJobText(/Débloque la candidature directe/i)).toBeInTheDocument();
+    cleanup();
+
+    const { getByText: getPricingText } = render(
+      <PricingCheckoutClient pricing={legacyPartialPricing} />
+    );
+    expect(getPricingText("CV Unique à l'acte (1 CV + lettre)")).toBeInTheDocument();
+  });
 });
 
 

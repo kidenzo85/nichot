@@ -38,7 +38,7 @@ import type {
   JobRecord,
   PlatformPricingConfig,
 } from "@/types/domain";
-import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import {
   ALL_COUNTRY_STANDARDS,
   buildTailoredCv,
@@ -195,10 +195,11 @@ export function CvStudioClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
-  const cvSingleTariff = pricing.products.cv_single;
-  const cvProTariff = pricing.products.cv_pro;
-  const monthlyTariff = pricing.products.monthly_pass;
-  const horizonTariff = pricing.products.horizon_pass;
+  const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const cvSingleTariff = safePricing.products.cv_single;
+  const cvProTariff = safePricing.products.cv_pro;
+  const monthlyTariff = safePricing.products.monthly_pass;
+  const horizonTariff = safePricing.products.horizon_pass;
   const cvSingleLabel = formatTariff(cvSingleTariff.eur, cvSingleTariff.xaf);
   const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
   const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);

@@ -14,6 +14,7 @@ import { convertFromEur, formatAmountInCurrency } from "@/lib/currency";
 import {
   cloneDefaultPlatformPricing,
   computeSuggestedXaf,
+  normalizePricingConfig,
 } from "@/lib/pricing-defaults";
 import { useLocale } from "./locale-provider";
 import type {
@@ -75,8 +76,12 @@ export function AdminPricingManager({
   const { locale } = useLocale();
   const isEn = locale === "en";
 
+  const normalizedInitialPricing = useMemo(
+    () => normalizePricingConfig(initialPricing),
+    [initialPricing]
+  );
   const [subSection, setSubSection] = useState<SubSection>("packs");
-  const [pricing, setPricing] = useState<PlatformPricingConfig>(initialPricing);
+  const [pricing, setPricing] = useState<PlatformPricingConfig>(normalizedInitialPricing);
   const [programs, setPrograms] = useState<AdminProgramPricingItem[]>(initialPrograms);
   const [opportunities, setOpportunities] =
     useState<AdminOpportunityPricingItem[]>(initialOpportunities);
@@ -93,15 +98,15 @@ export function AdminPricingManager({
   const [programSearch, setProgramSearch] = useState("");
   const [programFilterMode, setProgramFilterMode] = useState<"all" | "paid" | "free">("all");
   const [bulkProgPaid, setBulkProgPaid] = useState(true);
-  const [bulkProgEur, setBulkProgEur] = useState(initialPricing.products.program_pack.eur);
-  const [bulkProgXaf, setBulkProgXaf] = useState(initialPricing.products.program_pack.xaf);
+  const [bulkProgEur, setBulkProgEur] = useState(normalizedInitialPricing.products.program_pack.eur);
+  const [bulkProgXaf, setBulkProgXaf] = useState(normalizedInitialPricing.products.program_pack.xaf);
 
   // Opportunity filters & bulk
   const [oppSearch, setOppSearch] = useState("");
   const [oppCatFilter, setOppCatFilter] = useState<string>("all");
   const [bulkOppPaid, setBulkOppPaid] = useState(true);
-  const [bulkOppEur, setBulkOppEur] = useState(initialPricing.products.opportunity_pack.eur);
-  const [bulkOppXaf, setBulkOppXaf] = useState(initialPricing.products.opportunity_pack.xaf);
+  const [bulkOppEur, setBulkOppEur] = useState(normalizedInitialPricing.products.opportunity_pack.eur);
+  const [bulkOppXaf, setBulkOppXaf] = useState(normalizedInitialPricing.products.opportunity_pack.xaf);
 
   const updateProductField = <K extends keyof ProductTariffConfig>(
     key: TariffProductKey,

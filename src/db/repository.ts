@@ -2665,20 +2665,23 @@ export async function getPlatformPricingConfig(
     });
   };
 
-  return options.bypassCache
-    ? fetchPricing()
-    : withSeedFallback(
-        "getPlatformPricingConfig",
-        () =>
-          withDataCache(
-            fetchPricing,
-            ["pricing-settings"],
-            [CACHE_TAGS.pricing],
-            3600,
-            600
-          ),
-        () => cloneDefaultPlatformPricing()
-      );
+  if (options.bypassCache) {
+    return normalizePricingConfig(await fetchPricing());
+  }
+
+  const cached = await withSeedFallback(
+    "getPlatformPricingConfig",
+    () =>
+      withDataCache(
+        fetchPricing,
+        ["pricing-settings-v2"],
+        [CACHE_TAGS.pricing],
+        3600,
+        600
+      ),
+    () => cloneDefaultPlatformPricing()
+  );
+  return normalizePricingConfig(cached);
 }
 
 export async function updatePlatformPricingConfig(params: {

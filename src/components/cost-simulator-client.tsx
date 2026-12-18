@@ -13,7 +13,7 @@ import {
   type LocalizedOpportunity,
 } from "@/lib/opportunities-ui";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import {
   getProgramPreparationConfig,
   simulateImmigrationCost,
@@ -61,6 +61,7 @@ export function CostSimulatorClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatEur, formatTariff } = useCurrency();
+  const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
 
   const [localUnlockedSlugs, setLocalUnlockedSlugs] = useState<string[]>(unlockedSlugs);
   const [localAllAccess, setLocalAllAccess] = useState<boolean>(hasAllAccessPass);
@@ -90,11 +91,11 @@ export function CostSimulatorClient({
       name: o.title,
       category: getOpportunityCategoryMeta(o.category, locale).label,
       estimatedCostEur: o.estimatedCostEur,
-      guidePriceEur: pricing.products.opportunity_pack.eur,
+      guidePriceEur: safePricing.products.opportunity_pack.eur,
       processingTimeLabel: o.processingTimeLabel,
     }));
     return [...workTargets, ...oppTargets];
-  }, [programs, opportunities, locale, pricing.products.opportunity_pack.eur]);
+  }, [programs, opportunities, locale, safePricing.products.opportunity_pack.eur]);
 
   const [selectedProgramSlug, setSelectedProgramSlug] = useState(
     initialProgramSlug && allTargets.some((t) => t.slug === initialProgramSlug)
@@ -163,12 +164,12 @@ export function CostSimulatorClient({
     : result.lineItems.slice(0, 2);
   const lockedLineItemsCount = Math.max(0, result.lineItems.length - 2);
 
-  const simSingleTariff = pricing.products.simulator_single;
+  const simSingleTariff = safePricing.products.simulator_single;
   const pathwayPackTariff =
     selectedProgram.kind === "opportunity"
-      ? pricing.products.opportunity_pack
-      : pricing.products.program_pack;
-  const monthlyTariff = pricing.products.monthly_pass;
+      ? safePricing.products.opportunity_pack
+      : safePricing.products.program_pack;
+  const monthlyTariff = safePricing.products.monthly_pass;
 
   const simSingleLabel = formatTariff(simSingleTariff.eur, simSingleTariff.xaf);
   const pathwayPackLabel = formatTariff(pathwayPackTariff.eur, pathwayPackTariff.xaf);

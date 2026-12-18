@@ -1654,6 +1654,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         </div>
 
         <p
+          suppressHydrationWarning
           className="mt-6 border-t border-slate-200 pt-2 text-slate-500"
           style={smallTextStyle}
         >

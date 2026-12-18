@@ -7,7 +7,7 @@ import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { localizedHref } from "@/lib/i18n/routes";
-import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import type { PlatformPricingConfig } from "@/types/domain";
 
 type CheckoutPlanId =
@@ -32,9 +32,10 @@ interface DisplayPlan {
 }
 
 function buildPlansForLocale(
-  pricing: PlatformPricingConfig,
+  rawPricing: PlatformPricingConfig,
   isEn: boolean
 ): DisplayPlan[] {
+  const pricing = normalizePricingConfig(rawPricing);
   const cvSingle = pricing.products.cv_single;
   const jobSingle = pricing.products.job_apply_single;
   const simSingle = pricing.products.simulator_single;

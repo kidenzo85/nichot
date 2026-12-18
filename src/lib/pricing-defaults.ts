@@ -177,7 +177,7 @@ export function cloneDefaultPlatformPricing(): PlatformPricingConfig {
     },
     exchangeRates: { ...DEFAULT_EUR_TO_RATES },
     updatedBy: null,
-    updatedAt: new Date().toISOString(),
+    updatedAt: DEFAULT_PLATFORM_PRICING.updatedAt,
   };
 }
 

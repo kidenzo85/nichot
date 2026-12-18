@@ -8,21 +8,76 @@ export interface EmailServiceStatus {
   provider: "gmail-smtp";
 }
 
+export type EmailErrorCode =
+  | "EMAIL_UNCONFIGURED"
+  | "SMTP_AUTH_FAILED"
+  | "SMTP_DELIVERY_FAILED";
+
 export interface SendOtpEmailResult {
   sent: boolean;
   mode: EmailDeliveryMode;
   devPreviewOtp?: string;
   error?: string;
+  errorCode?: EmailErrorCode;
+}
+
+function stripWrappingQuotes(raw: string | undefined): string {
+  const trimmed = (raw || "").trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+export function normalizeGmailUser(raw: string | undefined): string {
+  return stripWrappingQuotes(raw).replace(/^mailto:/i, "").trim();
 }
 
 export function normalizeGmailAppPassword(raw: string | undefined): string {
-  return (raw || "").replace(/\s+/g, "").trim();
+  return stripWrappingQuotes(raw).replace(/[\s\r\n]+/g, "").trim();
+}
+
+function isPlaceholderGmailConfig(user: string, appPassword: string): boolean {
+  const lowerUser = user.toLowerCase();
+  const lowerPass = appPassword.toLowerCase();
+  return (
+    lowerUser === "votre.adresse@gmail.com" ||
+    lowerUser.endsWith("@example.com") ||
+    /^x{8,}$/.test(lowerPass)
+  );
+}
+
+export function isSmtpAuthError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code || "")
+      : "";
+  const responseCode =
+    typeof error === "object" && error !== null && "responseCode" in error
+      ? Number((error as { responseCode?: unknown }).responseCode)
+      : 0;
+
+  return (
+    code === "EAUTH" ||
+    responseCode === 535 ||
+    responseCode === 534 ||
+    /535[\s-]5\.7\.8|534[\s-]5\.7\.|Invalid login|BadCredentials|Username and Password not accepted|Application-specific password required/i.test(
+      message
+    )
+  );
 }
 
 export function isGmailConfigured(): boolean {
-  const user = process.env.GMAIL_USER?.trim();
+  const user = normalizeGmailUser(process.env.GMAIL_USER);
   const appPassword = normalizeGmailAppPassword(process.env.GMAIL_APP_PASSWORD);
-  return Boolean(user && appPassword);
+  if (!user || !appPassword) return false;
+  return !isPlaceholderGmailConfig(user, appPassword);
 }
 
 export function getEmailServiceStatus(): EmailServiceStatus {
@@ -135,7 +190,7 @@ export function buildOtpEmailContent(params: {
 }
 
 export function createGmailTransporter() {
-  const user = process.env.GMAIL_USER?.trim() || "";
+  const user = normalizeGmailUser(process.env.GMAIL_USER);
   const pass = normalizeGmailAppPassword(process.env.GMAIL_APP_PASSWORD);
 
   return nodemailer.createTransport({
@@ -149,6 +204,46 @@ export function createGmailTransporter() {
   });
 }
 
+export async function verifyEmailTransport(): Promise<{
+  ok: boolean;
+  mode: EmailDeliveryMode;
+  errorCode?: EmailErrorCode;
+  error?: string;
+}> {
+  if (!isGmailConfigured()) {
+    const status = getEmailServiceStatus();
+    return {
+      ok: status.mode === "dev-preview",
+      mode: status.mode,
+      ...(status.mode === "unconfigured"
+        ? {
+            errorCode: "EMAIL_UNCONFIGURED" as const,
+            error: "GMAIL_USER ou GMAIL_APP_PASSWORD non configuré.",
+          }
+        : {}),
+    };
+  }
+
+  try {
+    const transporter = createGmailTransporter();
+    if (typeof transporter.verify === "function") {
+      await transporter.verify();
+    }
+    return { ok: true, mode: "gmail-smtp" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erreur SMTP inconnue.";
+    const authFailed = isSmtpAuthError(error);
+    return {
+      ok: false,
+      mode: "gmail-smtp",
+      errorCode: authFailed ? "SMTP_AUTH_FAILED" : "SMTP_DELIVERY_FAILED",
+      error: authFailed
+        ? "Identifiants SMTP Gmail refusés (535/EAUTH). Vérifiez GMAIL_USER et le mot de passe d'application Google (16 caractères)."
+        : message,
+    };
+  }
+}
+
 export async function sendAccountOtpEmail(params: {
   to: string;
   fullName: string;
@@ -156,9 +251,9 @@ export async function sendAccountOtpEmail(params: {
   expiresInMinutes?: number;
 }): Promise<SendOtpEmailResult> {
   if (isGmailConfigured()) {
-    const gmailUser = process.env.GMAIL_USER!.trim();
-    const from = process.env.MAIL_FROM?.trim() || `Nichot <${gmailUser}>`;
-    const replyTo = process.env.MAIL_REPLY_TO?.trim() || gmailUser;
+    const gmailUser = normalizeGmailUser(process.env.GMAIL_USER);
+    const from = stripWrappingQuotes(process.env.MAIL_FROM) || `Nichot <${gmailUser}>`;
+    const replyTo = normalizeGmailUser(process.env.MAIL_REPLY_TO) || gmailUser;
     const { subject, text, html } = buildOtpEmailContent({
       fullName: params.fullName,
       otpCode: params.otpCode,
@@ -186,10 +281,12 @@ export async function sendAccountOtpEmail(params: {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erreur SMTP inconnue.";
+      const authFailed = isSmtpAuthError(error);
       console.error("[Nichot Mailer] Échec d'envoi SMTP Gmail :", message);
       return {
         sent: false,
         mode: "gmail-smtp",
+        errorCode: authFailed ? "SMTP_AUTH_FAILED" : "SMTP_DELIVERY_FAILED",
         error: message,
       };
     }
@@ -211,6 +308,7 @@ export async function sendAccountOtpEmail(params: {
   return {
     sent: false,
     mode: "unconfigured",
+    errorCode: "EMAIL_UNCONFIGURED",
     error: "GMAIL_USER ou GMAIL_APP_PASSWORD non configuré.",
   };
 }
@@ -440,8 +538,9 @@ export async function sendJobApplicationEmails(
   params: SendJobApplicationEmailParams
 ): Promise<SendJobApplicationEmailResult> {
   if (isGmailConfigured()) {
-    const gmailUser = process.env.GMAIL_USER!.trim();
-    const from = process.env.MAIL_FROM?.trim() || `Nichot Candidatures <${gmailUser}>`;
+    const gmailUser = normalizeGmailUser(process.env.GMAIL_USER);
+    const from =
+      stripWrappingQuotes(process.env.MAIL_FROM) || `Nichot Candidatures <${gmailUser}>`;
     const safeDisplayName = sanitizeHeaderDisplayName(params.candidateName);
     const candidateReplyTo = safeDisplayName
       ? `"${safeDisplayName}" <${params.candidateEmail}>`
@@ -477,7 +576,7 @@ export async function sendJobApplicationEmails(
       let confirmationSent = false;
       try {
         await transporter.sendMail({
-          from: process.env.MAIL_FROM?.trim() || `Nichot <${gmailUser}>`,
+          from: stripWrappingQuotes(process.env.MAIL_FROM) || `Nichot <${gmailUser}>`,
           replyTo: params.recipientEmail,
           to: params.candidateEmail,
           subject: content.candidateSubject,

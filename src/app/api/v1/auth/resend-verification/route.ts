@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const resendSchema = z.object({
-  email: z.string().email("Adresse e-mail invalide."),
+  email: z.string().trim().email("Adresse e-mail invalide."),
   website: z.string().max(200).optional(),
 });
 
@@ -135,13 +135,18 @@ export async function POST(request: Request) {
         resendCount: previousResendCount,
       });
 
+      const message =
+        mailResult.mode === "unconfigured"
+          ? "Le service d'envoi d'e-mails Gmail n'est pas encore configuré sur le serveur."
+          : mailResult.errorCode === "SMTP_AUTH_FAILED"
+            ? "Le service d'envoi de codes de confirmation est temporairement indisponible (erreur d'authentification SMTP côté serveur). Réessayez plus tard."
+            : "Impossible d'envoyer le nouveau code de confirmation pour le moment. Réessayez plus tard.";
+
       return apiError(
         mailResult.mode === "unconfigured"
           ? "EMAIL_SERVICE_NOT_CONFIGURED"
           : "EMAIL_DELIVERY_FAILED",
-        mailResult.mode === "unconfigured"
-          ? "Le service d'envoi d'e-mails Gmail n'est pas encore configuré sur le serveur."
-          : "Impossible d'envoyer le nouveau code de confirmation pour le moment. Réessayez plus tard.",
+        message,
         503
       );
     }

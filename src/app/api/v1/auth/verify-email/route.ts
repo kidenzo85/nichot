@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const verifyOtpSchema = z.object({
-  email: z.string().email("Adresse e-mail invalide."),
+  email: z.string().trim().email("Adresse e-mail invalide."),
   code: z.string().trim().min(1, "Entrez le code à 6 chiffres.").max(20),
 });
 

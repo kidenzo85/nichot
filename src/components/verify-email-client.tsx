@@ -37,7 +37,7 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email,
+          email: email.trim(),
           code: otpCode,
         }),
       });
@@ -89,7 +89,7 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
       const res = await fetch("/api/v1/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, website: honeypot }),
+        body: JSON.stringify({ email: email.trim(), website: honeypot }),
       });
       const json = await res.json();
       if (!json.success) {
@@ -216,6 +216,7 @@ export function VerifyEmailClient({ initialEmail = "" }: { initialEmail?: string
           </label>
           <input
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}

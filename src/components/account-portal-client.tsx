@@ -93,15 +93,16 @@ export function AccountPortalClient({
     setAuthLoading(true);
 
     try {
+      const cleanEmail = email.trim();
       const endpoint = mode === "login" ? "/api/v1/auth/login" : "/api/v1/auth/register";
       const payload =
         mode === "login"
-          ? { email, password }
+          ? { email: cleanEmail, password }
           : {
-              fullName,
-              email,
+              fullName: fullName.trim(),
+              email: cleanEmail,
               password,
-              profession: professionInput,
+              profession: professionInput.trim(),
               originCountry: originInput,
               targetCountry: targetInput,
               website: honeypot,
@@ -120,13 +121,13 @@ export function AccountPortalClient({
           json.error?.message || (isEn ? "Authentication error." : "Erreur d'authentification.")
         );
         if (json.error?.code === "EMAIL_NOT_VERIFIED") {
-          setUnverifiedEmailForResend(json.error?.details?.email || email.trim().toLowerCase());
+          setUnverifiedEmailForResend(json.error?.details?.email || cleanEmail.toLowerCase());
         }
         return;
       }
 
       if (json.data?.requiresEmailVerification) {
-        setPendingVerificationEmail(json.data.email || email.trim().toLowerCase());
+        setPendingVerificationEmail(json.data.email || cleanEmail.toLowerCase());
         setOtpCode("");
         setDevPreviewOtp(json.data.devPreviewOtp || null);
         return;
@@ -134,6 +135,12 @@ export function AccountPortalClient({
 
       router.refresh();
       window.location.reload();
+    } catch {
+      setAuthError(
+        isEn
+          ? "Connection problem with the server. Please try again."
+          : "Problème de connexion avec le serveur. Réessaie dans un instant."
+      );
     } finally {
       setAuthLoading(false);
     }
@@ -409,7 +416,9 @@ export function AccountPortalClient({
             type="button"
             onClick={() => {
               setMode("register");
-              formStartedAtRef.current = Date.now();
+              if (formStartedAtRef.current === null) {
+                formStartedAtRef.current = Date.now();
+              }
               setAuthError(null);
               setUnverifiedEmailForResend(null);
               setResendMessage(null);
@@ -511,6 +520,7 @@ export function AccountPortalClient({
                 </label>
                 <input
                   type="text"
+                  autoComplete="name"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -580,6 +590,7 @@ export function AccountPortalClient({
             </label>
             <input
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -594,8 +605,9 @@ export function AccountPortalClient({
             </label>
             <input
               type="password"
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
               required
-              minLength={6}
+              minLength={mode === "register" ? 8 : 6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={

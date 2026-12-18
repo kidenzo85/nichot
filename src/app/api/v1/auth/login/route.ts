@@ -4,8 +4,11 @@ import { apiError, apiSuccess } from "@/lib/api-response";
 import { clearAdminGateCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const loginSchema = z.object({
-  email: z.string().email("Adresse e-mail invalide."),
+  email: z.string().trim().email("Adresse e-mail invalide."),
   password: z.string().min(6, "Mot de passe invalide."),
 });
 

@@ -24,8 +24,8 @@ import type { UserRecord } from "@/types/domain";
 export const runtime = "nodejs";
 
 const registerSchema = z.object({
-  fullName: z.string().min(2, "Entrez votre nom complet.").max(120, "Nom trop long."),
-  email: z.string().email("Adresse e-mail invalide."),
+  fullName: z.string().trim().min(2, "Entrez votre nom complet.").max(120, "Nom trop long."),
+  email: z.string().trim().email("Adresse e-mail invalide."),
   password: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères."),
   originCountry: z.string().default("cameroun"),
   targetCountry: z.string().default("canada"),
@@ -41,11 +41,13 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
+      const flattened = parsed.error.flatten();
+      const firstFieldMessage = Object.values(flattened.fieldErrors).flat().find(Boolean);
       return apiError(
         "VALIDATION_ERROR",
-        "Certains champs sont incomplets ou invalides.",
+        firstFieldMessage || "Certains champs sont incomplets ou invalides.",
         400,
-        parsed.error.flatten().fieldErrors
+        flattened.fieldErrors
       );
     }
 
@@ -172,13 +174,18 @@ export async function POST(request: Request) {
 
     if (!mailResult.sent) {
       await deleteUserById(user.id);
+      const message =
+        mailResult.mode === "unconfigured"
+          ? "Le service d'envoi d'e-mails Gmail (GMAIL_USER / GMAIL_APP_PASSWORD) n'est pas configuré sur le serveur."
+          : mailResult.errorCode === "SMTP_AUTH_FAILED"
+            ? "Le service d'envoi de codes de confirmation est temporairement indisponible (erreur d'authentification SMTP côté serveur). Réessayez un peu plus tard."
+            : "Impossible d'envoyer le code de confirmation pour le moment. Vérifiez l'adresse e-mail et réessayez.";
+
       return apiError(
         mailResult.mode === "unconfigured"
           ? "EMAIL_SERVICE_NOT_CONFIGURED"
           : "EMAIL_DELIVERY_FAILED",
-        mailResult.mode === "unconfigured"
-          ? "Le service d'envoi d'e-mails Gmail (GMAIL_USER / GMAIL_APP_PASSWORD) n'est pas configuré sur le serveur."
-          : "Impossible d'envoyer le code de confirmation pour le moment. Vérifiez l'adresse e-mail et réessayez.",
+        message,
         503
       );
     }

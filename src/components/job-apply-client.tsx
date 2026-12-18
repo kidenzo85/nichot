@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Lock, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
-import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import type {
@@ -36,9 +36,10 @@ export function JobApplyClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
-  const singleApplyTariff = pricing.products.job_apply_single;
-  const cvProTariff = pricing.products.cv_pro;
-  const monthlyTariff = pricing.products.monthly_pass;
+  const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const singleApplyTariff = safePricing.products.job_apply_single;
+  const cvProTariff = safePricing.products.cv_pro;
+  const monthlyTariff = safePricing.products.monthly_pass;
   const singleApplyLabel = formatTariff(singleApplyTariff.eur, singleApplyTariff.xaf);
   const cvProLabel = formatTariff(cvProTariff.eur, cvProTariff.xaf);
   const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);
