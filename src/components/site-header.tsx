@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Calculator, Compass, FileText, Globe2, GraduationCap, Home, Newspaper, Plane, Route, User } from "lucide-react";
+import { Briefcase, Calculator, Compass, FileText, Globe2, GraduationCap, Home, MapPin, Newspaper, Plane, Route, User } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useVisitorCountry } from "./visitor-country-provider";
 import { useLocale } from "./locale-provider";
@@ -31,7 +31,8 @@ export function SiteHeader({
   const { locale, alternatePath } = useLocale();
   const isEn = locale === "en";
   const { currency, setCurrency } = useCurrency();
-  const { visitorCountry, setVisitorCountry } = useVisitorCountry();
+  const { visitorCountry, visitorOption, isAutoDetected, setVisitorCountry } =
+    useVisitorCountry();
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     fromPathname: string;
@@ -107,21 +108,54 @@ export function SiteHeader({
             </span>
           </p>
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <label htmlFor="visitor-country-select" className="hidden text-slate-300 md:inline">
-              {isEn ? "Your country:" : "Votre pays :"}
+            <label
+              htmlFor="visitor-country-select"
+              className="inline-flex items-center gap-1 text-slate-200"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+              <span className="md:hidden">{isEn ? "From:" : "Départ :"}</span>
+              <span className="hidden md:inline">{isEn ? "Your country:" : "Votre pays :"}</span>
             </label>
             <select
               id="visitor-country-select"
               aria-label={isEn ? "Visitor country" : "Pays du visiteur"}
+              title={
+                isAutoDetected
+                  ? isEn
+                    ? "Automatically detected country (you can change it anytime)"
+                    : "Pays détecté automatiquement (modifiable à tout moment)"
+                  : isEn
+                    ? "Your selected country (you can change it anytime)"
+                    : "Votre pays sélectionné (modifiable à tout moment)"
+              }
               value={visitorCountry}
               onChange={(e) => setVisitorCountry(e.target.value)}
               className="min-h-[36px] max-w-[138px] rounded-lg border border-slate-600 bg-[#1E3A5F] px-2 py-1 text-xs font-semibold text-white sm:min-h-[32px] sm:max-w-[190px]"
             >
-              {VISITOR_COUNTRY_OPTIONS.map((opt) => (
-                <option key={opt.slug} value={opt.slug}>
-                  {opt.flagEmoji} {getLocalizedCountryLabel(opt, locale)}
+              <optgroup
+                label={
+                  isAutoDetected
+                    ? isEn
+                      ? "Detected country"
+                      : "Pays détecté"
+                    : isEn
+                      ? "Your country"
+                      : "Votre pays"
+                }
+              >
+                <option value={visitorOption.slug}>
+                  {visitorOption.flagEmoji} {getLocalizedCountryLabel(visitorOption, locale)}
                 </option>
-              ))}
+              </optgroup>
+              <optgroup label={isEn ? "Change country" : "Tous les pays"}>
+                {VISITOR_COUNTRY_OPTIONS.filter((opt) => opt.slug !== visitorOption.slug).map(
+                  (opt) => (
+                    <option key={opt.slug} value={opt.slug}>
+                      {opt.flagEmoji} {getLocalizedCountryLabel(opt, locale)}
+                    </option>
+                  )
+                )}
+              </optgroup>
             </select>
 
             <label htmlFor="currency-select" className="hidden text-slate-300 lg:inline">

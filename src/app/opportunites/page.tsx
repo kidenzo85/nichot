@@ -15,7 +15,7 @@ export const metadata: Metadata = buildPageMetadata(
 export default async function OpportunitiesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; country?: string }>;
+  searchParams: Promise<{ category?: string; country?: string; geo?: string }>;
 }) {
   const params = await searchParams;
   const rawCat = params.category;
@@ -32,6 +32,7 @@ export default async function OpportunitiesPage({
       locale="fr"
       initialCategory={initialCategory}
       initialCountrySlug={params.country || "all"}
+      geo={params.geo}
     />
   );
 }

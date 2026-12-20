@@ -11,6 +11,11 @@ export const metadata: Metadata = buildPageMetadata(
   "/en/procedures"
 );
 
-export default function ProceduresPage() {
-  return <ProceduresView locale="fr" />;
+export default async function ProceduresPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ geo?: string }>;
+}) {
+  const sp = await searchParams;
+  return <ProceduresView locale="fr" geo={sp.geo} />;
 }

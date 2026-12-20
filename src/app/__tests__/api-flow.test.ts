@@ -27,7 +27,10 @@ import { POST as checkoutPost } from "@/app/api/v1/checkout/route";
 import { POST as cvGeneratePost } from "@/app/api/v1/cv/generate/route";
 import { POST as oppProgressPost } from "@/app/api/v1/opportunities/progress/route";
 import { POST as procProgressPost } from "@/app/api/v1/procedures/progress/route";
-import { POST as countryPrefPost } from "@/app/api/v1/preferences/country/route";
+import {
+  GET as countryPrefGet,
+  POST as countryPrefPost,
+} from "@/app/api/v1/preferences/country/route";
 import * as entitlementsModule from "@/lib/entitlements";
 
 describe("Moteur de synchronisation configurable (toutes les X minutes)", () => {
@@ -273,6 +276,40 @@ describe("Sécurité Auth JWT & Checkout Monétisation", () => {
       })
     );
     expect(unknownRes.status).toBe(404);
+  });
+
+  it("détecte le pays via GET /api/v1/preferences/country (Vercel et Cloudflare) et accepte source='auto' en POST", async () => {
+    const vercelRes = await countryPrefGet(
+      new Request("http://localhost/api/v1/preferences/country", {
+        headers: { "x-vercel-ip-country": "CM" },
+      })
+    );
+    expect(vercelRes.status).toBe(200);
+    expect(vercelRes.headers.get("cache-control")).toBe("no-store");
+    const vercelJson = await vercelRes.json();
+    expect(vercelJson.data.visitorCountry).toBe("cameroun");
+    expect(vercelJson.data.source).toBe("vercel-header");
+
+    const cfRes = await countryPrefGet(
+      new Request("http://localhost/api/v1/preferences/country", {
+        headers: { "cf-ipcountry": "SN" },
+      })
+    );
+    expect(cfRes.status).toBe(200);
+    const cfJson = await cfRes.json();
+    expect(cfJson.data.visitorCountry).toBe("senegal");
+    expect(cfJson.data.source).toBe("geo-header");
+
+    const autoPostRes = await countryPrefPost(
+      new Request("http://localhost/api/v1/preferences/country", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ countrySlug: "cameroun", source: "auto" }),
+      })
+    );
+    expect(autoPostRes.status).toBe(200);
+    const autoJson = await autoPostRes.json();
+    expect(autoJson.data.visitorCountry).toBe("cameroun");
   });
 });
 

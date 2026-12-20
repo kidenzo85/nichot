@@ -54,7 +54,11 @@ export function AccountPortalClient({
   const [password, setPassword] = useState("");
   const [professionInput, setProfessionInput] = useState("");
   const [originInput, setOriginInput] = useState(visitorCountry || "cameroun");
-  const [targetInput, setTargetInput] = useState("canada");
+  const originTouchedRef = useRef(false);
+  const [targetInput, setTargetInput] = useState(
+    visitorCountry === "canada" ? "france" : "canada"
+  );
+  const targetTouchedRef = useRef(false);
   const [honeypot, setHoneypot] = useState("");
   const formStartedAtRef = useRef<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -73,8 +77,12 @@ export function AccountPortalClient({
 
   // Profile edit state
   const [editProfession, setEditProfession] = useState(initialUser?.profession || "");
-  const [editTarget, setEditTarget] = useState(initialUser?.targetCountry || "canada");
-  const [editOrigin, setEditOrigin] = useState(initialUser?.originCountry || "cameroun");
+  const [editTarget, setEditTarget] = useState(
+    initialUser?.targetCountry || (visitorCountry === "canada" ? "france" : "canada")
+  );
+  const [editOrigin, setEditOrigin] = useState(
+    initialUser?.originCountry || visitorCountry || "cameroun"
+  );
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,6 +90,15 @@ export function AccountPortalClient({
       formStartedAtRef.current = Date.now();
     }
   }, []);
+
+  useEffect(() => {
+    if (!originTouchedRef.current && visitorCountry) {
+      setOriginInput(visitorCountry);
+    }
+    if (!targetTouchedRef.current && visitorCountry === "canada") {
+      setTargetInput("france");
+    }
+  }, [visitorCountry]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -536,7 +553,10 @@ export function AccountPortalClient({
                   </label>
                   <select
                     value={originInput}
-                    onChange={(e) => setOriginInput(e.target.value)}
+                    onChange={(e) => {
+                      originTouchedRef.current = true;
+                      setOriginInput(e.target.value);
+                    }}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
                   >
                     {VISITOR_COUNTRY_OPTIONS.map((c) => (
@@ -552,7 +572,10 @@ export function AccountPortalClient({
                   </label>
                   <select
                     value={targetInput}
-                    onChange={(e) => setTargetInput(e.target.value)}
+                    onChange={(e) => {
+                      targetTouchedRef.current = true;
+                      setTargetInput(e.target.value);
+                    }}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
                   >
                     {countries.map((c) => (

@@ -4,8 +4,10 @@ import { startTransition, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Briefcase, FileText, Globe2, GraduationCap } from "lucide-react";
 import { useLocale } from "./locale-provider";
+import { useVisitorCountry } from "./visitor-country-provider";
 import { dispatchNavigationStart } from "./navigation-feedback";
 import { trackClientEvent } from "@/lib/analytics-client";
+import { getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
 import type { CountryRecord } from "@/types/domain";
 
@@ -16,11 +18,16 @@ interface GuidedStartAssistantProps {
 export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
   const router = useRouter();
   const { locale } = useLocale();
+  const { visitorOption } = useVisitorCountry();
   const isEn = locale === "en";
   const [selectedCountry, setSelectedCountry] = useState<string>("canada");
   const [profession, setProfession] = useState<string>("");
   const [goal, setGoal] = useState<"jobs" | "programs" | "opportunities" | "cv">("jobs");
   const [isOpening, setIsOpening] = useState(false);
+
+  const quickPickCountries = useMemo(() => countries.slice(0, 8), [countries]);
+  const isCustomCountrySelected = !quickPickCountries.some((c) => c.slug === selectedCountry);
+  const visitorCountryLabel = getLocalizedCountryLabel(visitorOption, locale);
 
   const targetUrl = useMemo(() => {
     if (goal === "programs") {
@@ -74,13 +81,18 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
       onSubmit={handleGo}
       className="rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"
     >
-      <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
           {isEn ? "Quick 3-click setup" : "Guide rapide en 3 clics"}
         </span>
-        <span className="text-xs font-medium text-slate-500">
-          {isEn ? "Simple & free" : "Simple & gratuit"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+            {isEn ? "From:" : "Départ :"} {visitorOption.flagEmoji} {visitorCountryLabel}
+          </span>
+          <span className="text-xs font-medium text-slate-500">
+            {isEn ? "Simple & free" : "Simple & gratuit"}
+          </span>
+        </div>
       </div>
 
       {/* Étape 1 : Choix visuel du pays */}
@@ -91,7 +103,7 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
             : "1. Où veux-tu travailler ou t'installer ?"}
         </p>
         <div className="grid grid-cols-2 gap-2.5">
-          {countries.slice(0, 8).map((c) => {
+          {quickPickCountries.map((c) => {
             const active = selectedCountry === c.slug;
             return (
               <button
@@ -111,6 +123,32 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
               </button>
             );
           })}
+        </div>
+        <div className="mt-2.5">
+          <label
+            htmlFor="quick-country-select"
+            className="mb-1 block text-xs font-semibold text-slate-600"
+          >
+            {isEn
+              ? `All destinations (${countries.length} countries: UK, Switzerland, Spain, Australia...)`
+              : `Toutes les destinations (${countries.length} pays : Suisse, Royaume-Uni, Espagne, Australie...)`}
+          </label>
+          <select
+            id="quick-country-select"
+            value={selectedCountry}
+            onChange={(e) => setSelectedCountry(e.target.value)}
+            className={`min-h-[46px] w-full rounded-xl border bg-white px-3.5 text-sm font-semibold text-[#0F2A4A] transition ${
+              isCustomCountrySelected
+                ? "border-[#0F2A4A] ring-1 ring-[#0F2A4A]/20"
+                : "border-slate-300"
+            }`}
+          >
+            {countries.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.flagEmoji} {c.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -196,6 +234,48 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
           </button>
         </div>
       </div>
+
+      {(() => {
+        const activeCountry = countries.find((c) => c.slug === selectedCountry);
+        const goalLabel =
+          goal === "jobs"
+            ? isEn
+              ? "Job openings"
+              : "Offres d'emploi"
+            : goal === "programs"
+              ? isEn
+                ? "Work visa guide"
+                : "Guide procédure visa"
+              : goal === "opportunities"
+                ? isEn
+                  ? "Study, Grants & Visit"
+                  : "Études, Bourses & Visite"
+                : isEn
+                  ? "Resume Studio"
+                  : "Studio CV adapté";
+        return (
+          <p
+            aria-live="polite"
+            className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700"
+          >
+            <span className="text-slate-500">
+              {isEn ? "Next screen: " : "Prochaine étape : "}
+            </span>
+            <span className="text-[#0F2A4A]">{goalLabel}</span>
+            {activeCountry && (
+              <span className="text-[#0F2A4A]">
+                {` · ${activeCountry.flagEmoji} ${activeCountry.name}`}
+              </span>
+            )}
+            {profession.trim() && (
+              <>
+                {" · "}
+                <span className="text-[#0F766E]">{profession.trim()}</span>
+              </>
+            )}
+          </p>
+        );
+      })()}
 
       <button
         type="submit"

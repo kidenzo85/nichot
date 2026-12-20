@@ -90,48 +90,46 @@ export function SiteFooter({
           <h3 className="text-sm font-bold uppercase tracking-wider text-white">
             {isEn ? "Top Destinations" : "Destinations populaires"}
           </h3>
-          <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
-            <li>
-              <Link
-                href={localizedHref("countryDetail", locale, { slug: "canada" })}
-                className="hover:text-white hover:underline"
-              >
-                {isEn ? "🇨🇦 Work & Move to Canada" : "🇨🇦 Travailler au Canada"}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={localizedHref("countryDetail", locale, { slug: "lituanie" })}
-                className="hover:text-white hover:underline"
-              >
-                {isEn ? "🇱🇹 Lithuania MIGRIS & Jobs" : "🇱🇹 Emploi & Visa Lituanie"}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={localizedHref("countryDetail", locale, { slug: "france" })}
-                className="hover:text-white hover:underline"
-              >
-                {isEn ? "🇫🇷 France Talent Passport" : "🇫🇷 Passeport Talent France"}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={localizedHref("countryDetail", locale, { slug: "allemagne" })}
-                className="hover:text-white hover:underline"
-              >
-                {isEn ? "🇩🇪 Germany Chancenkarte" : "🇩🇪 Chancenkarte Allemagne"}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={localizedHref("countryDetail", locale, { slug: "royaume-uni" })}
-                className="hover:text-white hover:underline"
-              >
-                {isEn ? "🇬🇧 UK Skilled Worker & Jobs" : "🇬🇧 Royaume-Uni Skilled Worker"}
-              </Link>
-            </li>
+          <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-sm text-slate-300">
+            {[
+              { slug: "canada", flag: "🇨🇦", fr: "Canada", en: "Canada" },
+              { slug: "france", flag: "🇫🇷", fr: "France", en: "France" },
+              { slug: "allemagne", flag: "🇩🇪", fr: "Allemagne", en: "Germany" },
+              { slug: "royaume-uni", flag: "🇬🇧", fr: "Royaume-Uni", en: "United Kingdom" },
+              { slug: "usa", flag: "🇺🇸", fr: "États-Unis", en: "United States" },
+              { slug: "suisse", flag: "🇨🇭", fr: "Suisse", en: "Switzerland" },
+              { slug: "belgique", flag: "🇧🇪", fr: "Belgique", en: "Belgium" },
+              { slug: "luxembourg", flag: "🇱🇺", fr: "Luxembourg", en: "Luxembourg" },
+              { slug: "espagne", flag: "🇪🇸", fr: "Espagne", en: "Spain" },
+              { slug: "pays-bas", flag: "🇳🇱", fr: "Pays-Bas", en: "Netherlands" },
+              { slug: "irlande", flag: "🇮🇪", fr: "Irlande", en: "Ireland" },
+              { slug: "portugal", flag: "🇵🇹", fr: "Portugal", en: "Portugal" },
+              { slug: "lituanie", flag: "🇱🇹", fr: "Lituanie", en: "Lithuania" },
+              { slug: "australie", flag: "🇦🇺", fr: "Australie", en: "Australia" },
+              { slug: "nouvelle-zelande", flag: "🇳🇿", fr: "Nouvelle-Zélande", en: "New Zealand" },
+              { slug: "emirats", flag: "🇦🇪", fr: "Émirats / Dubaï", en: "UAE / Dubai" },
+              { slug: "chine", flag: "🇨🇳", fr: "Chine", en: "China" },
+              { slug: "russie", flag: "🇷🇺", fr: "Russie", en: "Russia" },
+            ].map((dest) => (
+              <li key={dest.slug}>
+                <Link
+                  href={localizedHref("countryDetail", locale, { slug: dest.slug })}
+                  className="inline-flex items-center gap-1.5 hover:text-white hover:underline"
+                >
+                  <span aria-hidden="true">{dest.flag}</span>
+                  <span>{isEn ? dest.en : dest.fr}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
+          <p className="mt-3 text-sm">
+            <Link
+              href={localizedHref("countries", locale)}
+              className="font-semibold text-emerald-300 hover:text-emerald-200 hover:underline"
+            >
+              {isEn ? "View all 22 covered countries ->" : "Voir les 22 pays couverts ->"}
+            </Link>
+          </p>
         </div>
 
         <div>

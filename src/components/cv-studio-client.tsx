@@ -1212,9 +1212,21 @@ export function CvStudioClient({
         standardCountry === "australie" ||
         standardCountry === "nouvelle-zelande"
       ? ["workAuthStatus", "languageTestScore", "nocCode"]
-      : standardCountry === "chine" || standardCountry === "emirats"
-        ? ["nationality", "diplomaEquivalence", "availability"]
-        : ["availability"];
+      : standardCountry === "usa" || standardCountry === "irlande"
+        ? ["workAuthStatus", "languageTestScore", "availability"]
+        : standardCountry === "france" ||
+            standardCountry === "allemagne" ||
+            standardCountry === "lituanie" ||
+            standardCountry === "portugal" ||
+            standardCountry === "espagne" ||
+            standardCountry === "pays-bas" ||
+            standardCountry === "suisse" ||
+            standardCountry === "belgique" ||
+            standardCountry === "luxembourg"
+          ? ["workAuthStatus", "diplomaEquivalence", "availability"]
+          : standardCountry === "chine" || standardCountry === "emirats"
+            ? ["nationality", "diplomaEquivalence", "availability"]
+            : ["availability"];
 
   return (
     <div className="min-w-0 max-w-full space-y-8">

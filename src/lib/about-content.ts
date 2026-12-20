@@ -30,7 +30,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
   {
     question: "Dans quels pays Nichot peut-il m'aider ?",
     answer:
-      "Nichot couvre 16 pays : Canada, Lituanie, France, Allemagne, Royaume-Uni, États-Unis, Australie, Nouvelle-Zélande, Portugal, Émirats arabes unis, Chine, Russie, Cameroun, Gabon, Sénégal et Côte d'Ivoire, avec salaires, délais et programmes officiels.",
+      "Nichot couvre 22 pays : Canada, France, Allemagne, Royaume-Uni, États-Unis, Suisse, Belgique, Luxembourg, Espagne, Pays-Bas, Irlande, Portugal, Lituanie, Australie, Nouvelle-Zélande, Émirats arabes unis, Chine, Russie, Cameroun, Gabon, Sénégal et Côte d'Ivoire, avec salaires, délais et programmes officiels.",
   },
   {
     question: "Nichot garantit-il un visa ou un emploi ?",
@@ -91,7 +91,7 @@ export const ABOUT_FAQ_EN: AboutFaqItem[] = [
   {
     question: "Which countries does Nichot cover?",
     answer:
-      "Nichot covers 16 key corridors: Canada, Lithuania, France, Germany, the United Kingdom, the United States, Australia, New Zealand, Portugal, UAE, China, Russia, Cameroon, Gabon, Senegal, and Ivory Coast with official programs and pay benchmarks.",
+      "Nichot covers 22 corridors: Canada, France, Germany, UK, USA, Switzerland, Belgium, Luxembourg, Spain, Netherlands, Ireland, Portugal, Lithuania, Australia, New Zealand, UAE, China, Russia, Cameroon, Gabon, Senegal, and Ivory Coast with official programs and pay benchmarks.",
   },
   {
     question: "Does Nichot guarantee a visa or job offer?",

@@ -8,6 +8,7 @@ import {
   formatTariffPrice,
 } from "@/lib/currency";
 import { useLocale } from "./locale-provider";
+import { useVisitorCountry } from "./visitor-country-provider";
 
 interface CurrencyContextValue {
   currency: CurrencyCode;
@@ -34,7 +35,7 @@ function subscribeCurrency(callback: () => void): () => void {
   };
 }
 
-function getCurrencySnapshot(): CurrencyCode {
+function getSavedCurrencySnapshot(): CurrencyCode | null {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === "EUR" || saved === "XAF" || saved === "CAD" || saved === "USD") {
@@ -43,11 +44,11 @@ function getCurrencySnapshot(): CurrencyCode {
   } catch {
     // Ignoré en navigation privée stricte
   }
-  return "XAF";
+  return null;
 }
 
-function getCurrencyServerSnapshot(): CurrencyCode {
-  return "XAF";
+function getSavedCurrencyServerSnapshot(): CurrencyCode | null {
+  return null;
 }
 
 const CurrencyContext = createContext<CurrencyContextValue>({
@@ -68,16 +69,24 @@ const CurrencyContext = createContext<CurrencyContextValue>({
 export function CurrencyProvider({
   children,
   initialRates = DEFAULT_EUR_TO_RATES,
+  defaultCurrency,
 }: {
   children: React.ReactNode;
   initialRates?: ExchangeRatesConfig;
+  defaultCurrency?: CurrencyCode;
 }) {
   const { locale } = useLocale();
-  const currency = useSyncExternalStore(
+  const { visitorOption } = useVisitorCountry();
+  const fallbackCurrency: CurrencyCode =
+    visitorOption.defaultCurrency || defaultCurrency || "XAF";
+  const serverFallbackCurrency: CurrencyCode = defaultCurrency || fallbackCurrency;
+
+  const savedCurrency = useSyncExternalStore(
     subscribeCurrency,
-    getCurrencySnapshot,
-    getCurrencyServerSnapshot
+    getSavedCurrencySnapshot,
+    getSavedCurrencyServerSnapshot
   );
+  const currency: CurrencyCode = savedCurrency ?? (typeof window === "undefined" ? serverFallbackCurrency : fallbackCurrency);
 
   const setCurrency = (next: CurrencyCode) => {
     try {

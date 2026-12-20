@@ -88,7 +88,7 @@ const FR_DICT = {
   home: {
     badge: "Boussole Emploi & Immigration 2026",
     h1: "Trouvez un emploi à l'étranger ou en local, suivez les démarches officielles et créez votre CV ATS",
-    lead: "Offres vérifiées dans 16 pays, calculateur de coûts réels en FCFA/EUR, procédures officielles pas à pas sans agence et studio CV normé par pays.",
+    lead: "Offres vérifiées dans 22 pays, calculateur de coûts réels en FCFA/EUR, procédures officielles pas à pas sans agence et studio CV normé par pays.",
     ctaJobs: "Explorer les offres d'emploi",
     ctaProcedures: "Voir les procédures visa",
     ctaCv: "Créer mon CV ATS",
@@ -335,7 +335,7 @@ const EN_DICT: UiDictionary = {
   home: {
     badge: "Global Jobs & Work Visa Hub 2026",
     h1: "Find visa-sponsored or local jobs, follow official work visa steps, and build an ATS resume",
-    lead: "Verified jobs across 16 countries, real visa cost calculator, step-by-step government checklists without costly agencies, and country-standard ATS resumes.",
+    lead: "Verified jobs across 22 countries, real visa cost calculator, step-by-step government checklists without costly agencies, and country-standard ATS resumes.",
     ctaJobs: "Browse sponsored jobs",
     ctaProcedures: "Explore work visas",
     ctaCv: "Build my ATS resume",

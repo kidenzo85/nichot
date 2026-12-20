@@ -26,6 +26,8 @@ import { OpportunityChecklistClient } from "@/components/opportunity-checklist-c
 import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
 import { CountryCatalogClient } from "@/components/country-catalog-client";
 import { LocaleProvider } from "@/components/locale-provider";
+import { VisitorCountryProvider } from "@/components/visitor-country-provider";
+import { CurrencyProvider } from "@/components/currency-provider";
 import { INITIAL_JOBS } from "@/db/seed-jobs";
 import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 import { INITIAL_OPPORTUNITIES } from "@/db/seed-opportunities";
@@ -1498,5 +1500,128 @@ describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () =
     expect(getEnText(/Analytics & Statistics Console/i)).toBeInTheDocument();
     expect(getEnText(/Vercel Web Analytics tracker active/i)).toBeInTheDocument();
     expect(getEnText(/Conversion funnel/i)).toBeInTheDocument();
+  });
+});
+
+describe("Couverture complète des 15 pays occidentaux & auto-détection du pays visiteur", () => {
+  const WESTERN_SLUGS = [
+    "canada",
+    "france",
+    "allemagne",
+    "royaume-uni",
+    "usa",
+    "suisse",
+    "belgique",
+    "luxembourg",
+    "espagne",
+    "pays-bas",
+    "irlande",
+    "portugal",
+    "lituanie",
+    "australie",
+    "nouvelle-zelande",
+  ];
+
+  it("expose les 15 pays occidentaux dans GuidedStartAssistant et redirige vers le pays sélectionné", async () => {
+    const { getByLabelText, getByRole } = render(
+      <GuidedStartAssistant countries={INITIAL_COUNTRIES} />
+    );
+
+    const countrySelect = getByLabelText(/Toutes les destinations/i) as HTMLSelectElement;
+    const optionValues = Array.from(countrySelect.options).map((o) => o.value);
+    for (const slug of WESTERN_SLUGS) {
+      expect(optionValues, `Manquant dans GuidedStartAssistant: ${slug}`).toContain(slug);
+    }
+
+    fireEvent.change(countrySelect, { target: { value: "suisse" } });
+    expect(countrySelect.closest("form")?.textContent).toMatch(/Prochaine étape.*Suisse/i);
+    fireEvent.click(getByRole("button", { name: /Voir les résultats maintenant/i }));
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/emplois?country=suisse");
+    });
+  });
+
+  it("affiche les liens vers les 18 pays à programmes et le lien vers les 22 pays dans SiteFooter", () => {
+    const { container } = render(
+      <SiteFooter syncIntervalMinutes={720} lastSyncLabel="à l'instant" userRole={null} />
+    );
+
+    const hrefs = Array.from(container.querySelectorAll("a")).map((a) =>
+      a.getAttribute("href")
+    );
+    for (const slug of [...WESTERN_SLUGS, "emirats", "chine", "russie"]) {
+      expect(hrefs, `Lien manquant dans SiteFooter: /pays/${slug}`).toContain(`/pays/${slug}`);
+    }
+    expect(hrefs).toContain("/pays");
+  });
+
+  it("détecte automatiquement le pays côté client (initialSource='default'), met à jour le sélecteur et adapte la devise sans écraser un choix manuel", async () => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/preferences/country") && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: { visitorCountry: "france", source: "geo-header", isoCode: "FR" },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: { visitorCountry: "france" } }), {
+        status: 200,
+      });
+    });
+
+    const { getByLabelText } = render(
+      <VisitorCountryProvider initialCountrySlug="gabon" initialSource="default">
+        <CurrencyProvider defaultCurrency="XAF">
+          <SiteHeader
+            syncIntervalMinutes={720}
+            lastSyncLabel="à l'instant"
+            userRole={null}
+            userName={null}
+          />
+        </CurrencyProvider>
+      </VisitorCountryProvider>
+    );
+
+    const countrySelect = getByLabelText(/Pays du visiteur/i) as HTMLSelectElement;
+    const currencySelect = getByLabelText(/Devise d'affichage/i) as HTMLSelectElement;
+
+    await waitFor(() => {
+      expect(countrySelect.value).toBe("france");
+      expect(currencySelect.value).toBe("EUR");
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/preferences/country",
+      expect.objectContaining({ method: "GET" })
+    );
+
+    // Préserve le choix manuel de devise
+    cleanup();
+    window.sessionStorage.clear();
+    window.localStorage.setItem("nichot_currency", "CAD");
+
+    const { getByLabelText: getByLabelManual } = render(
+      <VisitorCountryProvider initialCountrySlug="gabon" initialSource="default">
+        <CurrencyProvider defaultCurrency="XAF">
+          <SiteHeader
+            syncIntervalMinutes={720}
+            lastSyncLabel="à l'instant"
+            userRole={null}
+            userName={null}
+          />
+        </CurrencyProvider>
+      </VisitorCountryProvider>
+    );
+
+    await waitFor(() => {
+      expect((getByLabelManual(/Pays du visiteur/i) as HTMLSelectElement).value).toBe("france");
+    });
+    expect((getByLabelManual(/Devise d'affichage/i) as HTMLSelectElement).value).toBe("CAD");
   });
 });

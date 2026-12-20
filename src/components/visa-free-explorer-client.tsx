@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { PassportMobilityProfile, VisaAccessType } from "@/types/domain";
 import { useLocale } from "./locale-provider";
@@ -22,6 +22,12 @@ export function VisaFreeExplorerClient({
     : profiles[0]?.passportSlug || "cameroun";
 
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug);
+  const passportTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!passportTouchedRef.current) {
+      setSelectedSlug(defaultSlug);
+    }
+  }, [defaultSlug]);
   const [accessFilter, setAccessFilter] = useState<"all" | VisaAccessType>("all");
   const [search, setSearch] = useState("");
 
@@ -73,7 +79,10 @@ export function VisaFreeExplorerClient({
               <button
                 key={p.passportSlug}
                 type="button"
-                onClick={() => setSelectedSlug(p.passportSlug)}
+                onClick={() => {
+                  passportTouchedRef.current = true;
+                  setSelectedSlug(p.passportSlug);
+                }}
                 className={`flex min-h-[50px] shrink-0 items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold whitespace-nowrap transition ${
                   active
                     ? "border-[#0F2A4A] bg-[#0F2A4A] text-white"

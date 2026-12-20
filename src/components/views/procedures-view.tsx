@@ -1,24 +1,38 @@
 import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
 import { getPlatformStats, listCountries, listPrograms } from "@/db/repository";
+import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import type { Locale } from "@/lib/i18n/config";
-import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
+import {
+  getLocalizedCountryLabel,
+  localizeCountries,
+  localizePrograms,
+} from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
 import { JsonLd } from "@/components/json-ld";
 
-export async function ProceduresView({ locale }: { locale: Locale }) {
+export async function ProceduresView({
+  locale,
+  geo,
+}: {
+  locale: Locale;
+  geo?: string;
+}) {
   const isEn = locale === "en";
-  const [rawCountries, rawPrograms, stats] = await Promise.all([
+  const [rawCountries, rawPrograms, stats, detected] = await Promise.all([
     listCountries(),
     listPrograms(),
     getPlatformStats(),
+    detectVisitorCountryFromServer(geo),
   ]);
 
   const countries = localizeCountries(rawCountries, locale);
   const programs = localizePrograms(rawPrograms, locale);
+  const visitorOption = getVisitorCountryOption(detected.slug);
+  const visitorLabel = getLocalizedCountryLabel(visitorOption, locale);
 
   const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("procedures", locale)}`;
@@ -78,6 +92,15 @@ export async function ProceduresView({ locale }: { locale: Locale }) {
       />
 
       <header>
+        <div className="mb-2 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-[#0F766E]">
+          <span>{isEn ? "Departure:" : "Départ :"}</span>
+          <span>
+            {visitorOption.flagEmoji} {visitorLabel}
+          </span>
+          <span className="font-medium text-[#0F766E]/80">
+            {isEn ? "(change in top bar)" : "(modifiable en haut)"}
+          </span>
+        </div>
         <h1 className="font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           {isEn
             ? "All official travel & work-visa procedures"

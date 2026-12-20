@@ -139,9 +139,22 @@ export function evaluateProgramEligibility(
   // Offre d'emploi
   const isWorkContractProgram =
     program.category.toLowerCase().includes("contrat") ||
-    program.slug.includes("lituanie") ||
-    program.slug.includes("chine") ||
-    program.slug.includes("russie");
+    [
+      "lituanie",
+      "chine",
+      "russie",
+      "royaume-uni",
+      "australie",
+      "nouvelle-zelande",
+      "usa",
+      "france-passeport-talent",
+      "pays-bas",
+      "irlande",
+      "suisse",
+      "belgique",
+      "luxembourg",
+      "emirats",
+    ].some((token) => program.slug.includes(token));
 
   if (input.hasJobOffer) {
     score += 15;

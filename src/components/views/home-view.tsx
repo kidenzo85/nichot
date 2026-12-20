@@ -134,7 +134,9 @@ export async function HomeView({
               "Germany Opportunity Card (Chancenkarte)",
               "UK Skilled Worker Visa",
               "France Talent Passport",
-              "EU Blue Card Lithuania",
+              "EU Blue Card Lithuania, Spain, Belgium, Luxembourg",
+              "Switzerland Work Permit B & Netherlands Kennismigrant",
+              "Ireland Critical Skills Employment Permit",
               "ATS Resume formatting",
               "Sponsored international jobs",
             ]
@@ -145,12 +147,14 @@ export async function HomeView({
               "Passeport Talent France",
               "Chancenkarte Allemagne",
               "Permis de travail MIGRIS Lituanie",
+              "Carte Bleue UE Espagne, Belgique et Luxembourg",
+              "Permis B Suisse, Kennismigrant Pays-Bas et Critical Skills Irlande",
               "CV ATS multi-pays",
               "Offres d'emploi avec parrainage visa",
             ],
         description: isEn
-          ? "Engineering team paired with immigration consultants and HR specialists for finding sponsored international or local jobs, simulating costs, and building ATS resumes across 16 countries."
-          : "Groupe de développeurs accompagné d'experts en immigration et ressources humaines pour travailler à l'étranger ou localement, simuler ses coûts et créer son CV ATS sur 16 pays.",
+          ? `Engineering team paired with immigration consultants and HR specialists for finding sponsored international or local jobs, simulating costs, and building ATS resumes across ${countries.length} countries.`
+          : `Groupe de développeurs accompagné d'experts en immigration et ressources humaines pour travailler à l'étranger ou localement, simuler ses coûts et créer son CV ATS sur ${countries.length} pays.`,
       },
       {
         "@type": "WebSite",
@@ -204,8 +208,8 @@ export async function HomeView({
 
             <p className="max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">
               {isEn
-                ? "Explore verified official pathways (Canada, Australia, UK, Germany, Lithuania, France, Dubai, China), simulate total upfront costs before applying, and format a tailored resume."
-                : "Découvre les vrais programmes (Canada, Australie, Royaume-Uni, Portugal, Lituanie, Dubaï, Chine, Russie), simule ton budget réel avant de partir et fabrique un CV calqué sur le pays ou l'offre visée."}
+                ? "Explore verified official pathways (Canada, USA, UK, France, Germany, Switzerland, Belgium, Luxembourg, Netherlands, Ireland, Spain, Portugal, Lithuania, Australia, New Zealand, Dubai, China), simulate total upfront costs before applying, and format a tailored resume."
+                : "Découvre les vrais programmes (Canada, États-Unis, Royaume-Uni, France, Allemagne, Suisse, Belgique, Luxembourg, Pays-Bas, Irlande, Espagne, Portugal, Lituanie, Australie, Nouvelle-Zélande, Dubaï, Chine, Russie), simule ton budget réel avant de partir et fabrique un CV calqué sur le pays ou l'offre visée."}
             </p>
 
             <div className="grid grid-cols-3 gap-3 pt-1">
@@ -516,6 +520,57 @@ export async function HomeView({
             );
           })}
         </div>
+
+        {prioritizedCountries.length > 8 && (
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-[#0F2A4A]">
+                  {isEn
+                    ? "More destinations with official pathways"
+                    : "Autres destinations avec programmes officiels"}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {isEn
+                    ? "Click any country to view salaries, official visas, and open jobs."
+                    : "Clique sur un pays pour voir ses salaires, ses visas officiels et ses offres d'emploi."}
+                </p>
+              </div>
+              <span className="text-xs font-medium text-slate-500">
+                {prioritizedCountries.length - 8}{" "}
+                {isEn ? "more countries" : "autres pays"}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {prioritizedCountries.slice(8).map((country) => {
+                const countryProgramCount = programs.filter(
+                  (p) => p.countrySlug === country.slug
+                ).length;
+                return (
+                  <Link
+                    key={country.id}
+                    href={localizedHref("countryDetail", locale, { slug: country.slug })}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#0F2A4A] transition hover:border-[#0F2A4A]/40 hover:bg-white hover:shadow-xs"
+                  >
+                    <span className="text-base" aria-hidden="true">
+                      {country.flagEmoji}
+                    </span>
+                    <span>{country.name}</span>
+                    {countryProgramCount > 0 ? (
+                      <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                        {countryProgramCount} {countryProgramCount > 1 ? "visas" : "visa"}
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                        Local
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Featured International & Local Jobs */}

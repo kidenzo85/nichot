@@ -107,6 +107,12 @@ export function CostSimulatorClient({
   const [childrenCount, setChildrenCount] = useState(1);
   const [departureZone, setDepartureZone] =
     useState<DepartureZoneType>(initialDepartureZone);
+  const departureTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!departureTouchedRef.current) {
+      setDepartureZone(initialDepartureZone);
+    }
+  }, [initialDepartureZone]);
   const [hasLanguageTest, setHasLanguageTest] = useState(false);
   const [hasDiplomaEval, setHasDiplomaEval] = useState(false);
   const [hasJobOffer, setHasJobOffer] = useState(false);
@@ -426,7 +432,10 @@ export function CostSimulatorClient({
           <select
             id="sim-departure"
             value={departureZone}
-            onChange={(e) => setDepartureZone(e.target.value as DepartureZoneType)}
+            onChange={(e) => {
+              departureTouchedRef.current = true;
+              setDepartureZone(e.target.value as DepartureZoneType);
+            }}
             className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold"
           >
             <option value="afrique_centrale">
@@ -444,6 +453,11 @@ export function CostSimulatorClient({
               {isEn ? "Other international region" : "Autre zone internationale"}
             </option>
           </select>
+          <p className="mt-1.5 text-xs text-slate-500">
+            {isEn
+              ? "Automatically matched to your detected country (editable anytime)."
+              : "Pré-sélectionné automatiquement selon ton pays d'origine (modifiable ici)."}
+          </p>
         </div>
 
         <div className="space-y-2.5 rounded-2xl bg-[#FAF9F6] p-4 text-sm">

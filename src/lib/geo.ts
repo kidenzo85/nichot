@@ -1,8 +1,11 @@
 import { cookies, headers } from "next/headers";
 import {
   VISITOR_COUNTRY_COOKIE,
+  extractIsoFromGeoHeaders,
   isValidVisitorCountrySlug,
+  mapAcceptLanguageToVisitorCountry,
   mapIsoToVisitorCountry,
+  type VisitorCountrySource,
 } from "@/lib/geo-shared";
 
 export * from "@/lib/geo-shared";
@@ -11,13 +14,14 @@ export * from "@/lib/geo-shared";
  * Détecte le pays du visiteur côté serveur via :
  * 1) Paramètre explicite (ex: ?geo=GA)
  * 2) Préférence choisie manuellement (cookie nichot_visitor_country)
- * 3) Géolocalisation automatique Vercel (en-tête x-vercel-ip-country)
+ * 3) Géolocalisation automatique IP (Vercel / Cloudflare / CloudFront / Fastly / Fly / proxy)
+ * 4) Indice régional non générique Accept-Language (ignore fr-FR / en-US par défaut)
  */
 export async function detectVisitorCountryFromServer(
   explicitGeoParam?: string | null
 ): Promise<{
   slug: string;
-  source: "param" | "cookie" | "vercel-header" | "default";
+  source: VisitorCountrySource;
 }> {
   if (explicitGeoParam) {
     const byIso = mapIsoToVisitorCountry(explicitGeoParam);
@@ -39,10 +43,20 @@ export async function detectVisitorCountryFromServer(
 
   try {
     const headerStore = await headers();
-    const vercelCountry = headerStore.get("x-vercel-ip-country");
-    const mapped = mapIsoToVisitorCountry(vercelCountry);
-    if (mapped) {
-      return { slug: mapped, source: "vercel-header" };
+    const geoHeader = extractIsoFromGeoHeaders((name) => headerStore.get(name));
+    if (geoHeader) {
+      const mapped = mapIsoToVisitorCountry(geoHeader.isoCode);
+      if (mapped) {
+        return { slug: mapped, source: geoHeader.source };
+      }
+    }
+
+    const fromLang = mapAcceptLanguageToVisitorCountry(
+      headerStore.get("accept-language"),
+      { allowGenericDefaults: false }
+    );
+    if (fromLang) {
+      return { slug: fromLang, source: "accept-language" };
     }
   } catch {
     // Hors contexte requête Next.js

@@ -4,6 +4,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { markdownToBasicHtml } from "@/lib/markdown";
 import { buildTailoredCv, CV_STANDARD_SPECS } from "@/lib/cv-engine";
+import { ALL_COUNTRY_STANDARDS, CV_STANDARD_SPECS_EN } from "@/lib/cv-standards";
+import { COUNTRY_NAME_EN_BY_SLUG } from "@/lib/i18n/data-en";
 import { evaluateProgramEligibility } from "@/lib/eligibility";
 import { formatPriceFromEur } from "@/lib/currency";
 import { INITIAL_BLOG_POSTS } from "@/db/seed-blog";
@@ -17,9 +19,12 @@ import {
 } from "@/lib/cost-simulator";
 import {
   VISITOR_COUNTRY_OPTIONS,
+  extractIsoFromGeoHeaders,
   getVisitorCountryOption,
   isValidVisitorCountrySlug,
+  mapAcceptLanguageToVisitorCountry,
   mapIsoToVisitorCountry,
+  mapTimezoneToVisitorCountry,
   prioritizeByVisitorCountry,
 } from "@/lib/geo-shared";
 
@@ -325,6 +330,81 @@ describe("Simulateur de coûts, Géolocalisation & Nouveaux Modules", () => {
       expect(alert.estimatedJobsCount).toBeGreaterThan(0);
       expect(alert.targetProfiles.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it("assure la présence complète des 15 pays occidentaux à programmes et la détection géo multi-signaux", () => {
+    const westernProgramCountries = [
+      "canada",
+      "lituanie",
+      "france",
+      "allemagne",
+      "usa",
+      "australie",
+      "royaume-uni",
+      "portugal",
+      "nouvelle-zelande",
+      "espagne",
+      "pays-bas",
+      "irlande",
+      "suisse",
+      "belgique",
+      "luxembourg",
+    ];
+
+    for (const slug of westernProgramCountries) {
+      expect(
+        INITIAL_COUNTRIES.some((c) => c.slug === slug),
+        `Pays occidental manquant dans INITIAL_COUNTRIES: ${slug}`
+      ).toBe(true);
+      expect(
+        INITIAL_PROGRAMS.some((p) => p.countrySlug === slug),
+        `Programme manquant dans INITIAL_PROGRAMS pour: ${slug}`
+      ).toBe(true);
+      expect(
+        ALL_COUNTRY_STANDARDS.includes(slug as (typeof ALL_COUNTRY_STANDARDS)[number]),
+        `Standard CV manquant dans ALL_COUNTRY_STANDARDS: ${slug}`
+      ).toBe(true);
+      expect(CV_STANDARD_SPECS[slug as keyof typeof CV_STANDARD_SPECS]).toBeDefined();
+      expect(CV_STANDARD_SPECS_EN[slug as keyof typeof CV_STANDARD_SPECS_EN]).toBeDefined();
+      expect(COUNTRY_NAME_EN_BY_SLUG[slug]).toBeTruthy();
+    }
+
+    expect(mapTimezoneToVisitorCountry("Africa/Douala")).toBe("cameroun");
+    expect(mapTimezoneToVisitorCountry("Africa/Libreville")).toBe("gabon");
+    expect(mapTimezoneToVisitorCountry("Africa/Abidjan")).toBe("cote-divoire");
+    expect(mapTimezoneToVisitorCountry("Africa/Dakar")).toBe("senegal");
+    expect(mapTimezoneToVisitorCountry("Europe/Paris")).toBe("france");
+    expect(mapTimezoneToVisitorCountry("Europe/Zurich")).toBe("suisse");
+    expect(mapTimezoneToVisitorCountry("America/Toronto")).toBe("canada");
+    expect(mapTimezoneToVisitorCountry("Mars/Olympus")).toBeNull();
+
+    expect(
+      extractIsoFromGeoHeaders((name) =>
+        name === "x-vercel-ip-country" ? "CM" : null
+      )
+    ).toEqual({ isoCode: "CM", source: "vercel-header" });
+    expect(
+      extractIsoFromGeoHeaders((name) =>
+        name === "cf-ipcountry" ? "SN" : name === "x-vercel-ip-country" ? "XX" : null
+      )
+    ).toEqual({ isoCode: "SN", source: "geo-header" });
+    expect(extractIsoFromGeoHeaders(() => "XX")).toBeNull();
+
+    expect(
+      mapAcceptLanguageToVisitorCountry("fr-CM,fr;q=0.9", {
+        allowGenericDefaults: false,
+      })
+    ).toBe("cameroun");
+    expect(
+      mapAcceptLanguageToVisitorCountry("fr-FR,fr;q=0.9", {
+        allowGenericDefaults: false,
+      })
+    ).toBeNull();
+    expect(
+      mapAcceptLanguageToVisitorCountry("fr-FR,fr;q=0.9", {
+        allowGenericDefaults: true,
+      })
+    ).toBe("france");
   });
 });
 

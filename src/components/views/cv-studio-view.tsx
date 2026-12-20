@@ -112,8 +112,8 @@ export async function CvStudioView({
         inLanguage: locale,
         url: pageUrl,
         description: isEn
-          ? "Free ATS resume builder and cover letter generator compliant with 16 country standards including Canada without photo, US Letter, UK, EU Europass, and Germany Lebenslauf."
-          : "Générateur gratuit de CV ATS et lettre d'accompagnement conforme aux normes de 16 pays dont le format Canada sans photo, Europass UE, UK et Lebenslauf.",
+          ? `Free ATS resume builder and cover letter generator compliant with ${countries.length} country standards including Canada without photo, US Letter, UK, EU Europass, and Germany Lebenslauf.`
+          : `Générateur gratuit de CV ATS et lettre d'accompagnement conforme aux normes de ${countries.length} pays dont le format Canada sans photo, Europass UE, UK et Lebenslauf.`,
       },
       {
         "@type": "BreadcrumbList",

@@ -59,7 +59,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Pays Ouverts à l'Immigration 2026 : Délais, Salaires & Visas",
       metaDescription:
-        "Comparez 16 pays ouverts au travail et à l'immigration en 2026 : Canada, Australie, Royaume-Uni, Lituanie, Portugal, France, Dubaï et Chine.",
+        "Comparez 22 pays ouverts en 2026 : Canada, France, Allemagne, Royaume-Uni, Suisse, Belgique, Espagne, Pays-Bas, Irlande, Australie et Lituanie.",
     },
     jobs: {
       primary: "offre emploi etranger francophone",
@@ -91,7 +91,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Procédures Visa Travail 2026 : Étapes Officielles Sans Agence",
       metaDescription:
-        "Suivez pas à pas 13 programmes officiels (Entrée Express, MIGRIS, Passeport Talent, Chancenkarte, Visa 482) avec frais légaux vérifiés.",
+        "Suivez pas à pas 20 programmes officiels (Entrée Express, MIGRIS, Chancenkarte, Suisse, Irlande, Pays-Bas, Espagne, Visa 482) avec frais vérifiés.",
     },
     opportunities: {
       primary: "bourses etudes visa visiteur affaires 2026",
@@ -171,7 +171,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Studio CV Format Canadien Gratuit & CV ATS Multi-Pays",
       metaDescription:
-        "Créez un CV conforme aux normes de 16 pays (Canada sans photo, Europass Lituanie, France, Australie, UK) avec score ATS et lettre incluse.",
+        "Créez un CV conforme aux normes de 22 pays (Canada sans photo, Europass, Suisse, Royaume-Uni, Irlande, Pays-Bas, Espagne) avec score ATS inclus.",
     },
     blog: {
       primary: "guides immigration emploi 2026",
@@ -251,7 +251,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Easiest Countries to Get a Work Visa in 2026 | Nichot",
       metaDescription:
-        "Compare 16 hiring destinations in 2026: Canada, Australia, UK, Germany, Lithuania, Portugal, France, Dubai, China, New Zealand and Russia.",
+        "Compare 22 hiring countries in 2026: Canada, UK, USA, Germany, Switzerland, Belgium, Netherlands, Ireland, Spain, Portugal, Australia and Dubai.",
     },
     jobs: {
       primary: "jobs with visa sponsorship in europe",
@@ -278,12 +278,12 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       longTail: [
         "how to apply for canada express entry or uk skilled worker alone",
-        "official government portals fees and documents for 13 work visas",
+        "official government portals fees and documents for 20 work visas",
         "migris lithuania chancenkarte germany talent passport france checklists",
       ],
       metaTitle: "Work Visa Checklists 2026 : Official DIY Immigration Guides",
       metaDescription:
-        "Check eligibility in 60 seconds and follow 13 official work visa checklists (Express Entry, MIGRIS, Skilled Worker, 482, Chancenkarte) DIY.",
+        "Check eligibility in 60 seconds and follow 20 official work visa checklists (Express Entry, Skilled Worker, EU Blue Card, Swiss B, 482) DIY.",
     },
     opportunities: {
       primary: "study abroad scholarships visitor business visa 2026",
@@ -363,7 +363,7 @@ export const SEO_KEYWORDS_BY_LOCALE: Record<
       ],
       metaTitle: "Canada Resume Format 2026 & Multi-Country ATS CV Builder",
       metaDescription:
-        "Generate ATS-ready resumes compliant with 16 country standards (Canada without photo, Europass, UK, Australia, Germany) plus cover letters.",
+        "Generate ATS-ready resumes compliant with 22 country standards (Canada no-photo, UK, USA, Ireland, Switzerland, Belgium, EU Europass) plus letter.",
     },
     blog: {
       primary: "international work visa guides 2026",

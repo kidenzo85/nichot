@@ -13,7 +13,7 @@ import { getPlatformPricingConfig, getSyncSettings, getUserById } from "@/db/rep
 import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
-import { detectVisitorCountryFromServer } from "@/lib/geo";
+import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import { SEO_KEYWORDS_BY_LOCALE } from "@/lib/i18n/keywords";
 import { buildLanguageAlternates } from "@/lib/i18n/routes";
 import { getRequestLocale, resolveRequestSiteUrl } from "@/lib/i18n/server";
@@ -104,6 +104,7 @@ export default async function RootLayout({
   const effectiveRole = sessionUser?.role ?? null;
   const effectiveName = sessionUser?.fullName ?? session?.fullName ?? null;
   const lastSyncLabel = formatRelativeMinutes(syncSettings.lastSyncAt, locale);
+  const visitorOption = getVisitorCountryOption(detectedVisitor.slug);
 
   return (
     <html lang={locale} className={`${inter.variable} ${jakarta.variable}`}>
@@ -111,8 +112,14 @@ export default async function RootLayout({
         <LocaleProvider locale={locale}>
           <AnalyticsTracker />
           <NavigationFeedback />
-          <CurrencyProvider initialRates={pricingConfig.exchangeRates}>
-            <VisitorCountryProvider initialCountrySlug={detectedVisitor.slug}>
+          <VisitorCountryProvider
+            initialCountrySlug={detectedVisitor.slug}
+            initialSource={detectedVisitor.source}
+          >
+            <CurrencyProvider
+              initialRates={pricingConfig.exchangeRates}
+              defaultCurrency={visitorOption.defaultCurrency}
+            >
               <SiteHeader
                 syncIntervalMinutes={syncSettings.intervalMinutes}
                 lastSyncLabel={lastSyncLabel}
@@ -128,8 +135,8 @@ export default async function RootLayout({
                 userRole={effectiveRole}
               />
               <MobileBottomNav />
-            </VisitorCountryProvider>
-          </CurrencyProvider>
+            </CurrencyProvider>
+          </VisitorCountryProvider>
         </LocaleProvider>
       </body>
     </html>

@@ -123,8 +123,8 @@ export function ProceduresExplorerClient({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={
                   isEn
-                    ? "E.g., Express Entry, MIGRIS, Chancenkarte, Dubai..."
-                    : "Ex : Entrée Express, MIGRIS, Dubaï, Chine..."
+                    ? "E.g., Express Entry, Switzerland, Spain, Ireland, MIGRIS..."
+                    : "Ex : Entrée Express, Suisse, Espagne, Irlande, MIGRIS..."
                 }
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-sm"
               />

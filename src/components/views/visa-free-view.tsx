@@ -1,7 +1,7 @@
 import { PASSPORT_MOBILITY_PROFILES } from "@/db/seed-passports";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import type { Locale } from "@/lib/i18n/config";
-import { localizePassports } from "@/lib/i18n/data-en";
+import { getLocalizedCountryLabel, localizePassports } from "@/lib/i18n/data-en";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
@@ -18,6 +18,7 @@ export async function VisaFreeView({
   const isEn = locale === "en";
   const detected = await detectVisitorCountryFromServer(geo);
   const visitorOption = getVisitorCountryOption(detected.slug);
+  const visitorLabel = getLocalizedCountryLabel(visitorOption, locale);
   const profiles = localizePassports(PASSPORT_MOBILITY_PROFILES, locale);
   const siteUrl = await resolveRequestSiteUrl();
   const pageUrl = `${siteUrl}${localizedHref("visaFree", locale)}`;
@@ -84,11 +85,22 @@ export async function VisaFreeView({
       />
 
       <header className="max-w-3xl">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
-          {isEn
-            ? "Mobility Guide · Direct ticket or Visa on Arrival"
-            : "Bonus Mobilité · Billet direct ou visa à l'arrivée"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+            {isEn
+              ? "Mobility Guide · Direct ticket or Visa on Arrival"
+              : "Bonus Mobilité · Billet direct ou visa à l'arrivée"}
+          </span>
+          <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-[#0F2A4A]">
+            <span>{isEn ? "Passport matched to:" : "Passeport adapté à :"}</span>
+            <span>
+              {visitorOption.flagEmoji} {visitorLabel}
+            </span>
+            <span className="font-medium text-slate-500">
+              {isEn ? "(change in top bar)" : "(modifiable en haut)"}
+            </span>
+          </span>
+        </div>
         <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2A4A] sm:text-4xl">
           {isEn
             ? "Where to travel visa-free or with Visa on Arrival by passport"

@@ -428,7 +428,14 @@ export function CountryCatalogClient({
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>{isEn ? "Show all countries" : "Afficher tous les pays"}</span>
             </button>
-            {["Canada", isEn ? "Lithuania" : "Lituanie", isEn ? "Germany" : "Allemagne", isEn ? "Dubai" : "Dubaï"].map(
+            {[
+              "Canada",
+              isEn ? "Switzerland" : "Suisse",
+              isEn ? "United Kingdom" : "Royaume-Uni",
+              isEn ? "Lithuania" : "Lituanie",
+              isEn ? "Germany" : "Allemagne",
+              isEn ? "Dubai" : "Dubaï",
+            ].map(
               (suggestion) => (
                 <button
                   key={suggestion}

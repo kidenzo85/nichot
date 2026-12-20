@@ -130,13 +130,13 @@ function buildPlansForLocale(
         : `${cv.creditsGranted} générations de CV adaptés à chaque pays et à chaque offre d'emploi + lettres.`,
       features: isEn
         ? [
-            `${cv.creditsGranted} multi-country resume credits (Canada, UK, USA, EU, Australia, Dubai)`,
+            `${cv.creditsGranted} multi-country resume credits (Canada, UK, USA, Switzerland, EU, Australia, Dubai)`,
             "Automatic ATS keyword matching to any live posting",
             "Custom recruiter outreach and cover letters",
             "Clean, watermark-free PDF export",
           ]
         : [
-            `${cv.creditsGranted} crédits CV multi-pays (Canada, Lituanie, France, Chine, Russie, Cameroun)`,
+            `${cv.creditsGranted} crédits CV sur 22 pays (Canada, France, Allemagne, Suisse, Belgique, UK, USA, Australie)`,
             "Alignement automatique sur les mots-clés ATS des offres",
             "Lettres d'accompagnement personnalisées",
             "Export PDF haute qualité sans filigrane",
@@ -179,13 +179,13 @@ function buildPlansForLocale(
         : `Débloque TOUS les pays et TOUTES les procédures guidées + ${horizon.creditsGranted} crédits CV ciblés.`,
       features: isEn
         ? [
-            "Unlimited access to every program (Express Entry, MIGRIS, Skilled Worker, Chancenkarte, 482)",
+            "Unlimited access to all 20 programs (Express Entry, Skilled Worker, EU Blue Card, Swiss B, 482, AEWV)",
             "Interactive step checklists saved inside My Account",
             "Official reference letter templates & cost calculators",
             `${horizon.creditsGranted} Resume Pro credits included`,
           ]
         : [
-            "Accès illimité à tous les programmes (Entrée Express, MIGRIS, Passeport Talent, Visa Z, HQS...)",
+            "Accès illimité aux 20 programmes (Entrée Express, MIGRIS, Passeport Talent, Suisse, Irlande, Pays-Bas, Espagne...)",
             "Checklists interactives sauvegardées dans Mon Espace",
             "Modèles de lettres officielles et calculateurs de budget",
             `${horizon.creditsGranted} crédits CV Pro inclus`,

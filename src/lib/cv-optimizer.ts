@@ -1044,6 +1044,12 @@ export function getCountryStarterProfile(
     standardCountry === "royaume-uni" ||
     standardCountry === "australie" ||
     standardCountry === "nouvelle-zelande" ||
+    standardCountry === "espagne" ||
+    standardCountry === "pays-bas" ||
+    standardCountry === "irlande" ||
+    standardCountry === "lituanie" ||
+    standardCountry === "allemagne" ||
+    standardCountry === "russie" ||
     standardCountry === "emirats" ||
     standardCountry === "chine"
   ) {
