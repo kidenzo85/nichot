@@ -7,6 +7,7 @@ import {
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { buildTailoredCv, type GeneratedCvOutput } from "@/lib/cv-engine";
 import { consumeCvExportEntitlement } from "@/lib/entitlements";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type {
   CvCountryStandard,
   CvExperienceItem,
@@ -339,6 +340,19 @@ export async function POST(request: Request) {
         await saveCvProfile(profile);
       }
 
+      await recordServerAnalyticsEvent({
+        request,
+        eventName: "cv_generated",
+        category: "cv",
+        userId: entitlement.userId,
+        metadata: {
+          standardCountry: parsed.data.standardCountry,
+          mode: parsed.data.mode || "free",
+          atsScore: generated.atsScore,
+          isPaidExport: true,
+        },
+      });
+
       return apiSuccess({
         profile,
         analysis: {
@@ -388,6 +402,18 @@ export async function POST(request: Request) {
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "cv_preview",
+      category: "cv",
+      metadata: {
+        standardCountry: parsed.data.standardCountry,
+        mode: parsed.data.mode || "free",
+        atsScore: generated.atsScore,
+        isPaidExport: false,
+      },
+    });
 
     return apiSuccess({
       profile: previewProfile,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Lock, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { trackClientEvent } from "@/lib/analytics-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
@@ -704,6 +705,15 @@ export function JobApplyClient({
               href={job.applyUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                trackClientEvent("job_external_click", {
+                  category: "jobs",
+                  metadata: {
+                    jobSlug: job.slug,
+                    countrySlug: job.countrySlug,
+                  },
+                });
+              }}
               className="inline-flex min-h-[58px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-[#0F2A4A] hover:bg-slate-50 sm:w-auto"
             >
               <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />

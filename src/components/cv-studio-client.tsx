@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { trackClientEvent } from "@/lib/analytics-client";
 import type {
   CountryRecord,
   CvAccentColorId,
@@ -1092,6 +1093,13 @@ export function CvStudioClient({
 
   const handleFinalGenerateAndExport = async () => {
     if (exportUnlocked) {
+      trackClientEvent("cv_exported", {
+        category: "cv",
+        metadata: {
+          standardCountry,
+          templateId,
+        },
+      });
       window.print();
       return;
     }

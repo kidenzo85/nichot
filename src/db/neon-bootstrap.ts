@@ -14,7 +14,7 @@ import {
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-17-v11";
+const BOOTSTRAP_VERSION = "2026-12-20-v12";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -248,6 +248,35 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_job_applications_candidate_email ON job_applications (candidate_email)`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS analytics_events (
+      id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      event_name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'navigation',
+      path TEXT NOT NULL,
+      route_group TEXT NOT NULL DEFAULT 'other',
+      locale TEXT NOT NULL DEFAULT 'fr',
+      visitor_hash TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      country_code TEXT NOT NULL DEFAULT 'UNKNOWN',
+      referrer_host TEXT NOT NULL DEFAULT 'direct',
+      utm_source TEXT,
+      utm_medium TEXT,
+      utm_campaign TEXT,
+      device_type TEXT NOT NULL DEFAULT 'desktop',
+      browser TEXT NOT NULL DEFAULT 'Other',
+      os TEXT NOT NULL DEFAULT 'Other',
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at ON analytics_events (created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_analytics_events_type_created ON analytics_events (event_type, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_analytics_events_name_created ON analytics_events (event_name, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_analytics_events_path_created ON analytics_events (path, created_at DESC)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS multinational_alerts (

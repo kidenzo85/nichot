@@ -2,18 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Coins, Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
+import { BarChart3, Coins, Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { useLocale } from "./locale-provider";
 import { isAdminRole, isSuperAdminRole, type UserRole } from "@/lib/roles";
+import { AdminAnalyticsDashboard } from "./admin-analytics-dashboard";
 import {
   AdminPricingManager,
   type AdminOpportunityPricingItem,
   type AdminProgramPricingItem,
 } from "./admin-pricing-manager";
 import type {
+  AdminAnalyticsPayload,
   OrderRecord,
   PlatformPricingConfig,
   PublicUser,
@@ -53,6 +55,7 @@ interface AdminPanelClientProps {
   initialPricing?: PlatformPricingConfig;
   initialProgramPricing?: AdminProgramPricingItem[];
   initialOpportunityPricing?: AdminOpportunityPricingItem[];
+  initialAnalytics?: AdminAnalyticsPayload | null;
 }
 
 const PRESET_MINUTES = [60, 180, 360, 720, 1440];
@@ -71,6 +74,7 @@ export function AdminPanelClient({
   initialPricing = DEFAULT_PLATFORM_PRICING,
   initialProgramPricing = [],
   initialOpportunityPricing = [],
+  initialAnalytics = null,
 }: AdminPanelClientProps) {
   const router = useRouter();
   const { locale } = useLocale();
@@ -119,8 +123,8 @@ export function AdminPanelClient({
 
   // Quick publish state (job / blog / multinational)
   const [activeTab, setActiveTab] = useState<
-    "sync" | "pricing" | "publish" | "orders" | "users"
-  >("sync");
+    "analytics" | "sync" | "pricing" | "publish" | "orders" | "users"
+  >(initialAnalytics ? "analytics" : "sync");
   const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
   const [pubLocale, setPubLocale] = useState<"fr" | "en">(locale);
   const [pubTranslationGroup, setPubTranslationGroup] = useState("");
@@ -519,6 +523,18 @@ export function AdminPanelClient({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
+          onClick={() => setActiveTab("analytics")}
+          className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+            activeTab === "analytics"
+              ? "bg-[#0F2A4A] text-white"
+              : "border border-slate-200 bg-white text-slate-700"
+          }`}
+        >
+          <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          <span>{isEn ? "Analytics & Stats" : "Analytics & Statistiques"}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("sync")}
           className={`min-h-[48px] rounded-xl px-5 py-2.5 text-sm font-bold ${
             activeTab === "sync"
@@ -581,6 +597,14 @@ export function AdminPanelClient({
           </button>
         )}
       </div>
+
+      {/* Tab 0: Analytics & Statistics */}
+      {activeTab === "analytics" && (
+        <AdminAnalyticsDashboard
+          initialData={initialAnalytics}
+          isSuperAdmin={isSuperAdmin}
+        />
+      )}
 
       {/* Tab 1: Sync configuration */}
       {activeTab === "sync" && (

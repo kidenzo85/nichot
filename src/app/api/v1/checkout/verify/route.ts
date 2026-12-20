@@ -10,6 +10,7 @@ import {
   getSaspayCheckoutSessionStatus,
   mapSaspayStatusToOrderStatus,
 } from "@/lib/saspay";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export async function GET(request: Request) {
   try {
@@ -56,6 +57,19 @@ export async function GET(request: Request) {
         });
         if (transitioned && updated) {
           await grantOrderEntitlements(updated);
+          await recordServerAnalyticsEvent({
+            request,
+            eventName: "checkout_paid",
+            category: "commerce",
+            userId: updated.userId,
+            metadata: {
+              productType: updated.productType,
+              productRef: updated.productRef,
+              amountXaf: updated.amountXaf,
+              amountEur: updated.amountEur,
+              provider: updated.provider || "saspay",
+            },
+          });
         }
         await appendGuestEntitlementCookie((updated || order).referenceCode);
         return apiSuccess(
@@ -69,13 +83,26 @@ export async function GET(request: Request) {
       }
 
       if (mapped === "failed" || mapped === "cancelled") {
-        const { order: updated } = await transitionOrderStatus({
+        const { order: updated, transitioned } = await transitionOrderStatus({
           orderId: order.id,
           nextStatus: mapped,
           onlyFrom: ["pending"],
           externalTransactionId: saspayStatus.transactionId,
           externalReference: saspayStatus.transactionReference,
         });
+        if (transitioned && updated) {
+          await recordServerAnalyticsEvent({
+            request,
+            eventName: "checkout_failed",
+            category: "commerce",
+            userId: updated.userId,
+            metadata: {
+              productType: updated.productType,
+              status: mapped,
+              provider: updated.provider || "saspay",
+            },
+          });
+        }
         return apiSuccess(
           {
             order: updated || order,

@@ -9,6 +9,7 @@ import {
   hasProgramOrOpportunityAccess,
   resolveViewerEntitlements,
 } from "@/lib/entitlements";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,15 @@ export async function POST(request: Request) {
     }
 
     if (!entitlements.user) {
+      await recordServerAnalyticsEvent({
+        request,
+        eventName: "opportunity_step_updated",
+        category: "procedures",
+        metadata: {
+          opportunitySlug: opportunity.slug,
+          completedCount: parsed.data.completedSteps.length,
+        },
+      });
       return apiSuccess(
         {
           programSlug: opportunity.slug,
@@ -85,6 +95,17 @@ export async function POST(request: Request) {
       parsed.data.completedSteps,
       parsed.data.notes
     );
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "opportunity_step_updated",
+      category: "procedures",
+      userId: entitlements.user.id,
+      metadata: {
+        opportunitySlug: opportunity.slug,
+        completedCount: parsed.data.completedSteps.length,
+      },
+    });
 
     return apiSuccess(saved, "Progression enregistrée.");
   } catch {

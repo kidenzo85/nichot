@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   AffiliateLinkItem,
+  AnalyticsMetadataValue,
   CvEducationItem,
   CvExperienceItem,
   CvLanguageItem,
@@ -326,3 +327,30 @@ export const jobApplications = pgTable("job_applications", {
   status: text("status").notNull().default("sent"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const analyticsEvents = pgTable("analytics_events", {
+  id: text("id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  eventName: text("event_name").notNull(),
+  category: text("category").notNull().default("navigation"),
+  path: text("path").notNull(),
+  routeGroup: text("route_group").notNull().default("other"),
+  locale: text("locale").$type<"fr" | "en">().notNull().default("fr"),
+  visitorHash: text("visitor_hash").notNull(),
+  sessionId: text("session_id").notNull(),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  countryCode: text("country_code").notNull().default("UNKNOWN"),
+  referrerHost: text("referrer_host").notNull().default("direct"),
+  utmSource: text("utm_source"),
+  utmMedium: text("utm_medium"),
+  utmCampaign: text("utm_campaign"),
+  deviceType: text("device_type").notNull().default("desktop"),
+  browser: text("browser").notNull().default("Other"),
+  os: text("os").notNull().default("Other"),
+  metadata: jsonb("metadata")
+    .$type<Record<string, AnalyticsMetadataValue>>()
+    .notNull()
+    .default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+

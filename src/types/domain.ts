@@ -476,3 +476,231 @@ export interface JobApplicationRecord {
   status: "sent" | "logged_only";
   createdAt: string;
 }
+
+export type AnalyticsRange = "24h" | "7d" | "30d" | "90d" | "all";
+export type AnalyticsEventType = "page_view" | "action";
+export type AnalyticsEventCategory =
+  | "navigation"
+  | "auth"
+  | "cv"
+  | "jobs"
+  | "commerce"
+  | "procedures"
+  | "tools"
+  | "engagement";
+export type AnalyticsMetadataValue = string | number | boolean | null;
+
+export interface AnalyticsEventRecord {
+  id: string;
+  eventType: AnalyticsEventType;
+  eventName: string;
+  category: AnalyticsEventCategory;
+  path: string;
+  routeGroup: string;
+  locale: ContentLocale;
+  visitorHash: string;
+  sessionId: string;
+  userId: string | null;
+  countryCode: string;
+  referrerHost: string;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  deviceType: "mobile" | "tablet" | "desktop";
+  browser: string;
+  os: string;
+  metadata: Record<string, AnalyticsMetadataValue>;
+  createdAt: string;
+}
+
+export interface AnalyticsTimeSeriesPoint {
+  bucket: string;
+  label: string;
+  pageViews: number;
+  visitors: number;
+  actions: number;
+  paidOrders: number;
+  revenueXaf: number;
+  revenueEur: number;
+}
+
+export interface AnalyticsTopPageItem {
+  path: string;
+  routeGroup: string;
+  locale: ContentLocale;
+  views: number;
+  visitors: number;
+  sharePct: number;
+}
+
+export interface AnalyticsRouteGroupItem {
+  routeGroup: string;
+  views: number;
+  visitors: number;
+  sharePct: number;
+}
+
+export interface AnalyticsActionItem {
+  eventName: string;
+  category: AnalyticsEventCategory;
+  count: number;
+  uniqueVisitors: number;
+  sharePct: number;
+}
+
+export interface AnalyticsCountryItem {
+  countryCode: string;
+  visits: number;
+  visitors: number;
+  sharePct: number;
+}
+
+export interface AnalyticsBreakdownItem {
+  key: string;
+  count: number;
+  visitors: number;
+  sharePct: number;
+}
+
+export interface AnalyticsFunnelStep {
+  key: string;
+  count: number;
+  conversionFromPrevPct: number | null;
+  conversionFromStartPct: number;
+}
+
+export interface AnalyticsProductRevenueItem {
+  productType: TariffProductKey;
+  ordersCount: number;
+  revenueXaf: number;
+  revenueEur: number;
+  sharePct: number;
+}
+
+export interface AnalyticsBusinessSummary {
+  newUsersCount: number;
+  verifiedUsersCount: number;
+  totalUsersAllTime: number;
+  verificationRatePct: number;
+  cvProfilesCount: number;
+  avgAtsScore: number;
+  jobApplicationsCount: number;
+  procedureUpdatesCount: number;
+  totalOrdersCount: number;
+  paidOrdersCount: number;
+  pendingOrdersCount: number;
+  failedOrdersCount: number;
+  checkoutConversionPct: number;
+  revenueXaf: number;
+  revenueEur: number;
+  avgOrderXaf: number;
+  revenueByProduct: AnalyticsProductRevenueItem[];
+  revenueByMethod: AnalyticsBreakdownItem[];
+  funnel: AnalyticsFunnelStep[];
+}
+
+export interface FirstPartyAnalyticsReport {
+  range: AnalyticsRange;
+  since: string;
+  until: string;
+  granularity: "hour" | "day";
+  summary: {
+    pageViews: number;
+    pageViewsDeltaPct: number | null;
+    uniqueVisitors: number;
+    visitorsDeltaPct: number | null;
+    sessions: number;
+    totalActions: number;
+    actionsDeltaPct: number | null;
+    pagesPerSession: number;
+    bounceRatePct: number;
+    activeNowVisitors: number;
+  };
+  series: AnalyticsTimeSeriesPoint[];
+  topPages: AnalyticsTopPageItem[];
+  routeGroups: AnalyticsRouteGroupItem[];
+  topActions: AnalyticsActionItem[];
+  topCountries: AnalyticsCountryItem[];
+  topReferrers: AnalyticsBreakdownItem[];
+  topUtmSources: AnalyticsBreakdownItem[];
+  devices: AnalyticsBreakdownItem[];
+  browsers: AnalyticsBreakdownItem[];
+  operatingSystems: AnalyticsBreakdownItem[];
+  locales: AnalyticsBreakdownItem[];
+  business: AnalyticsBusinessSummary;
+  recentEvents: AnalyticsEventRecord[];
+}
+
+export type VercelAnalyticsStatus =
+  | "connected"
+  | "not_configured"
+  | "auth_error"
+  | "plan_limited"
+  | "error";
+
+export interface VercelAnalyticsSnapshot {
+  status: VercelAnalyticsStatus;
+  configured: boolean;
+  projectId: string | null;
+  dashboardUrl: string;
+  messageFr: string;
+  messageEn: string;
+  fetchedAt: string;
+  summary: {
+    pageviews: number;
+    visitors: number;
+    customEventsCount: number;
+    customEventsAvailable: boolean;
+  };
+  series: Array<{
+    timestamp: string;
+    label: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  topPages: Array<{
+    path: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  topCountries: Array<{
+    country: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  topReferrers: Array<{
+    referrer: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  devices: Array<{
+    device: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  browsers: Array<{
+    browser: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  operatingSystems: Array<{
+    os: string;
+    pageviews: number;
+    visitors: number;
+  }>;
+  customEvents: Array<{
+    eventName: string;
+    count: number;
+    visitors: number;
+  }>;
+}
+
+export interface AdminAnalyticsPayload {
+  generatedAt: string;
+  range: AnalyticsRange;
+  localeFilter: "all" | "fr" | "en";
+  categoryFilter: string;
+  firstParty: FirstPartyAnalyticsReport;
+  vercel: VercelAnalyticsSnapshot;
+}
+

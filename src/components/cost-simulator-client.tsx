@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Calculator, CheckCircle2, FileText, Lock, ShieldCheck } from "lucide-react";
 import type {
@@ -20,6 +20,7 @@ import {
   type DepartureZoneType,
   type FamilyProfileType,
 } from "@/lib/cost-simulator";
+import { trackClientEvent } from "@/lib/analytics-client";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -155,6 +156,25 @@ export function CostSimulatorClient({
   );
 
   const destCountry = countryBySlug.get(selectedProgram.countrySlug);
+  const simMountedRef = useRef(false);
+  useEffect(() => {
+    if (!simMountedRef.current) {
+      simMountedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      trackClientEvent("simulator_used", {
+        category: "tools",
+        metadata: {
+          targetSlug: selectedProgram.slug,
+          familyType,
+          departureZone,
+        },
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [selectedProgram.slug, familyType, departureZone]);
+
   const isTargetUnlocked =
     localAllAccess ||
     localUnlockedSlugs.includes(selectedProgram.slug) ||

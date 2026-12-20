@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { CurrencyProvider } from "@/components/currency-provider";
 import { LocaleProvider } from "@/components/locale-provider";
+import { AnalyticsTracker } from "@/components/analytics-tracker";
 import { NavigationFeedback } from "@/components/navigation-feedback";
 import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
@@ -108,6 +109,7 @@ export default async function RootLayout({
     <html lang={locale} className={`${inter.variable} ${jakarta.variable}`}>
       <body className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-slate-900 antialiased">
         <LocaleProvider locale={locale}>
+          <AnalyticsTracker />
           <NavigationFeedback />
           <CurrencyProvider initialRates={pricingConfig.exchangeRates}>
             <VisitorCountryProvider initialCountrySlug={detectedVisitor.slug}>

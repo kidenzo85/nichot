@@ -13,6 +13,7 @@ import {
   getPaymentMode,
   getSaspayApiKey,
 } from "@/lib/saspay";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { OrderRecord } from "@/types/domain";
 
 const checkoutSchema = z.object({
@@ -137,6 +138,21 @@ export async function POST(request: Request) {
 
       await createOrder(order);
 
+      await recordServerAnalyticsEvent({
+        request,
+        eventName: "checkout_started",
+        category: "commerce",
+        userId: session?.userId ?? null,
+        metadata: {
+          productType: order.productType,
+          productRef: order.productRef,
+          amountXaf: order.amountXaf,
+          amountEur: order.amountEur,
+          currency: order.currency,
+          provider: "saspay",
+        },
+      });
+
       return apiSuccess(
         {
           order,
@@ -171,6 +187,35 @@ export async function POST(request: Request) {
     await createOrder(order);
     await grantOrderEntitlements(order);
     await appendGuestEntitlementCookie(order.referenceCode);
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "checkout_started",
+      category: "commerce",
+      userId: session?.userId ?? null,
+      metadata: {
+        productType: order.productType,
+        productRef: order.productRef,
+        amountXaf: order.amountXaf,
+        amountEur: order.amountEur,
+        currency: order.currency,
+        provider: "simulation",
+      },
+    });
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "checkout_paid",
+      category: "commerce",
+      userId: session?.userId ?? null,
+      metadata: {
+        productType: order.productType,
+        productRef: order.productRef,
+        amountXaf: order.amountXaf,
+        amountEur: order.amountEur,
+        currency: order.currency,
+        provider: "simulation",
+      },
+    });
 
     return apiSuccess(
       {

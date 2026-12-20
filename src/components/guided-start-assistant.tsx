@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Briefcase, FileText, Globe2, GraduationCap } from "lucide-react";
 import { useLocale } from "./locale-provider";
 import { dispatchNavigationStart } from "./navigation-feedback";
+import { trackClientEvent } from "@/lib/analytics-client";
 import { localizedHref } from "@/lib/i18n/routes";
 import type { CountryRecord } from "@/types/domain";
 
@@ -54,6 +55,13 @@ export function GuidedStartAssistant({ countries }: GuidedStartAssistantProps) {
 
   const handleGo = (e: React.FormEvent) => {
     e.preventDefault();
+    trackClientEvent("guided_assistant_submitted", {
+      category: "tools",
+      metadata: {
+        countrySlug: selectedCountry,
+        goal,
+      },
+    });
     setIsOpening(true);
     dispatchNavigationStart();
     startTransition(() => {

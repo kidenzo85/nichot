@@ -19,6 +19,7 @@ import {
 import { hashPassword, INITIAL_SUPER_ADMIN_EMAIL } from "@/lib/auth";
 import { createOtpChallenge, OTP_TTL_MINUTES } from "@/lib/email-verification";
 import { sendAccountOtpEmail } from "@/lib/mailer";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { UserRecord } from "@/types/domain";
 
 export const runtime = "nodejs";
@@ -189,6 +190,17 @@ export async function POST(request: Request) {
         503
       );
     }
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "auth_register",
+      category: "auth",
+      userId: user.id,
+      metadata: {
+        originCountry: user.originCountry,
+        targetCountry: user.targetCountry,
+      },
+    });
 
     return apiSuccess(
       {

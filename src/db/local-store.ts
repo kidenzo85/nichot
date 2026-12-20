@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import type {
+  AnalyticsEventRecord,
   BlogPostRecord,
   CountryRecord,
   CvProfileRecord,
@@ -40,6 +41,7 @@ export interface LocalDbSnapshot {
   procedureProgress: ProcedureProgressRecord[];
   orders: OrderRecord[];
   jobApplications: JobApplicationRecord[];
+  analyticsEvents?: AnalyticsEventRecord[];
   syncSettings: SyncSettingsRecord;
   syncLogs: SyncLogRecord[];
   pricingSettings?: PlatformPricingConfig;
@@ -148,6 +150,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
       },
     ],
     jobApplications: [],
+    analyticsEvents: [],
     syncSettings: {
       id: "default",
       intervalMinutes: 720,
@@ -266,6 +269,7 @@ export function readLocalSnapshot(): LocalDbSnapshot {
     });
     const mMerge = mergeMissingBySlug(parsed.multinationalAlerts, INITIAL_MULTINATIONAL_ALERTS);
     const jobAppsMigrated = !Array.isArray(parsed.jobApplications);
+    const analyticsEventsMigrated = !Array.isArray(parsed.analyticsEvents);
 
     const seedBySlug = new Map(INITIAL_BLOG_POSTS.map((seed) => [seed.slug, seed]));
     let bChanged = !Array.isArray(parsed.blogPosts);
@@ -375,6 +379,7 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       bChanged ||
       usersMigrated ||
       jobAppsMigrated ||
+      analyticsEventsMigrated ||
       weeklySettingsMigrated ||
       pricingSettingsMigrated
     ) {
@@ -387,6 +392,9 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       parsed.users = migratedUsers;
       if (!Array.isArray(parsed.jobApplications)) {
         parsed.jobApplications = [];
+      }
+      if (!Array.isArray(parsed.analyticsEvents)) {
+        parsed.analyticsEvents = [];
       }
       if (!parsed.pricingSettings) {
         parsed.pricingSettings = cloneDefaultPlatformPricing();

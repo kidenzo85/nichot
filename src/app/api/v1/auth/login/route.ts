@@ -3,6 +3,7 @@ import { ensureInitialSuperAdminForUser, getUserByEmail } from "@/db/repository"
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { clearAdminGateCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +59,14 @@ export async function POST(request: Request) {
       role: user.role,
     });
     await clearAdminGateCookie();
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "auth_login",
+      category: "auth",
+      userId: user.id,
+      metadata: { role: user.role },
+    });
 
     return apiSuccess(
       {

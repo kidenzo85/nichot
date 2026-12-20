@@ -15,6 +15,7 @@ import {
   OTP_MAX_ATTEMPTS,
   verifyOtpHash,
 } from "@/lib/email-verification";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -140,6 +141,13 @@ export async function POST(request: Request) {
       role: verifiedUser.role,
     });
     await clearAdminGateCookie();
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "auth_verify_email",
+      category: "auth",
+      userId: verifiedUser.id,
+    });
 
     return apiSuccess(
       {

@@ -15,6 +15,7 @@ import {
   verifySaspayPayment,
   verifySaspayWebhookSignature,
 } from "@/lib/saspay";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { OrderRecord } from "@/types/domain";
 
 interface SaspayWebhookPayload {
@@ -173,6 +174,20 @@ export async function POST(request: Request) {
 
       if (transitioned && updated) {
         await grantOrderEntitlements(updated);
+        await recordServerAnalyticsEvent({
+          request,
+          eventName: "checkout_paid",
+          category: "commerce",
+          userId: updated.userId,
+          metadata: {
+            productType: updated.productType,
+            productRef: updated.productRef,
+            amountXaf: updated.amountXaf,
+            amountEur: updated.amountEur,
+            provider: "saspay",
+            source: "webhook",
+          },
+        });
       }
 
       return apiSuccess({
@@ -187,13 +202,27 @@ export async function POST(request: Request) {
     const nextStatus =
       eventName === "transaction.cancelled" ? "cancelled" : "failed";
 
-    await transitionOrderStatus({
+    const { transitioned: failTransitioned } = await transitionOrderStatus({
       orderId: order.id,
       nextStatus,
       onlyFrom: ["pending"],
       externalTransactionId: txId,
       externalReference: txRef,
     });
+    if (failTransitioned) {
+      await recordServerAnalyticsEvent({
+        request,
+        eventName: "checkout_failed",
+        category: "commerce",
+        userId: order.userId,
+        metadata: {
+          productType: order.productType,
+          status: nextStatus,
+          provider: "saspay",
+          source: "webhook",
+        },
+      });
+    }
 
     return apiSuccess({
       received: true,

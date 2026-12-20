@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { checkNeonHealth } from "@/db";
 import {
+  getAnalyticsDashboardData,
   getPlatformPricingConfig,
   getPlatformStats,
   getSyncSettings,
@@ -21,6 +22,8 @@ import {
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { getEmailServiceStatus } from "@/lib/mailer";
+import { fetchVercelWebAnalytics } from "@/lib/vercel-analytics-api";
+import type { AdminAnalyticsPayload } from "@/types/domain";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { AdminPanelClient } from "@/components/admin-panel-client";
 
@@ -77,6 +80,8 @@ export async function AdminView({ locale }: { locale: Locale }) {
     pricing,
     programs,
     opportunities,
+    initialFirstPartyAnalytics,
+    initialVercelAnalytics,
   ] = await Promise.all([
     getSyncSettings(),
     listSyncLogs(25),
@@ -87,7 +92,29 @@ export async function AdminView({ locale }: { locale: Locale }) {
     getPlatformPricingConfig({ bypassCache: true }),
     listPrograms(undefined, { bypassCache: true }),
     listOpportunities({}, { bypassCache: true }),
+    getAnalyticsDashboardData({
+      range: "7d",
+      localeFilter: "all",
+      categoryFilter: "all",
+      uiLocale: locale,
+    }).catch(() => null),
+    fetchVercelWebAnalytics({
+      range: "7d",
+      uiLocale: locale,
+    }).catch(() => null),
   ]);
+
+  const initialAnalytics: AdminAnalyticsPayload | null =
+    initialFirstPartyAnalytics && initialVercelAnalytics
+      ? {
+          generatedAt: new Date().toISOString(),
+          range: "7d",
+          localeFilter: "all",
+          categoryFilter: "all",
+          firstParty: initialFirstPartyAnalytics,
+          vercel: initialVercelAnalytics,
+        }
+      : null;
 
   const emailStatus = getEmailServiceStatus();
 
@@ -125,8 +152,8 @@ export async function AdminView({ locale }: { locale: Locale }) {
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {isEn
-            ? "Manage automatic sync intervals (every X minutes), platform pricing, bilingual jobs or guides, and revenue."
-            : "Pilote la fréquence de mise à jour automatique (« X minutes »), configure tous les tarifs, publie des offres ou articles et suis les revenus."}
+            ? "Track visits and actions, manage automatic sync intervals, platform pricing, bilingual jobs or guides, and revenue."
+            : "Analyse les visites et actions, pilote la fréquence de mise à jour automatique, configure les tarifs, publie des offres ou articles et suis les revenus."}
         </p>
       </header>
 
@@ -151,6 +178,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
         }}
         initialOrders={recentOrders}
         initialPricing={pricing}
+        initialAnalytics={initialAnalytics}
         initialProgramPricing={programs.map((p) => ({
           id: p.id,
           slug: p.slug,

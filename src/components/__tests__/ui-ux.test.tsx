@@ -1261,8 +1261,242 @@ describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () =
     );
     expect(getPricingText("CV Unique à l'acte (1 CV + lettre)")).toBeInTheDocument();
   });
+
+  it("affiche l'onglet Analytics & Statistiques dans AdminPanelClient (FR & EN) avec filtres et export CSV", async () => {
+    const sampleAnalytics = {
+      generatedAt: "2026-12-20T09:00:00.000Z",
+      range: "7d" as const,
+      localeFilter: "all" as const,
+      categoryFilter: "all",
+      firstParty: {
+        range: "7d" as const,
+        since: "2026-12-13T09:00:00.000Z",
+        until: "2026-12-20T09:00:00.000Z",
+        granularity: "day" as const,
+        summary: {
+          pageViews: 1240,
+          pageViewsDeltaPct: 18.5,
+          uniqueVisitors: 410,
+          visitorsDeltaPct: 12,
+          sessions: 520,
+          totalActions: 95,
+          actionsDeltaPct: 22,
+          pagesPerSession: 2.38,
+          bounceRatePct: 38.4,
+          activeNowVisitors: 7,
+        },
+        series: [
+          {
+            bucket: "2026-12-19T00:00:00.000Z",
+            label: "19 déc.",
+            pageViews: 320,
+            visitors: 110,
+            actions: 24,
+            paidOrders: 3,
+            revenueXaf: 24700,
+            revenueEur: 38,
+          },
+          {
+            bucket: "2026-12-20T00:00:00.000Z",
+            label: "20 déc.",
+            pageViews: 410,
+            visitors: 140,
+            actions: 31,
+            paidOrders: 5,
+            revenueXaf: 41500,
+            revenueEur: 64,
+          },
+        ],
+        topPages: [
+          {
+            path: "/pays/canada",
+            routeGroup: "countries",
+            locale: "fr" as const,
+            views: 380,
+            visitors: 210,
+            sharePct: 30.6,
+          },
+        ],
+        routeGroups: [
+          {
+            routeGroup: "countries",
+            views: 500,
+            visitors: 280,
+            sharePct: 40.3,
+          },
+        ],
+        topActions: [
+          {
+            eventName: "cv_generated",
+            category: "cv" as const,
+            count: 34,
+            uniqueVisitors: 29,
+            sharePct: 35.8,
+          },
+        ],
+        topCountries: [
+          {
+            countryCode: "CM",
+            visits: 520,
+            visitors: 190,
+            sharePct: 41.9,
+          },
+        ],
+        topReferrers: [
+          { key: "google.com", count: 490, visitors: 220, sharePct: 39.5 },
+        ],
+        topUtmSources: [],
+        devices: [{ key: "mobile", count: 800, visitors: 280, sharePct: 64.5 }],
+        browsers: [{ key: "Chrome", count: 720, visitors: 250, sharePct: 58.1 }],
+        operatingSystems: [{ key: "Android", count: 610, visitors: 210, sharePct: 49.2 }],
+        locales: [
+          { key: "fr", count: 940, visitors: 310, sharePct: 75.8 },
+          { key: "en", count: 300, visitors: 100, sharePct: 24.2 },
+        ],
+        business: {
+          newUsersCount: 42,
+          verifiedUsersCount: 36,
+          totalUsersAllTime: 310,
+          verificationRatePct: 85.7,
+          cvProfilesCount: 34,
+          avgAtsScore: 82,
+          jobApplicationsCount: 19,
+          procedureUpdatesCount: 12,
+          totalOrdersCount: 11,
+          paidOrdersCount: 8,
+          pendingOrdersCount: 2,
+          failedOrdersCount: 1,
+          checkoutConversionPct: 72.7,
+          revenueXaf: 66200,
+          revenueEur: 102,
+          avgOrderXaf: 8275,
+          revenueByProduct: [
+            {
+              productType: "cv_pro" as const,
+              ordersCount: 5,
+              revenueXaf: 24500,
+              revenueEur: 40,
+              sharePct: 37,
+            },
+          ],
+          revenueByMethod: [
+            { key: "mobile_money", count: 6, visitors: 6, sharePct: 75 },
+          ],
+          funnel: [
+            { key: "visitors", count: 410, conversionFromPrevPct: null, conversionFromStartPct: 100 },
+            { key: "signups", count: 42, conversionFromPrevPct: 10.2, conversionFromStartPct: 10.2 },
+            { key: "verified_emails", count: 36, conversionFromPrevPct: 85.7, conversionFromStartPct: 8.8 },
+            { key: "cv_generated", count: 34, conversionFromPrevPct: 94.4, conversionFromStartPct: 8.3 },
+            { key: "job_applications", count: 19, conversionFromPrevPct: 55.9, conversionFromStartPct: 4.6 },
+            { key: "checkout_started", count: 11, conversionFromPrevPct: 57.9, conversionFromStartPct: 2.7 },
+            { key: "paid_orders", count: 8, conversionFromPrevPct: 72.7, conversionFromStartPct: 2 },
+          ],
+        },
+        recentEvents: [
+          {
+            id: "evt-ui-1",
+            eventType: "action" as const,
+            eventName: "cv_generated",
+            category: "cv" as const,
+            path: "/cv-studio",
+            routeGroup: "cv-studio",
+            locale: "fr" as const,
+            visitorHash: "vh-1",
+            sessionId: "ss-1",
+            userId: null,
+            countryCode: "CM",
+            referrerHost: "google.com",
+            utmSource: null,
+            utmMedium: null,
+            utmCampaign: null,
+            deviceType: "mobile" as const,
+            browser: "Chrome",
+            os: "Android",
+            metadata: { standardCountry: "canada" },
+            createdAt: "2026-12-20T08:45:00.000Z",
+          },
+        ],
+      },
+      vercel: {
+        status: "not_configured" as const,
+        configured: false,
+        projectId: null,
+        dashboardUrl: "https://vercel.com/dashboard",
+        messageFr: "Configurez VERCEL_API_TOKEN et VERCEL_PROJECT_ID.",
+        messageEn: "Configure VERCEL_API_TOKEN and VERCEL_PROJECT_ID.",
+        fetchedAt: "2026-12-20T09:00:00.000Z",
+        summary: { pageviews: 0, visitors: 0, customEventsCount: 0, customEventsAvailable: false },
+        series: [],
+        topPages: [],
+        topCountries: [],
+        topReferrers: [],
+        devices: [],
+        browsers: [],
+        operatingSystems: [],
+        customEvents: [],
+      },
+    };
+
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { ...sampleAnalytics, range: "30d" },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { getByText, getByRole } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={true}
+        currentUserRole="super_admin"
+        currentUserId="u-super"
+        initialSettings={null}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={null}
+        initialOrders={[]}
+        initialAnalytics={sampleAnalytics}
+      />
+    );
+
+    expect(getByText(/Analytics & Statistiques en Temps Réel/i)).toBeInTheDocument();
+    expect(getByText(/Script Vercel Web Analytics actif/i)).toBeInTheDocument();
+    expect(getByText("/pays/canada")).toBeInTheDocument();
+    expect(getByText(/Entonnoir de conversion/i)).toBeInTheDocument();
+    expect(getByRole("link", { name: /Exporter CSV/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/api/v1/admin/analytics?range=7d")
+    );
+    expect(getByRole("button", { name: /Purger > 90j/i })).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: "30 jours" }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/admin/analytics?range=30d"),
+        expect.objectContaining({ cache: "no-store" })
+      );
+    });
+    cleanup();
+
+    const { getByText: getEnText } = render(
+      <LocaleProvider locale="en">
+        <AdminPanelClient
+          isAdminAuthenticated={true}
+          currentUserRole="admin"
+          currentUserId="u-adm"
+          initialSettings={null}
+          initialLogs={[]}
+          initialDbHealth={null}
+          initialStats={null}
+          initialOrders={[]}
+          initialAnalytics={sampleAnalytics}
+        />
+      </LocaleProvider>
+    );
+    expect(getEnText(/Analytics & Statistics Console/i)).toBeInTheDocument();
+    expect(getEnText(/Vercel Web Analytics tracker active/i)).toBeInTheDocument();
+    expect(getEnText(/Conversion funnel/i)).toBeInTheDocument();
+  });
 });
-
-
-
-

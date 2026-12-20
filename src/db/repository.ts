@@ -13,6 +13,7 @@ import {
   tripNeonQuotaCircuit,
 } from "./memory-cache";
 import {
+  analyticsEvents,
   blogPosts,
   countries,
   cvProfiles,
@@ -34,6 +35,14 @@ import { INITIAL_JOBS } from "./seed-jobs";
 import { INITIAL_BLOG_POSTS } from "./seed-blog";
 import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
+import {
+  computeDeltaPct,
+  formatBucketKey,
+  formatBucketLabel,
+  generateTimeBuckets,
+  resolveAnalyticsDateRange,
+  roundPct,
+} from "@/lib/analytics";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import {
   inferEligibleProgramSlugs,
@@ -50,11 +59,24 @@ import {
   normalizePricingConfig,
 } from "@/lib/pricing-defaults";
 import type {
+  AnalyticsActionItem,
+  AnalyticsBreakdownItem,
+  AnalyticsCountryItem,
+  AnalyticsEventCategory,
+  AnalyticsEventRecord,
+  AnalyticsFunnelStep,
+  AnalyticsMetadataValue,
+  AnalyticsProductRevenueItem,
+  AnalyticsRange,
+  AnalyticsRouteGroupItem,
+  AnalyticsTimeSeriesPoint,
+  AnalyticsTopPageItem,
   BlogPostRecord,
   ContentLocale,
   CountryRecord,
   CvProfileRecord,
   ExchangeRatesConfig,
+  FirstPartyAnalyticsReport,
   ImmigrationProgramRecord,
   JobApplicationRecord,
   JobRecord,
@@ -81,6 +103,7 @@ export const CACHE_TAGS = {
   multinationals: "nichot-multinationals",
   syncSettings: "nichot-sync-settings",
   pricing: "nichot-pricing-settings",
+  analytics: "nichot-analytics",
   stats: "nichot-stats",
   sitemap: "nichot-sitemap",
 } as const;
@@ -2917,3 +2940,1176 @@ export async function updateOpportunityPricing(
     updatedAt: toIso(r.updatedAt),
   };
 }
+
+function buildAnalyticsFunnel(params: {
+  visitors: number;
+  newUsers: number;
+  verifiedUsers: number;
+  cvs: number;
+  applications: number;
+  checkoutStarts: number;
+  paidOrders: number;
+}): AnalyticsFunnelStep[] {
+  const rawSteps = [
+    { key: "visitors", count: params.visitors },
+    { key: "signups", count: params.newUsers },
+    { key: "verified_emails", count: params.verifiedUsers },
+    { key: "cv_generated", count: params.cvs },
+    { key: "job_applications", count: params.applications },
+    { key: "checkout_started", count: params.checkoutStarts },
+    { key: "paid_orders", count: params.paidOrders },
+  ];
+  const base = rawSteps[0].count > 0 ? rawSteps[0].count : 0;
+  return rawSteps.map((step, idx) => {
+    const prev = idx > 0 ? rawSteps[idx - 1].count : null;
+    return {
+      key: step.key,
+      count: step.count,
+      conversionFromPrevPct: prev !== null ? (prev > 0 ? roundPct(step.count, prev) : 0) : null,
+      conversionFromStartPct: base > 0 ? roundPct(step.count, base) : 0,
+    };
+  });
+}
+
+function buildEmptyAnalyticsReport(
+  range: AnalyticsRange,
+  uiLocale: ContentLocale = "fr"
+): FirstPartyAnalyticsReport {
+  const resolved = resolveAnalyticsDateRange(range);
+  const buckets = generateTimeBuckets(resolved.since, resolved.until, resolved.granularity);
+  return {
+    range,
+    since: resolved.since.toISOString(),
+    until: resolved.until.toISOString(),
+    granularity: resolved.granularity,
+    summary: {
+      pageViews: 0,
+      pageViewsDeltaPct: resolved.previousSince ? 0 : null,
+      uniqueVisitors: 0,
+      visitorsDeltaPct: resolved.previousSince ? 0 : null,
+      sessions: 0,
+      totalActions: 0,
+      actionsDeltaPct: resolved.previousSince ? 0 : null,
+      pagesPerSession: 0,
+      bounceRatePct: 0,
+      activeNowVisitors: 0,
+    },
+    series: buckets.map((bucket) => ({
+      bucket,
+      label: formatBucketLabel(bucket, resolved.granularity, uiLocale),
+      pageViews: 0,
+      visitors: 0,
+      actions: 0,
+      paidOrders: 0,
+      revenueXaf: 0,
+      revenueEur: 0,
+    })),
+    topPages: [],
+    routeGroups: [],
+    topActions: [],
+    topCountries: [],
+    topReferrers: [],
+    topUtmSources: [],
+    devices: [],
+    browsers: [],
+    operatingSystems: [],
+    locales: [],
+    business: {
+      newUsersCount: 0,
+      verifiedUsersCount: 0,
+      totalUsersAllTime: 0,
+      verificationRatePct: 0,
+      cvProfilesCount: 0,
+      avgAtsScore: 0,
+      jobApplicationsCount: 0,
+      procedureUpdatesCount: 0,
+      totalOrdersCount: 0,
+      paidOrdersCount: 0,
+      pendingOrdersCount: 0,
+      failedOrdersCount: 0,
+      checkoutConversionPct: 0,
+      revenueXaf: 0,
+      revenueEur: 0,
+      avgOrderXaf: 0,
+      revenueByProduct: [],
+      revenueByMethod: [],
+      funnel: buildAnalyticsFunnel({
+        visitors: 0,
+        newUsers: 0,
+        verifiedUsers: 0,
+        cvs: 0,
+        applications: 0,
+        checkoutStarts: 0,
+        paidOrders: 0,
+      }),
+    },
+    recentEvents: [],
+  };
+}
+
+export async function insertAnalyticsEvent(event: AnalyticsEventRecord): Promise<void> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const list = Array.isArray(snap.analyticsEvents) ? [...snap.analyticsEvents] : [];
+    list.push(event);
+    if (list.length > 5000) {
+      list.splice(0, list.length - 5000);
+    }
+    snap.analyticsEvents = list;
+    writeLocalSnapshot(snap);
+    invalidateMemoryTag(CACHE_TAGS.analytics);
+    return;
+  }
+
+  if (!process.env.VITEST && isNeonQuotaCircuitOpen()) {
+    return;
+  }
+
+  try {
+    await ensureNeonBootstrap();
+    const db = getNeonDb();
+    await db.insert(analyticsEvents).values({
+      id: event.id,
+      eventType: event.eventType,
+      eventName: event.eventName,
+      category: event.category,
+      path: event.path,
+      routeGroup: event.routeGroup,
+      locale: event.locale,
+      visitorHash: event.visitorHash,
+      sessionId: event.sessionId,
+      userId: event.userId,
+      countryCode: event.countryCode,
+      referrerHost: event.referrerHost,
+      utmSource: event.utmSource,
+      utmMedium: event.utmMedium,
+      utmCampaign: event.utmCampaign,
+      deviceType: event.deviceType,
+      browser: event.browser,
+      os: event.os,
+      metadata: event.metadata,
+      createdAt: new Date(event.createdAt),
+    });
+  } catch (err) {
+    tripNeonQuotaCircuit(err);
+    console.warn(
+      "[Nichot Analytics] Échec d'écriture événement:",
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+export async function pruneOldAnalyticsEvents(
+  olderThanDays: number
+): Promise<{ deletedCount: number }> {
+  const safeDays = Math.max(7, Math.min(3650, Math.round(olderThanDays)));
+  const cutoffMs = Date.now() - safeDays * 86_400_000;
+  const cutoffIso = new Date(cutoffMs).toISOString();
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const list = Array.isArray(snap.analyticsEvents) ? snap.analyticsEvents : [];
+    const kept = list.filter((e) => new Date(e.createdAt).getTime() >= cutoffMs);
+    const deletedCount = list.length - kept.length;
+    snap.analyticsEvents = kept;
+    writeLocalSnapshot(snap);
+    safeRevalidateTag(CACHE_TAGS.analytics);
+    return { deletedCount };
+  }
+
+  await ensureNeonBootstrap();
+  const sqlClient = getNeonSqlClient();
+  const rows = (await sqlClient`
+    WITH deleted AS (
+      DELETE FROM analytics_events
+      WHERE created_at < ${cutoffIso}::timestamptz
+      RETURNING id
+    )
+    SELECT COUNT(*)::int AS cnt FROM deleted
+  `) as Array<{ cnt?: number }>;
+
+  safeRevalidateTag(CACHE_TAGS.analytics);
+  return { deletedCount: Number(rows[0]?.cnt ?? 0) };
+}
+
+function computeLocalAnalyticsReport(options: {
+  range: AnalyticsRange;
+  localeFilter: "all" | "fr" | "en";
+  categoryFilter: string;
+  uiLocale: ContentLocale;
+}): FirstPartyAnalyticsReport {
+  const snap = readLocalSnapshot();
+  const resolved = resolveAnalyticsDateRange(options.range);
+  const sinceMs = resolved.since.getTime();
+  const untilMs = resolved.until.getTime();
+  const prevSinceMs = resolved.previousSince ? resolved.previousSince.getTime() : null;
+  const prevUntilMs = resolved.previousUntil ? resolved.previousUntil.getTime() : null;
+  const activeCutoffMs = Date.now() - 30 * 60_000;
+
+  const allEvents = Array.isArray(snap.analyticsEvents) ? snap.analyticsEvents : [];
+  const localeMatch = (e: AnalyticsEventRecord) =>
+    options.localeFilter === "all" || e.locale === options.localeFilter;
+  const categoryMatch = (e: AnalyticsEventRecord) =>
+    options.categoryFilter === "all" || e.category === options.categoryFilter;
+
+  const inCurrentAllCat = allEvents.filter((e) => {
+    const ts = new Date(e.createdAt).getTime();
+    return ts >= sinceMs && ts <= untilMs && localeMatch(e);
+  });
+  const inPreviousAllCat =
+    prevSinceMs !== null && prevUntilMs !== null
+      ? allEvents.filter((e) => {
+          const ts = new Date(e.createdAt).getTime();
+          return ts >= prevSinceMs && ts < prevUntilMs && localeMatch(e);
+        })
+      : [];
+
+  const currentPageViews = inCurrentAllCat.filter((e) => e.eventType === "page_view");
+  const prevPageViews = inPreviousAllCat.filter((e) => e.eventType === "page_view");
+  const currentActions = inCurrentAllCat.filter(
+    (e) => e.eventType === "action" && categoryMatch(e)
+  );
+  const prevActions = inPreviousAllCat.filter(
+    (e) => e.eventType === "action" && categoryMatch(e)
+  );
+
+  const uniqueVisitorSet = new Set(inCurrentAllCat.map((e) => e.visitorHash));
+  const prevVisitorSet = new Set(inPreviousAllCat.map((e) => e.visitorHash));
+  const sessionPageCounts = new Map<string, number>();
+  for (const pv of currentPageViews) {
+    sessionPageCounts.set(pv.sessionId, (sessionPageCounts.get(pv.sessionId) ?? 0) + 1);
+  }
+  const sessions = sessionPageCounts.size || new Set(inCurrentAllCat.map((e) => e.sessionId)).size;
+  const singlePageSessions = Array.from(sessionPageCounts.values()).filter((c) => c === 1).length;
+  const bounceRatePct =
+    sessionPageCounts.size > 0 ? roundPct(singlePageSessions, sessionPageCounts.size) : 0;
+  const pagesPerSession =
+    sessions > 0 ? Math.round((currentPageViews.length / sessions) * 100) / 100 : 0;
+
+  const activeNowVisitors = new Set(
+    allEvents
+      .filter((e) => new Date(e.createdAt).getTime() >= activeCutoffMs && localeMatch(e))
+      .map((e) => e.visitorHash)
+  ).size;
+
+  // Time series buckets
+  const buckets = generateTimeBuckets(resolved.since, resolved.until, resolved.granularity);
+  const bucketMap = new Map<
+    string,
+    {
+      pageViews: number;
+      visitors: Set<string>;
+      actions: number;
+      paidOrders: number;
+      revenueXaf: number;
+      revenueEur: number;
+    }
+  >();
+  for (const b of buckets) {
+    bucketMap.set(b, {
+      pageViews: 0,
+      visitors: new Set<string>(),
+      actions: 0,
+      paidOrders: 0,
+      revenueXaf: 0,
+      revenueEur: 0,
+    });
+  }
+
+  for (const e of inCurrentAllCat) {
+    const key = formatBucketKey(new Date(e.createdAt), resolved.granularity);
+    const entry = bucketMap.get(key);
+    if (!entry) continue;
+    entry.visitors.add(e.visitorHash);
+    if (e.eventType === "page_view") {
+      entry.pageViews += 1;
+    } else if (categoryMatch(e)) {
+      entry.actions += 1;
+    }
+  }
+
+  // Orders & business tables in range
+  const rangeOrders = snap.orders.filter((o) => {
+    const ts = new Date(o.createdAt).getTime();
+    return ts >= sinceMs && ts <= untilMs;
+  });
+  const paidOrders = rangeOrders.filter((o) => o.status === "paid");
+  const pendingOrders = rangeOrders.filter((o) => o.status === "pending");
+  const failedOrders = rangeOrders.filter((o) => o.status === "failed" || o.status === "cancelled");
+
+  for (const ord of paidOrders) {
+    const key = formatBucketKey(new Date(ord.paidAt || ord.createdAt), resolved.granularity);
+    const entry = bucketMap.get(key);
+    if (!entry) continue;
+    entry.paidOrders += 1;
+    entry.revenueXaf += ord.amountXaf;
+    entry.revenueEur += ord.amountEur;
+  }
+
+  const series: AnalyticsTimeSeriesPoint[] = buckets.map((bucket) => {
+    const entry = bucketMap.get(bucket)!;
+    return {
+      bucket,
+      label: formatBucketLabel(bucket, resolved.granularity, options.uiLocale),
+      pageViews: entry.pageViews,
+      visitors: entry.visitors.size,
+      actions: entry.actions,
+      paidOrders: entry.paidOrders,
+      revenueXaf: entry.revenueXaf,
+      revenueEur: entry.revenueEur,
+    };
+  });
+
+  // Top pages
+  const pageAgg = new Map<
+    string,
+    { path: string; routeGroup: string; locale: ContentLocale; views: number; visitors: Set<string> }
+  >();
+  for (const pv of currentPageViews) {
+    const key = `${pv.path}|${pv.locale}`;
+    const item = pageAgg.get(key) ?? {
+      path: pv.path,
+      routeGroup: pv.routeGroup,
+      locale: pv.locale,
+      views: 0,
+      visitors: new Set<string>(),
+    };
+    item.views += 1;
+    item.visitors.add(pv.visitorHash);
+    pageAgg.set(key, item);
+  }
+  const topPages: AnalyticsTopPageItem[] = Array.from(pageAgg.values())
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 15)
+    .map((item) => ({
+      path: item.path,
+      routeGroup: item.routeGroup,
+      locale: item.locale,
+      views: item.views,
+      visitors: item.visitors.size,
+      sharePct: roundPct(item.views, currentPageViews.length),
+    }));
+
+  // Route groups
+  const rgAgg = new Map<string, { views: number; visitors: Set<string> }>();
+  for (const pv of currentPageViews) {
+    const item = rgAgg.get(pv.routeGroup) ?? { views: 0, visitors: new Set<string>() };
+    item.views += 1;
+    item.visitors.add(pv.visitorHash);
+    rgAgg.set(pv.routeGroup, item);
+  }
+  const routeGroups: AnalyticsRouteGroupItem[] = Array.from(rgAgg.entries())
+    .sort((a, b) => b[1].views - a[1].views)
+    .slice(0, 12)
+    .map(([routeGroup, item]) => ({
+      routeGroup,
+      views: item.views,
+      visitors: item.visitors.size,
+      sharePct: roundPct(item.views, currentPageViews.length),
+    }));
+
+  // Top actions
+  const actionAgg = new Map<
+    string,
+    { eventName: string; category: AnalyticsEventCategory; count: number; visitors: Set<string> }
+  >();
+  for (const act of currentActions) {
+    const key = `${act.eventName}|${act.category}`;
+    const item = actionAgg.get(key) ?? {
+      eventName: act.eventName,
+      category: act.category,
+      count: 0,
+      visitors: new Set<string>(),
+    };
+    item.count += 1;
+    item.visitors.add(act.visitorHash);
+    actionAgg.set(key, item);
+  }
+  const topActions: AnalyticsActionItem[] = Array.from(actionAgg.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20)
+    .map((item) => ({
+      eventName: item.eventName,
+      category: item.category,
+      count: item.count,
+      uniqueVisitors: item.visitors.size,
+      sharePct: roundPct(item.count, currentActions.length),
+    }));
+
+  const buildBreakdown = (
+    source: AnalyticsEventRecord[],
+    selector: (e: AnalyticsEventRecord) => string | null | undefined,
+    limit = 15,
+    skipEmpty = false
+  ): AnalyticsBreakdownItem[] => {
+    const agg = new Map<string, { count: number; visitors: Set<string> }>();
+    let total = 0;
+    for (const ev of source) {
+      const val = selector(ev);
+      if (skipEmpty && (!val || !val.trim())) continue;
+      const key = val && val.trim() ? val.trim() : "unknown";
+      total += 1;
+      const item = agg.get(key) ?? { count: 0, visitors: new Set<string>() };
+      item.count += 1;
+      item.visitors.add(ev.visitorHash);
+      agg.set(key, item);
+    }
+    return Array.from(agg.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, limit)
+      .map(([key, item]) => ({
+        key,
+        count: item.count,
+        visitors: item.visitors.size,
+        sharePct: roundPct(item.count, total),
+      }));
+  };
+
+  const visitBasis = currentPageViews.length > 0 ? currentPageViews : inCurrentAllCat;
+  const topCountries: AnalyticsCountryItem[] = buildBreakdown(
+    visitBasis,
+    (e) => e.countryCode || "UNKNOWN",
+    15
+  ).map((b) => ({
+    countryCode: b.key,
+    visits: b.count,
+    visitors: b.visitors,
+    sharePct: b.sharePct,
+  }));
+
+  const topReferrers = buildBreakdown(visitBasis, (e) => e.referrerHost || "direct", 15);
+  const topUtmSources = buildBreakdown(visitBasis, (e) => e.utmSource, 10, true);
+  const devices = buildBreakdown(visitBasis, (e) => e.deviceType || "desktop", 6);
+  const browsers = buildBreakdown(visitBasis, (e) => e.browser || "Other", 10);
+  const operatingSystems = buildBreakdown(visitBasis, (e) => e.os || "Other", 10);
+  const locales = buildBreakdown(visitBasis, (e) => e.locale, 4);
+
+  // Business metrics
+  const newUsers = snap.users.filter((u) => {
+    const ts = new Date(u.createdAt).getTime();
+    return ts >= sinceMs && ts <= untilMs;
+  });
+  const verifiedUsersCount = newUsers.filter((u) => u.emailVerified).length;
+  const rangeCvs = snap.cvProfiles.filter((cv) => {
+    const ts = new Date(cv.createdAt).getTime();
+    return ts >= sinceMs && ts <= untilMs;
+  });
+  const avgAtsScore =
+    rangeCvs.length > 0
+      ? Math.round(rangeCvs.reduce((sum, cv) => sum + cv.atsScore, 0) / rangeCvs.length)
+      : 0;
+  const rangeApps = snap.jobApplications.filter((a) => {
+    const ts = new Date(a.createdAt).getTime();
+    return ts >= sinceMs && ts <= untilMs;
+  });
+  const rangeProcUpdates = snap.procedureProgress.filter((p) => {
+    const ts = new Date(p.updatedAt).getTime();
+    return ts >= sinceMs && ts <= untilMs;
+  });
+
+  const revenueXaf = paidOrders.reduce((sum, o) => sum + o.amountXaf, 0);
+  const revenueEur = paidOrders.reduce((sum, o) => sum + o.amountEur, 0);
+  const avgOrderXaf = paidOrders.length > 0 ? Math.round(revenueXaf / paidOrders.length) : 0;
+
+  const prodAgg = new Map<TariffProductKey, { ordersCount: number; revenueXaf: number; revenueEur: number }>();
+  const methodAgg = new Map<string, number>();
+  for (const ord of paidOrders) {
+    const p = prodAgg.get(ord.productType) ?? { ordersCount: 0, revenueXaf: 0, revenueEur: 0 };
+    p.ordersCount += 1;
+    p.revenueXaf += ord.amountXaf;
+    p.revenueEur += ord.amountEur;
+    prodAgg.set(ord.productType, p);
+    methodAgg.set(ord.paymentMethod, (methodAgg.get(ord.paymentMethod) ?? 0) + 1);
+  }
+
+  const revenueByProduct: AnalyticsProductRevenueItem[] = Array.from(prodAgg.entries())
+    .sort((a, b) => b[1].revenueXaf - a[1].revenueXaf)
+    .map(([productType, v]) => ({
+      productType,
+      ordersCount: v.ordersCount,
+      revenueXaf: v.revenueXaf,
+      revenueEur: v.revenueEur,
+      sharePct: roundPct(v.revenueXaf, revenueXaf),
+    }));
+
+  const revenueByMethod: AnalyticsBreakdownItem[] = Array.from(methodAgg.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, count]) => ({
+      key,
+      count,
+      visitors: count,
+      sharePct: roundPct(count, paidOrders.length),
+    }));
+
+  const checkoutStartEvents = inCurrentAllCat.filter(
+    (e) => e.eventType === "action" && e.eventName === "checkout_started"
+  ).length;
+  const effectiveCheckoutStarts = Math.max(checkoutStartEvents, rangeOrders.length);
+  const cvEventCount = inCurrentAllCat.filter(
+    (e) => e.eventType === "action" && e.eventName === "cv_generated"
+  ).length;
+  const jobApplyEventCount = inCurrentAllCat.filter(
+    (e) => e.eventType === "action" && e.eventName === "job_applied"
+  ).length;
+
+  const recentEvents = [...inCurrentAllCat]
+    .filter(categoryMatch)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 40);
+
+  return {
+    range: options.range,
+    since: resolved.since.toISOString(),
+    until: resolved.until.toISOString(),
+    granularity: resolved.granularity,
+    summary: {
+      pageViews: currentPageViews.length,
+      pageViewsDeltaPct:
+        prevSinceMs !== null ? computeDeltaPct(currentPageViews.length, prevPageViews.length) : null,
+      uniqueVisitors: uniqueVisitorSet.size,
+      visitorsDeltaPct:
+        prevSinceMs !== null ? computeDeltaPct(uniqueVisitorSet.size, prevVisitorSet.size) : null,
+      sessions,
+      totalActions: currentActions.length,
+      actionsDeltaPct:
+        prevSinceMs !== null ? computeDeltaPct(currentActions.length, prevActions.length) : null,
+      pagesPerSession,
+      bounceRatePct,
+      activeNowVisitors,
+    },
+    series,
+    topPages,
+    routeGroups,
+    topActions,
+    topCountries,
+    topReferrers,
+    topUtmSources,
+    devices,
+    browsers,
+    operatingSystems,
+    locales,
+    business: {
+      newUsersCount: newUsers.length,
+      verifiedUsersCount,
+      totalUsersAllTime: snap.users.length,
+      verificationRatePct: roundPct(verifiedUsersCount, newUsers.length),
+      cvProfilesCount: rangeCvs.length,
+      avgAtsScore,
+      jobApplicationsCount: rangeApps.length,
+      procedureUpdatesCount: rangeProcUpdates.length,
+      totalOrdersCount: rangeOrders.length,
+      paidOrdersCount: paidOrders.length,
+      pendingOrdersCount: pendingOrders.length,
+      failedOrdersCount: failedOrders.length,
+      checkoutConversionPct: roundPct(paidOrders.length, effectiveCheckoutStarts),
+      revenueXaf,
+      revenueEur,
+      avgOrderXaf,
+      revenueByProduct,
+      revenueByMethod,
+      funnel: buildAnalyticsFunnel({
+        visitors: uniqueVisitorSet.size,
+        newUsers: newUsers.length,
+        verifiedUsers: verifiedUsersCount,
+        cvs: Math.max(rangeCvs.length, cvEventCount),
+        applications: Math.max(rangeApps.length, jobApplyEventCount),
+        checkoutStarts: effectiveCheckoutStarts,
+        paidOrders: paidOrders.length,
+      }),
+    },
+    recentEvents,
+  };
+}
+
+export async function getAnalyticsDashboardData(options: {
+  range: AnalyticsRange;
+  localeFilter?: "all" | "fr" | "en";
+  categoryFilter?: string;
+  uiLocale?: ContentLocale;
+  bypassCache?: boolean;
+}): Promise<FirstPartyAnalyticsReport> {
+  const localeFilter = options.localeFilter ?? "all";
+  const categoryFilter = options.categoryFilter?.trim() || "all";
+  const uiLocale = options.uiLocale ?? "fr";
+
+  if (!isNeonConfigured()) {
+    return computeLocalAnalyticsReport({
+      range: options.range,
+      localeFilter,
+      categoryFilter,
+      uiLocale,
+    });
+  }
+
+  const runNeonQuery = async (): Promise<FirstPartyAnalyticsReport> => {
+    await ensureNeonBootstrap();
+    const sqlClient = getNeonSqlClient();
+    const resolved = resolveAnalyticsDateRange(options.range);
+    const sinceIso = resolved.since.toISOString();
+    const untilIso = resolved.until.toISOString();
+    const prevSinceIso = resolved.previousSince ? resolved.previousSince.toISOString() : null;
+    const prevUntilIso = resolved.previousUntil ? resolved.previousUntil.toISOString() : null;
+    const activeCutoffIso = new Date(Date.now() - 30 * 60_000).toISOString();
+    const loc = localeFilter === "all" ? null : localeFilter;
+    const cat = categoryFilter === "all" ? null : categoryFilter;
+    const gran = resolved.granularity;
+
+    const [
+      currKpiRows,
+      prevKpiRows,
+      bounceRows,
+      activeRows,
+      seriesEventRows,
+      seriesOrderRows,
+      topPageRows,
+      routeGroupRows,
+      topActionRows,
+      countryRows,
+      referrerRows,
+      utmRows,
+      deviceRows,
+      browserRows,
+      osRows,
+      localeRows,
+      usersStatsRows,
+      cvStatsRows,
+      appStatsRows,
+      procStatsRows,
+      orderSummaryRows,
+      orderProductRows,
+      orderMethodRows,
+      recentRows,
+      checkoutEventRows,
+    ] = await Promise.all([
+      sqlClient`
+        SELECT
+          COUNT(*) FILTER (WHERE event_type = 'page_view')::int AS page_views,
+          COUNT(DISTINCT visitor_hash)::int AS unique_visitors,
+          COUNT(DISTINCT session_id)::int AS sessions,
+          COUNT(*) FILTER (WHERE event_type = 'action' AND (${cat}::text IS NULL OR category = ${cat}))::int AS total_actions
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+      ` as Promise<Array<Record<string, unknown>>>,
+      prevSinceIso && prevUntilIso
+        ? (sqlClient`
+            SELECT
+              COUNT(*) FILTER (WHERE event_type = 'page_view')::int AS page_views,
+              COUNT(DISTINCT visitor_hash)::int AS unique_visitors,
+              COUNT(*) FILTER (WHERE event_type = 'action' AND (${cat}::text IS NULL OR category = ${cat}))::int AS total_actions
+            FROM analytics_events
+            WHERE created_at >= ${prevSinceIso}::timestamptz
+              AND created_at < ${prevUntilIso}::timestamptz
+              AND (${loc}::text IS NULL OR locale = ${loc})
+          ` as Promise<Array<Record<string, unknown>>>)
+        : Promise.resolve([]),
+      sqlClient`
+        WITH sess AS (
+          SELECT session_id, COUNT(*)::int AS pv_cnt
+          FROM analytics_events
+          WHERE created_at >= ${sinceIso}::timestamptz
+            AND created_at <= ${untilIso}::timestamptz
+            AND event_type = 'page_view'
+            AND (${loc}::text IS NULL OR locale = ${loc})
+          GROUP BY session_id
+        )
+        SELECT
+          COUNT(*)::int AS total_pv_sessions,
+          COUNT(*) FILTER (WHERE pv_cnt = 1)::int AS single_pv_sessions
+        FROM sess
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT COUNT(DISTINCT visitor_hash)::int AS active_visitors
+        FROM analytics_events
+        WHERE created_at >= ${activeCutoffIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+      ` as Promise<Array<Record<string, unknown>>>,
+      gran === "hour"
+        ? (sqlClient`
+            SELECT
+              DATE_TRUNC('hour', created_at AT TIME ZONE 'UTC') AS bucket,
+              COUNT(*) FILTER (WHERE event_type = 'page_view')::int AS page_views,
+              COUNT(DISTINCT visitor_hash)::int AS visitors,
+              COUNT(*) FILTER (WHERE event_type = 'action' AND (${cat}::text IS NULL OR category = ${cat}))::int AS actions
+            FROM analytics_events
+            WHERE created_at >= ${sinceIso}::timestamptz
+              AND created_at <= ${untilIso}::timestamptz
+              AND (${loc}::text IS NULL OR locale = ${loc})
+            GROUP BY bucket
+            ORDER BY bucket ASC
+          ` as Promise<Array<Record<string, unknown>>>)
+        : (sqlClient`
+            SELECT
+              DATE_TRUNC('day', created_at AT TIME ZONE 'UTC') AS bucket,
+              COUNT(*) FILTER (WHERE event_type = 'page_view')::int AS page_views,
+              COUNT(DISTINCT visitor_hash)::int AS visitors,
+              COUNT(*) FILTER (WHERE event_type = 'action' AND (${cat}::text IS NULL OR category = ${cat}))::int AS actions
+            FROM analytics_events
+            WHERE created_at >= ${sinceIso}::timestamptz
+              AND created_at <= ${untilIso}::timestamptz
+              AND (${loc}::text IS NULL OR locale = ${loc})
+            GROUP BY bucket
+            ORDER BY bucket ASC
+          ` as Promise<Array<Record<string, unknown>>>),
+      gran === "hour"
+        ? (sqlClient`
+            SELECT
+              DATE_TRUNC('hour', COALESCE(paid_at, created_at) AT TIME ZONE 'UTC') AS bucket,
+              COUNT(*)::int AS paid_orders,
+              COALESCE(SUM(amount_xaf), 0)::int AS revenue_xaf,
+              COALESCE(SUM(amount_eur), 0)::int AS revenue_eur
+            FROM orders
+            WHERE status = 'paid'
+              AND COALESCE(paid_at, created_at) >= ${sinceIso}::timestamptz
+              AND COALESCE(paid_at, created_at) <= ${untilIso}::timestamptz
+            GROUP BY bucket
+            ORDER BY bucket ASC
+          ` as Promise<Array<Record<string, unknown>>>)
+        : (sqlClient`
+            SELECT
+              DATE_TRUNC('day', COALESCE(paid_at, created_at) AT TIME ZONE 'UTC') AS bucket,
+              COUNT(*)::int AS paid_orders,
+              COALESCE(SUM(amount_xaf), 0)::int AS revenue_xaf,
+              COALESCE(SUM(amount_eur), 0)::int AS revenue_eur
+            FROM orders
+            WHERE status = 'paid'
+              AND COALESCE(paid_at, created_at) >= ${sinceIso}::timestamptz
+              AND COALESCE(paid_at, created_at) <= ${untilIso}::timestamptz
+            GROUP BY bucket
+            ORDER BY bucket ASC
+          ` as Promise<Array<Record<string, unknown>>>),
+      sqlClient`
+        SELECT path, route_group, locale, COUNT(*)::int AS views, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND event_type = 'page_view'
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY path, route_group, locale
+        ORDER BY views DESC
+        LIMIT 15
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT route_group, COUNT(*)::int AS views, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND event_type = 'page_view'
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY route_group
+        ORDER BY views DESC
+        LIMIT 12
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT event_name, category, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND event_type = 'action'
+          AND (${loc}::text IS NULL OR locale = ${loc})
+          AND (${cat}::text IS NULL OR category = ${cat})
+        GROUP BY event_name, category
+        ORDER BY cnt DESC
+        LIMIT 20
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT country_code AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY country_code
+        ORDER BY cnt DESC
+        LIMIT 15
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT referrer_host AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY referrer_host
+        ORDER BY cnt DESC
+        LIMIT 15
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT utm_source AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND utm_source IS NOT NULL
+          AND utm_source <> ''
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY utm_source
+        ORDER BY cnt DESC
+        LIMIT 10
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT device_type AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY device_type
+        ORDER BY cnt DESC
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT browser AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY browser
+        ORDER BY cnt DESC
+        LIMIT 10
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT os AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+        GROUP BY os
+        ORDER BY cnt DESC
+        LIMIT 10
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT locale AS key, COUNT(*)::int AS cnt, COUNT(DISTINCT visitor_hash)::int AS visitors
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+        GROUP BY locale
+        ORDER BY cnt DESC
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          COUNT(*)::int AS total_all_time,
+          COUNT(*) FILTER (WHERE created_at >= ${sinceIso}::timestamptz AND created_at <= ${untilIso}::timestamptz)::int AS new_users,
+          COUNT(*) FILTER (WHERE email_verified = TRUE AND created_at >= ${sinceIso}::timestamptz AND created_at <= ${untilIso}::timestamptz)::int AS verified_users
+        FROM users
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          COUNT(*)::int AS cv_count,
+          COALESCE(ROUND(AVG(ats_score)), 0)::int AS avg_ats
+        FROM cv_profiles
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT COUNT(*)::int AS app_count
+        FROM job_applications
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT COUNT(*)::int AS proc_count
+        FROM procedure_progress
+        WHERE updated_at >= ${sinceIso}::timestamptz
+          AND updated_at <= ${untilIso}::timestamptz
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          COUNT(*)::int AS total_orders,
+          COUNT(*) FILTER (WHERE status = 'paid')::int AS paid_orders,
+          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_orders,
+          COUNT(*) FILTER (WHERE status IN ('failed', 'cancelled'))::int AS failed_orders,
+          COALESCE(SUM(amount_xaf) FILTER (WHERE status = 'paid'), 0)::int AS revenue_xaf,
+          COALESCE(SUM(amount_eur) FILTER (WHERE status = 'paid'), 0)::int AS revenue_eur
+        FROM orders
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          product_type,
+          COUNT(*)::int AS orders_count,
+          COALESCE(SUM(amount_xaf), 0)::int AS revenue_xaf,
+          COALESCE(SUM(amount_eur), 0)::int AS revenue_eur
+        FROM orders
+        WHERE status = 'paid'
+          AND created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+        GROUP BY product_type
+        ORDER BY revenue_xaf DESC
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT payment_method AS key, COUNT(*)::int AS cnt
+        FROM orders
+        WHERE status = 'paid'
+          AND created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+        GROUP BY payment_method
+        ORDER BY cnt DESC
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          id, event_type, event_name, category, path, route_group, locale,
+          visitor_hash, session_id, user_id, country_code, referrer_host,
+          utm_source, utm_medium, utm_campaign, device_type, browser, os,
+          metadata, created_at
+        FROM analytics_events
+        WHERE created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+          AND (${cat}::text IS NULL OR category = ${cat})
+        ORDER BY created_at DESC
+        LIMIT 40
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          COUNT(*) FILTER (WHERE event_name = 'checkout_started')::int AS checkout_starts,
+          COUNT(*) FILTER (WHERE event_name = 'cv_generated')::int AS cv_events,
+          COUNT(*) FILTER (WHERE event_name = 'job_applied')::int AS job_apply_events
+        FROM analytics_events
+        WHERE event_type = 'action'
+          AND created_at >= ${sinceIso}::timestamptz
+          AND created_at <= ${untilIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+      ` as Promise<Array<Record<string, unknown>>>,
+    ]);
+
+    const curr = currKpiRows[0] ?? {};
+    const prev = prevKpiRows[0] ?? null;
+    const pageViews = Number(curr.page_views ?? 0);
+    const uniqueVisitors = Number(curr.unique_visitors ?? 0);
+    const sessions = Number(curr.sessions ?? 0);
+    const totalActions = Number(curr.total_actions ?? 0);
+
+    const totalPvSessions = Number(bounceRows[0]?.total_pv_sessions ?? 0);
+    const singlePvSessions = Number(bounceRows[0]?.single_pv_sessions ?? 0);
+    const bounceRatePct =
+      totalPvSessions > 0 ? roundPct(singlePvSessions, totalPvSessions) : 0;
+    const pagesPerSession =
+      sessions > 0 ? Math.round((pageViews / sessions) * 100) / 100 : 0;
+    const activeNowVisitors = Number(activeRows[0]?.active_visitors ?? 0);
+
+    const buckets = generateTimeBuckets(resolved.since, resolved.until, gran);
+    const eventByBucket = new Map<string, { pageViews: number; visitors: number; actions: number }>();
+    for (const r of seriesEventRows) {
+      const bKey = formatBucketKey(new Date(String(r.bucket)), gran);
+      eventByBucket.set(bKey, {
+        pageViews: Number(r.page_views ?? 0),
+        visitors: Number(r.visitors ?? 0),
+        actions: Number(r.actions ?? 0),
+      });
+    }
+    const orderByBucket = new Map<string, { paidOrders: number; revenueXaf: number; revenueEur: number }>();
+    for (const r of seriesOrderRows) {
+      const bKey = formatBucketKey(new Date(String(r.bucket)), gran);
+      orderByBucket.set(bKey, {
+        paidOrders: Number(r.paid_orders ?? 0),
+        revenueXaf: Number(r.revenue_xaf ?? 0),
+        revenueEur: Number(r.revenue_eur ?? 0),
+      });
+    }
+
+    const series: AnalyticsTimeSeriesPoint[] = buckets.map((bucket) => {
+      const ev = eventByBucket.get(bucket);
+      const ord = orderByBucket.get(bucket);
+      return {
+        bucket,
+        label: formatBucketLabel(bucket, gran, uiLocale),
+        pageViews: ev?.pageViews ?? 0,
+        visitors: ev?.visitors ?? 0,
+        actions: ev?.actions ?? 0,
+        paidOrders: ord?.paidOrders ?? 0,
+        revenueXaf: ord?.revenueXaf ?? 0,
+        revenueEur: ord?.revenueEur ?? 0,
+      };
+    });
+
+    const mapBreakdown = (rows: Array<Record<string, unknown>>): AnalyticsBreakdownItem[] => {
+      const total = rows.reduce((sum, r) => sum + Number(r.cnt ?? 0), 0);
+      return rows.map((r) => ({
+        key: String(r.key ?? "unknown"),
+        count: Number(r.cnt ?? 0),
+        visitors: Number(r.visitors ?? 0),
+        sharePct: roundPct(Number(r.cnt ?? 0), total),
+      }));
+    };
+
+    const userStats = usersStatsRows[0] ?? {};
+    const newUsersCount = Number(userStats.new_users ?? 0);
+    const verifiedUsersCount = Number(userStats.verified_users ?? 0);
+    const totalUsersAllTime = Number(userStats.total_all_time ?? 0);
+    const cvProfilesCount = Number(cvStatsRows[0]?.cv_count ?? 0);
+    const avgAtsScore = Number(cvStatsRows[0]?.avg_ats ?? 0);
+    const jobApplicationsCount = Number(appStatsRows[0]?.app_count ?? 0);
+    const procedureUpdatesCount = Number(procStatsRows[0]?.proc_count ?? 0);
+
+    const ordSum = orderSummaryRows[0] ?? {};
+    const totalOrdersCount = Number(ordSum.total_orders ?? 0);
+    const paidOrdersCount = Number(ordSum.paid_orders ?? 0);
+    const pendingOrdersCount = Number(ordSum.pending_orders ?? 0);
+    const failedOrdersCount = Number(ordSum.failed_orders ?? 0);
+    const revenueXaf = Number(ordSum.revenue_xaf ?? 0);
+    const revenueEur = Number(ordSum.revenue_eur ?? 0);
+    const avgOrderXaf = paidOrdersCount > 0 ? Math.round(revenueXaf / paidOrdersCount) : 0;
+
+    const checkoutStarts = Math.max(
+      Number(checkoutEventRows[0]?.checkout_starts ?? 0),
+      totalOrdersCount
+    );
+    const cvEvents = Number(checkoutEventRows[0]?.cv_events ?? 0);
+    const jobApplyEvents = Number(checkoutEventRows[0]?.job_apply_events ?? 0);
+
+    const revenueByProduct: AnalyticsProductRevenueItem[] = orderProductRows.map((r) => ({
+      productType: String(r.product_type) as TariffProductKey,
+      ordersCount: Number(r.orders_count ?? 0),
+      revenueXaf: Number(r.revenue_xaf ?? 0),
+      revenueEur: Number(r.revenue_eur ?? 0),
+      sharePct: roundPct(Number(r.revenue_xaf ?? 0), revenueXaf),
+    }));
+
+    const methodTotal = orderMethodRows.reduce((sum, r) => sum + Number(r.cnt ?? 0), 0);
+    const revenueByMethod: AnalyticsBreakdownItem[] = orderMethodRows.map((r) => ({
+      key: String(r.key ?? "unknown"),
+      count: Number(r.cnt ?? 0),
+      visitors: Number(r.cnt ?? 0),
+      sharePct: roundPct(Number(r.cnt ?? 0), methodTotal),
+    }));
+
+    const topPages: AnalyticsTopPageItem[] = topPageRows.map((r) => ({
+      path: String(r.path ?? "/"),
+      routeGroup: String(r.route_group ?? "other"),
+      locale: r.locale === "en" ? "en" : "fr",
+      views: Number(r.views ?? 0),
+      visitors: Number(r.visitors ?? 0),
+      sharePct: roundPct(Number(r.views ?? 0), pageViews),
+    }));
+
+    const routeGroups: AnalyticsRouteGroupItem[] = routeGroupRows.map((r) => ({
+      routeGroup: String(r.route_group ?? "other"),
+      views: Number(r.views ?? 0),
+      visitors: Number(r.visitors ?? 0),
+      sharePct: roundPct(Number(r.views ?? 0), pageViews),
+    }));
+
+    const actionTotal = topActionRows.reduce((sum, r) => sum + Number(r.cnt ?? 0), 0);
+    const topActions: AnalyticsActionItem[] = topActionRows.map((r) => ({
+      eventName: String(r.event_name ?? "action"),
+      category: String(r.category ?? "engagement") as AnalyticsEventCategory,
+      count: Number(r.cnt ?? 0),
+      uniqueVisitors: Number(r.visitors ?? 0),
+      sharePct: roundPct(Number(r.cnt ?? 0), actionTotal),
+    }));
+
+    const countryTotal = countryRows.reduce((sum, r) => sum + Number(r.cnt ?? 0), 0);
+    const topCountries: AnalyticsCountryItem[] = countryRows.map((r) => ({
+      countryCode: String(r.key ?? "UNKNOWN"),
+      visits: Number(r.cnt ?? 0),
+      visitors: Number(r.visitors ?? 0),
+      sharePct: roundPct(Number(r.cnt ?? 0), countryTotal),
+    }));
+
+    const recentEvents: AnalyticsEventRecord[] = recentRows.map((r) => ({
+      id: String(r.id),
+      eventType: r.event_type === "page_view" ? "page_view" : "action",
+      eventName: String(r.event_name),
+      category: String(r.category) as AnalyticsEventCategory,
+      path: String(r.path),
+      routeGroup: String(r.route_group),
+      locale: r.locale === "en" ? "en" : "fr",
+      visitorHash: String(r.visitor_hash),
+      sessionId: String(r.session_id),
+      userId: r.user_id ? String(r.user_id) : null,
+      countryCode: String(r.country_code ?? "UNKNOWN"),
+      referrerHost: String(r.referrer_host ?? "direct"),
+      utmSource: r.utm_source ? String(r.utm_source) : null,
+      utmMedium: r.utm_medium ? String(r.utm_medium) : null,
+      utmCampaign: r.utm_campaign ? String(r.utm_campaign) : null,
+      deviceType:
+        r.device_type === "mobile" || r.device_type === "tablet" ? r.device_type : "desktop",
+      browser: String(r.browser ?? "Other"),
+      os: String(r.os ?? "Other"),
+      metadata:
+        r.metadata && typeof r.metadata === "object" && !Array.isArray(r.metadata)
+          ? (r.metadata as Record<string, AnalyticsMetadataValue>)
+          : {},
+      createdAt: toIso(r.created_at as Date | string),
+    }));
+
+    return {
+      range: options.range,
+      since: sinceIso,
+      until: untilIso,
+      granularity: gran,
+      summary: {
+        pageViews,
+        pageViewsDeltaPct: prev ? computeDeltaPct(pageViews, Number(prev.page_views ?? 0)) : null,
+        uniqueVisitors,
+        visitorsDeltaPct: prev
+          ? computeDeltaPct(uniqueVisitors, Number(prev.unique_visitors ?? 0))
+          : null,
+        sessions,
+        totalActions,
+        actionsDeltaPct: prev
+          ? computeDeltaPct(totalActions, Number(prev.total_actions ?? 0))
+          : null,
+        pagesPerSession,
+        bounceRatePct,
+        activeNowVisitors,
+      },
+      series,
+      topPages,
+      routeGroups,
+      topActions,
+      topCountries,
+      topReferrers: mapBreakdown(referrerRows),
+      topUtmSources: mapBreakdown(utmRows),
+      devices: mapBreakdown(deviceRows),
+      browsers: mapBreakdown(browserRows),
+      operatingSystems: mapBreakdown(osRows),
+      locales: mapBreakdown(localeRows),
+      business: {
+        newUsersCount,
+        verifiedUsersCount,
+        totalUsersAllTime,
+        verificationRatePct: roundPct(verifiedUsersCount, newUsersCount),
+        cvProfilesCount,
+        avgAtsScore,
+        jobApplicationsCount,
+        procedureUpdatesCount,
+        totalOrdersCount,
+        paidOrdersCount,
+        pendingOrdersCount,
+        failedOrdersCount,
+        checkoutConversionPct: roundPct(paidOrdersCount, checkoutStarts),
+        revenueXaf,
+        revenueEur,
+        avgOrderXaf,
+        revenueByProduct,
+        revenueByMethod,
+        funnel: buildAnalyticsFunnel({
+          visitors: uniqueVisitors,
+          newUsers: newUsersCount,
+          verifiedUsers: verifiedUsersCount,
+          cvs: Math.max(cvProfilesCount, cvEvents),
+          applications: Math.max(jobApplicationsCount, jobApplyEvents),
+          checkoutStarts,
+          paidOrders: paidOrdersCount,
+        }),
+      },
+      recentEvents,
+    };
+  };
+
+  return withSeedFallback(
+    "getAnalyticsDashboardData",
+    async () => {
+      if (options.bypassCache) {
+        return runNeonQuery();
+      }
+      return getOrSetMemoryCache({
+        key: `analytics-dashboard:${options.range}:${localeFilter}:${categoryFilter}:${uiLocale}`,
+        tags: [CACHE_TAGS.analytics],
+        ttlMs: 60_000,
+        fn: runNeonQuery,
+      });
+    },
+    () => buildEmptyAnalyticsReport(options.range, uiLocale)
+  );
+}
+

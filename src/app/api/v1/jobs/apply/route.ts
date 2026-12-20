@@ -20,6 +20,7 @@ import { buildJobMailtoUrl, resolveJobContactEmail } from "@/lib/job-email";
 import { hasJobApplyAccess, resolveViewerEntitlements } from "@/lib/entitlements";
 import { isJobExpired } from "@/lib/job-program-matcher";
 import { sendJobApplicationEmails } from "@/lib/mailer";
+import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { CvProfileRecord, JobApplicationRecord } from "@/types/domain";
 
 export const runtime = "nodejs";
@@ -302,6 +303,19 @@ export async function POST(request: Request) {
     };
 
     await createJobApplication(application);
+
+    await recordServerAnalyticsEvent({
+      request,
+      eventName: "job_applied",
+      category: "jobs",
+      locale: parsed.data.locale,
+      userId: session?.userId ?? null,
+      metadata: {
+        jobSlug: job.slug,
+        countrySlug: job.countrySlug,
+        hasCvAttached: Boolean(cvSummaryText),
+      },
+    });
 
     return apiSuccess(
       {
