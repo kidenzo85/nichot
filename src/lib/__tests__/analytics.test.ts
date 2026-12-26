@@ -127,6 +127,37 @@ describe("Analytics core helpers", () => {
     expect(r24.granularity).toBe("hour");
     expect(r24.previousSince).not.toBeNull();
 
+    const rToday = resolveAnalyticsDateRange("today", now);
+    expect(rToday.since.toISOString()).toBe("2026-12-20T00:00:00.000Z");
+    expect(rToday.until.toISOString()).toBe("2026-12-20T12:00:00.000Z");
+    expect(rToday.granularity).toBe("hour");
+
+    // 2026-12-20 is a Sunday -> week starts Monday 2026-12-14
+    const rWeek = resolveAnalyticsDateRange("week", now);
+    expect(rWeek.since.toISOString()).toBe("2026-12-14T00:00:00.000Z");
+    expect(rWeek.granularity).toBe("day");
+
+    const rCustomDay = resolveAnalyticsDateRange("custom", now, {
+      from: "2026-12-10",
+      to: "2026-12-10",
+    });
+    expect(rCustomDay.since.toISOString()).toBe("2026-12-10T00:00:00.000Z");
+    expect(rCustomDay.until.toISOString()).toBe("2026-12-10T23:59:59.999Z");
+    expect(rCustomDay.granularity).toBe("hour");
+    expect(rCustomDay.customFrom).toBe("2026-12-10");
+    expect(rCustomDay.customTo).toBe("2026-12-10");
+
+    // Reversed custom dates are automatically normalized
+    const rCustomMulti = resolveAnalyticsDateRange("custom", now, {
+      from: "2026-12-18",
+      to: "2026-12-12",
+    });
+    expect(rCustomMulti.since.toISOString()).toBe("2026-12-12T00:00:00.000Z");
+    expect(rCustomMulti.until.toISOString()).toBe("2026-12-18T23:59:59.999Z");
+    expect(rCustomMulti.granularity).toBe("day");
+    expect(rCustomMulti.customFrom).toBe("2026-12-12");
+    expect(rCustomMulti.customTo).toBe("2026-12-18");
+
     const rAll = resolveAnalyticsDateRange("all", now);
     expect(rAll.granularity).toBe("day");
     expect(rAll.previousSince).toBeNull();

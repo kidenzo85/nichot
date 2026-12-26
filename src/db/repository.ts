@@ -2973,15 +2973,22 @@ function buildAnalyticsFunnel(params: {
 
 function buildEmptyAnalyticsReport(
   range: AnalyticsRange,
-  uiLocale: ContentLocale = "fr"
+  uiLocale: ContentLocale = "fr",
+  custom?: { from?: string | null; to?: string | null }
 ): FirstPartyAnalyticsReport {
-  const resolved = resolveAnalyticsDateRange(range);
+  const resolved = resolveAnalyticsDateRange(range, new Date(), custom);
   const buckets = generateTimeBuckets(resolved.since, resolved.until, resolved.granularity);
   return {
     range,
+    customFrom: resolved.customFrom,
+    customTo: resolved.customTo,
     since: resolved.since.toISOString(),
     until: resolved.until.toISOString(),
     granularity: resolved.granularity,
+    quickVisitors: {
+      today: 0,
+      week: 0,
+    },
     summary: {
       pageViews: 0,
       pageViewsDeltaPct: resolved.previousSince ? 0 : null,
@@ -3134,23 +3141,48 @@ export async function pruneOldAnalyticsEvents(
 
 function computeLocalAnalyticsReport(options: {
   range: AnalyticsRange;
+  from?: string | null;
+  to?: string | null;
   localeFilter: "all" | "fr" | "en";
   categoryFilter: string;
   uiLocale: ContentLocale;
 }): FirstPartyAnalyticsReport {
   const snap = readLocalSnapshot();
-  const resolved = resolveAnalyticsDateRange(options.range);
+  const nowDate = new Date();
+  const resolved = resolveAnalyticsDateRange(options.range, nowDate, {
+    from: options.from,
+    to: options.to,
+  });
+  const todayWindow = resolveAnalyticsDateRange("today", nowDate);
+  const weekWindow = resolveAnalyticsDateRange("week", nowDate);
   const sinceMs = resolved.since.getTime();
   const untilMs = resolved.until.getTime();
   const prevSinceMs = resolved.previousSince ? resolved.previousSince.getTime() : null;
   const prevUntilMs = resolved.previousUntil ? resolved.previousUntil.getTime() : null;
-  const activeCutoffMs = Date.now() - 30 * 60_000;
+  const activeCutoffMs = nowDate.getTime() - 30 * 60_000;
 
   const allEvents = Array.isArray(snap.analyticsEvents) ? snap.analyticsEvents : [];
   const localeMatch = (e: AnalyticsEventRecord) =>
     options.localeFilter === "all" || e.locale === options.localeFilter;
   const categoryMatch = (e: AnalyticsEventRecord) =>
     options.categoryFilter === "all" || e.category === options.categoryFilter;
+
+  const todayUniqueVisitors = new Set(
+    allEvents
+      .filter((e) => {
+        const ts = new Date(e.createdAt).getTime();
+        return ts >= todayWindow.since.getTime() && ts <= todayWindow.until.getTime() && localeMatch(e);
+      })
+      .map((e) => e.visitorHash)
+  ).size;
+  const weekUniqueVisitors = new Set(
+    allEvents
+      .filter((e) => {
+        const ts = new Date(e.createdAt).getTime();
+        return ts >= weekWindow.since.getTime() && ts <= weekWindow.until.getTime() && localeMatch(e);
+      })
+      .map((e) => e.visitorHash)
+  ).size;
 
   const inCurrentAllCat = allEvents.filter((e) => {
     const ts = new Date(e.createdAt).getTime();
@@ -3459,9 +3491,15 @@ function computeLocalAnalyticsReport(options: {
 
   return {
     range: options.range,
+    customFrom: resolved.customFrom,
+    customTo: resolved.customTo,
     since: resolved.since.toISOString(),
     until: resolved.until.toISOString(),
     granularity: resolved.granularity,
+    quickVisitors: {
+      today: todayUniqueVisitors,
+      week: weekUniqueVisitors,
+    },
     summary: {
       pageViews: currentPageViews.length,
       pageViewsDeltaPct:
@@ -3523,6 +3561,8 @@ function computeLocalAnalyticsReport(options: {
 
 export async function getAnalyticsDashboardData(options: {
   range: AnalyticsRange;
+  from?: string | null;
+  to?: string | null;
   localeFilter?: "all" | "fr" | "en";
   categoryFilter?: string;
   uiLocale?: ContentLocale;
@@ -3535,6 +3575,8 @@ export async function getAnalyticsDashboardData(options: {
   if (!isNeonConfigured()) {
     return computeLocalAnalyticsReport({
       range: options.range,
+      from: options.from,
+      to: options.to,
       localeFilter,
       categoryFilter,
       uiLocale,
@@ -3544,12 +3586,21 @@ export async function getAnalyticsDashboardData(options: {
   const runNeonQuery = async (): Promise<FirstPartyAnalyticsReport> => {
     await ensureNeonBootstrap();
     const sqlClient = getNeonSqlClient();
-    const resolved = resolveAnalyticsDateRange(options.range);
+    const nowDate = new Date();
+    const resolved = resolveAnalyticsDateRange(options.range, nowDate, {
+      from: options.from,
+      to: options.to,
+    });
+    const todayWindow = resolveAnalyticsDateRange("today", nowDate);
+    const weekWindow = resolveAnalyticsDateRange("week", nowDate);
+    const nowIso = nowDate.toISOString();
+    const todaySinceIso = todayWindow.since.toISOString();
+    const weekSinceIso = weekWindow.since.toISOString();
     const sinceIso = resolved.since.toISOString();
     const untilIso = resolved.until.toISOString();
     const prevSinceIso = resolved.previousSince ? resolved.previousSince.toISOString() : null;
     const prevUntilIso = resolved.previousUntil ? resolved.previousUntil.toISOString() : null;
-    const activeCutoffIso = new Date(Date.now() - 30 * 60_000).toISOString();
+    const activeCutoffIso = new Date(nowDate.getTime() - 30 * 60_000).toISOString();
     const loc = localeFilter === "all" ? null : localeFilter;
     const cat = categoryFilter === "all" ? null : categoryFilter;
     const gran = resolved.granularity;
@@ -3559,6 +3610,7 @@ export async function getAnalyticsDashboardData(options: {
       prevKpiRows,
       bounceRows,
       activeRows,
+      quickVisitorsRows,
       seriesEventRows,
       seriesOrderRows,
       topPageRows,
@@ -3623,6 +3675,20 @@ export async function getAnalyticsDashboardData(options: {
         SELECT COUNT(DISTINCT visitor_hash)::int AS active_visitors
         FROM analytics_events
         WHERE created_at >= ${activeCutoffIso}::timestamptz
+          AND (${loc}::text IS NULL OR locale = ${loc})
+      ` as Promise<Array<Record<string, unknown>>>,
+      sqlClient`
+        SELECT
+          COUNT(DISTINCT visitor_hash) FILTER (
+            WHERE created_at >= ${todaySinceIso}::timestamptz
+              AND created_at <= ${nowIso}::timestamptz
+          )::int AS today_visitors,
+          COUNT(DISTINCT visitor_hash) FILTER (
+            WHERE created_at >= ${weekSinceIso}::timestamptz
+              AND created_at <= ${nowIso}::timestamptz
+          )::int AS week_visitors
+        FROM analytics_events
+        WHERE created_at >= ${weekSinceIso}::timestamptz
           AND (${loc}::text IS NULL OR locale = ${loc})
       ` as Promise<Array<Record<string, unknown>>>,
       gran === "hour"
@@ -4031,11 +4097,18 @@ export async function getAnalyticsDashboardData(options: {
       createdAt: toIso(r.created_at as Date | string),
     }));
 
+    const quickRow = quickVisitorsRows[0] ?? {};
     return {
       range: options.range,
+      customFrom: resolved.customFrom,
+      customTo: resolved.customTo,
       since: sinceIso,
       until: untilIso,
       granularity: gran,
+      quickVisitors: {
+        today: Number(quickRow.today_visitors ?? 0),
+        week: Number(quickRow.week_visitors ?? 0),
+      },
       summary: {
         pageViews,
         pageViewsDeltaPct: prev ? computeDeltaPct(pageViews, Number(prev.page_views ?? 0)) : null,
@@ -4103,13 +4176,17 @@ export async function getAnalyticsDashboardData(options: {
         return runNeonQuery();
       }
       return getOrSetMemoryCache({
-        key: `analytics-dashboard:${options.range}:${localeFilter}:${categoryFilter}:${uiLocale}`,
+        key: `analytics-dashboard:${options.range}:${options.from ?? ""}:${options.to ?? ""}:${localeFilter}:${categoryFilter}:${uiLocale}`,
         tags: [CACHE_TAGS.analytics],
         ttlMs: 60_000,
         fn: runNeonQuery,
       });
     },
-    () => buildEmptyAnalyticsReport(options.range, uiLocale)
+    () =>
+      buildEmptyAnalyticsReport(options.range, uiLocale, {
+        from: options.from,
+        to: options.to,
+      })
   );
 }
 

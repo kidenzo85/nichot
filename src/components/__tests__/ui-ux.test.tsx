@@ -37,6 +37,7 @@ import { localizeOpportunities } from "@/lib/opportunities-ui";
 const mockRefresh = vi.fn();
 const mockPush = vi.fn();
 const mockPrefetch = vi.fn();
+let mockPathname = "/";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -44,7 +45,7 @@ vi.mock("next/navigation", () => ({
     refresh: mockRefresh,
     prefetch: mockPrefetch,
   }),
-  usePathname: () => "/",
+  usePathname: () => mockPathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -54,6 +55,7 @@ afterEach(() => {
   mockRefresh.mockReset();
   mockPush.mockReset();
   mockPrefetch.mockReset();
+  mockPathname = "/";
 });
 
 describe("Composants UI & Accessibilité UX", () => {
@@ -1500,6 +1502,210 @@ describe("Interface Admin Tarifs & Prix et affichage dynamique des tarifs", () =
     expect(getEnText(/Analytics & Statistics Console/i)).toBeInTheDocument();
     expect(getEnText(/Vercel Web Analytics tracker active/i)).toBeInTheDocument();
     expect(getEnText(/Conversion funnel/i)).toBeInTheDocument();
+  });
+
+  it("supprime le pied de page SiteFooter sur /admin et /en/admin", () => {
+    mockPathname = "/admin";
+    const { container: frAdminContainer } = render(
+      <SiteFooter syncIntervalMinutes={15} lastSyncLabel="à l'instant" userRole="super_admin" />
+    );
+    expect(frAdminContainer.querySelector("footer")).toBeNull();
+    cleanup();
+
+    mockPathname = "/en/admin";
+    const { container: enAdminContainer } = render(
+      <SiteFooter syncIntervalMinutes={15} lastSyncLabel="just now" userRole="admin" />
+    );
+    expect(enAdminContainer.querySelector("footer")).toBeNull();
+  });
+
+  it("permet de consulter en un clic les visiteurs uniques du jour, de la semaine ou sur une période custom", async () => {
+    const customSample = {
+      generatedAt: "2026-12-20T09:00:00.000Z",
+      range: "7d" as const,
+      localeFilter: "all" as const,
+      categoryFilter: "all",
+      firstParty: {
+        range: "7d" as const,
+        since: "2026-12-13T00:00:00.000Z",
+        until: "2026-12-20T09:00:00.000Z",
+        granularity: "day" as const,
+        quickVisitors: { today: 18, week: 142 },
+        summary: {
+          pageViews: 420,
+          pageViewsDeltaPct: 12,
+          uniqueVisitors: 142,
+          visitorsDeltaPct: 8,
+          sessions: 190,
+          totalActions: 35,
+          actionsDeltaPct: 5,
+          pagesPerSession: 2.2,
+          bounceRatePct: 35,
+          activeNowVisitors: 4,
+        },
+        series: [],
+        topPages: [],
+        routeGroups: [],
+        topActions: [],
+        topCountries: [],
+        topReferrers: [],
+        topUtmSources: [],
+        devices: [],
+        browsers: [],
+        operatingSystems: [],
+        locales: [],
+        business: {
+          newUsersCount: 10,
+          verifiedUsersCount: 8,
+          totalUsersAllTime: 100,
+          verificationRatePct: 80,
+          cvProfilesCount: 5,
+          avgAtsScore: 80,
+          jobApplicationsCount: 3,
+          procedureUpdatesCount: 4,
+          totalOrdersCount: 2,
+          paidOrdersCount: 2,
+          pendingOrdersCount: 0,
+          failedOrdersCount: 0,
+          checkoutConversionPct: 100,
+          revenueXaf: 15000,
+          revenueEur: 23,
+          avgOrderXaf: 7500,
+          revenueByProduct: [],
+          revenueByMethod: [],
+          funnel: [],
+        },
+        recentEvents: [],
+      },
+      vercel: {
+        status: "not_configured" as const,
+        configured: false,
+        projectId: null,
+        dashboardUrl: "https://vercel.com/dashboard",
+        messageFr: "Non configuré",
+        messageEn: "Not configured",
+        fetchedAt: "2026-12-20T09:00:00.000Z",
+        summary: { pageviews: 0, visitors: 0, customEventsCount: 0, customEventsAvailable: false },
+        series: [],
+        topPages: [],
+        topCountries: [],
+        topReferrers: [],
+        devices: [],
+        browsers: [],
+        operatingSystems: [],
+        customEvents: [],
+      },
+    };
+
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              ...customSample,
+              range: "today",
+              firstParty: {
+                ...customSample.firstParty,
+                range: "today",
+                summary: { ...customSample.firstParty.summary, uniqueVisitors: 18 },
+              },
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              ...customSample,
+              range: "week",
+              firstParty: {
+                ...customSample.firstParty,
+                range: "week",
+                summary: { ...customSample.firstParty.summary, uniqueVisitors: 142 },
+              },
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              ...customSample,
+              range: "custom",
+              customFrom: "2026-12-01",
+              customTo: "2026-12-10",
+              firstParty: {
+                ...customSample.firstParty,
+                range: "custom",
+                customFrom: "2026-12-01",
+                customTo: "2026-12-10",
+                summary: { ...customSample.firstParty.summary, uniqueVisitors: 77 },
+              },
+            },
+          }),
+          { status: 200 }
+        )
+      );
+
+    const { getByLabelText, getByRole, getByTestId } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={true}
+        currentUserRole="super_admin"
+        currentUserId="u-super"
+        initialSettings={null}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={null}
+        initialOrders={[]}
+        initialAnalytics={customSample}
+      />
+    );
+
+    // 1 click on Today's visitors
+    fireEvent.click(getByRole("button", { name: /Visiteurs du jour/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/admin/analytics?range=today"),
+        expect.objectContaining({ cache: "no-store" })
+      );
+    });
+    expect(getByTestId("quick-unique-visitors-count")).toHaveTextContent("18");
+
+    // 1 click on This week's visitors
+    fireEvent.click(getByRole("button", { name: /Visiteurs de la semaine/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/admin/analytics?range=week"),
+        expect.objectContaining({ cache: "no-store" })
+      );
+    });
+    expect(getByTestId("quick-unique-visitors-count")).toHaveTextContent("142");
+
+    // 1 click to open Custom period, set dates and apply
+    fireEvent.click(getByRole("button", { name: /Période personnalisée/i }));
+    fireEvent.change(getByLabelText("Date de début"), { target: { value: "2026-12-01" } });
+    fireEvent.change(getByLabelText("Date de fin"), { target: { value: "2026-12-10" } });
+    fireEvent.click(getByRole("button", { name: /Appliquer la période/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining("range=custom"),
+        expect.objectContaining({ cache: "no-store" })
+      );
+    });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      expect.stringContaining("from=2026-12-01&to=2026-12-10"),
+      expect.objectContaining({ cache: "no-store" })
+    );
+    expect(getByTestId("quick-unique-visitors-count")).toHaveTextContent("77");
   });
 });
 

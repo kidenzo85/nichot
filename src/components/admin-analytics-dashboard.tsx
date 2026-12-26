@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   ANALYTICS_RANGES,
+  formatUtcDateInputValue,
   getActionLabel,
   getCountryDisplayFromIso,
   getProductLabel,
@@ -45,11 +47,14 @@ type SourceView = "unified" | "nichot" | "vercel";
 type ChartMetric = "traffic" | "actions" | "revenue";
 
 const RANGE_LABELS: Record<AnalyticsRange, { fr: string; en: string }> = {
+  today: { fr: "Aujourd'hui", en: "Today" },
   "24h": { fr: "24h", en: "24h" },
+  week: { fr: "Cette semaine", en: "This week" },
   "7d": { fr: "7 jours", en: "7 days" },
   "30d": { fr: "30 jours", en: "30 days" },
   "90d": { fr: "90 jours", en: "90 days" },
   all: { fr: "Tout", en: "All time" },
+  custom: { fr: "Période custom", en: "Custom range" },
 };
 
 const FUNNEL_LABELS: Record<string, { fr: string; en: string }> = {
@@ -158,6 +163,34 @@ export function AdminAnalyticsDashboard({
 
   const [data, setData] = useState<AdminAnalyticsPayload | null>(initialData);
   const [range, setRange] = useState<AnalyticsRange>(initialData?.range ?? "7d");
+  const [customFrom, setCustomFrom] = useState<string>(
+    () =>
+      initialData?.customFrom ??
+      initialData?.firstParty.customFrom ??
+      formatUtcDateInputValue(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000))
+  );
+  const [customTo, setCustomTo] = useState<string>(
+    () =>
+      initialData?.customTo ??
+      initialData?.firstParty.customTo ??
+      formatUtcDateInputValue(new Date())
+  );
+  const [appliedFrom, setAppliedFrom] = useState<string>(
+    () =>
+      initialData?.customFrom ??
+      initialData?.firstParty.customFrom ??
+      formatUtcDateInputValue(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000))
+  );
+  const [appliedTo, setAppliedTo] = useState<string>(
+    () =>
+      initialData?.customTo ??
+      initialData?.firstParty.customTo ??
+      formatUtcDateInputValue(new Date())
+  );
+  const [showCustomPicker, setShowCustomPicker] = useState<boolean>(
+    initialData?.range === "custom"
+  );
+  const customFromInputRef = useRef<HTMLInputElement | null>(null);
   const [localeFilter, setLocaleFilter] = useState<"all" | "fr" | "en">(
     initialData?.localeFilter ?? "all"
   );
@@ -177,51 +210,54 @@ export function AdminAnalyticsDashboard({
   const [confirmPrune, setConfirmPrune] = useState(false);
   const [pruning, setPruning] = useState(false);
 
-  const fetchAnalytics = useCallback(
-    async (opts: {
-      nextRange: AnalyticsRange;
-      nextLocale: "all" | "fr" | "en";
-      nextCategory: string;
-      refresh?: boolean;
-    }) => {
-      setLoading(true);
-      setErrorMsg(null);
-      try {
-        const params = new URLSearchParams({
-          range: opts.nextRange,
-          locale: opts.nextLocale,
-          category: opts.nextCategory,
-          uiLocale: locale,
-        });
-        if (opts.refresh) params.set("refresh", "1");
-
-        const res = await fetch(`/api/v1/admin/analytics?${params.toString()}`, {
-          cache: "no-store",
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          setErrorMsg(
-            json.error?.message ||
-              (isEn
-                ? "Unable to load analytics data."
-                : "Impossible de charger les données analytiques.")
-          );
-          return;
-        }
-        setData(json.data as AdminAnalyticsPayload);
-        setHoveredIdx(null);
-      } catch {
-        setErrorMsg(
-          isEn
-            ? "Network error while fetching analytics."
-            : "Erreur réseau lors du chargement des statistiques."
-        );
-      } finally {
-        setLoading(false);
+  const fetchAnalytics = async (opts: {
+    nextRange: AnalyticsRange;
+    nextFrom?: string;
+    nextTo?: string;
+    nextLocale: "all" | "fr" | "en";
+    nextCategory: string;
+    refresh?: boolean;
+  }) => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const params = new URLSearchParams({
+        range: opts.nextRange,
+        locale: opts.nextLocale,
+        category: opts.nextCategory,
+        uiLocale: locale,
+      });
+      if (opts.nextRange === "custom" && opts.nextFrom && opts.nextTo) {
+        params.set("from", opts.nextFrom);
+        params.set("to", opts.nextTo);
       }
-    },
-    [isEn, locale]
-  );
+      if (opts.refresh) params.set("refresh", "1");
+
+      const res = await fetch(`/api/v1/admin/analytics?${params.toString()}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setErrorMsg(
+          json.error?.message ||
+            (isEn
+              ? "Unable to load analytics data."
+              : "Impossible de charger les données analytiques.")
+        );
+        return;
+      }
+      setData(json.data as AdminAnalyticsPayload);
+      setHoveredIdx(null);
+    } catch {
+      setErrorMsg(
+        isEn
+          ? "Network error while fetching analytics."
+          : "Erreur réseau lors du chargement des statistiques."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (initialData) return;
@@ -261,9 +297,42 @@ export function AdminAnalyticsDashboard({
   }, [initialData, isEn, locale]);
 
   const handleRangeChange = (nextRange: AnalyticsRange) => {
+    if (nextRange === "custom") {
+      setShowCustomPicker(true);
+      setTimeout(() => customFromInputRef.current?.focus(), 0);
+      return;
+    }
+    setShowCustomPicker(false);
     setRange(nextRange);
     void fetchAnalytics({
       nextRange,
+      nextLocale: localeFilter,
+      nextCategory: categoryFilter,
+    });
+  };
+
+  const handleApplyCustomRange = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!customFrom || !customTo) {
+      setErrorMsg(
+        isEn
+          ? "Please select both a start date and an end date."
+          : "Veuillez choisir une date de début et une date de fin."
+      );
+      return;
+    }
+    const [nextFrom, nextTo] =
+      customFrom <= customTo ? [customFrom, customTo] : [customTo, customFrom];
+    setCustomFrom(nextFrom);
+    setCustomTo(nextTo);
+    setAppliedFrom(nextFrom);
+    setAppliedTo(nextTo);
+    setRange("custom");
+    setShowCustomPicker(true);
+    void fetchAnalytics({
+      nextRange: "custom",
+      nextFrom,
+      nextTo,
       nextLocale: localeFilter,
       nextCategory: categoryFilter,
     });
@@ -273,6 +342,8 @@ export function AdminAnalyticsDashboard({
     setLocaleFilter(nextLocale);
     void fetchAnalytics({
       nextRange: range,
+      nextFrom: range === "custom" ? appliedFrom : undefined,
+      nextTo: range === "custom" ? appliedTo : undefined,
       nextLocale,
       nextCategory: categoryFilter,
     });
@@ -282,6 +353,8 @@ export function AdminAnalyticsDashboard({
     setCategoryFilter(nextCategory);
     void fetchAnalytics({
       nextRange: range,
+      nextFrom: range === "custom" ? appliedFrom : undefined,
+      nextTo: range === "custom" ? appliedTo : undefined,
       nextLocale: localeFilter,
       nextCategory,
     });
@@ -315,6 +388,8 @@ export function AdminAnalyticsDashboard({
       setConfirmPrune(false);
       await fetchAnalytics({
         nextRange: range,
+        nextFrom: range === "custom" ? appliedFrom : undefined,
+        nextTo: range === "custom" ? appliedTo : undefined,
         nextLocale: localeFilter,
         nextCategory: categoryFilter,
         refresh: true,
@@ -334,13 +409,31 @@ export function AdminAnalyticsDashboard({
       uiLocale: locale,
       format: "csv",
     });
+    if (range === "custom" && appliedFrom && appliedTo) {
+      params.set("from", appliedFrom);
+      params.set("to", appliedTo);
+    }
     return `/api/v1/admin/analytics?${params.toString()}`;
-  }, [range, localeFilter, categoryFilter, locale]);
+  }, [range, localeFilter, categoryFilter, locale, appliedFrom, appliedTo]);
 
   const fp = data?.firstParty ?? null;
   const vercel = data?.vercel ?? null;
   const vercelConnected = vercel?.status === "connected";
   const showVercelAudience = sourceView === "vercel" && vercelConnected;
+
+  const activeWindowLabel = useMemo(() => {
+    if (!fp) return RANGE_LABELS[range][locale];
+    const fmt = (iso: string) =>
+      new Date(iso).toLocaleDateString(numLocale, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+    const startLabel = fmt(fp.since);
+    const endLabel = fmt(fp.until);
+    return startLabel === endLabel ? startLabel : `${startLabel} - ${endLabel}`;
+  }, [fp, numLocale, range, locale]);
 
   const filteredStream = useMemo(() => {
     if (!fp) return [];
@@ -435,6 +528,8 @@ export function AdminAnalyticsDashboard({
               onClick={() =>
                 void fetchAnalytics({
                   nextRange: range,
+                  nextFrom: range === "custom" ? appliedFrom : undefined,
+                  nextTo: range === "custom" ? appliedTo : undefined,
                   nextLocale: localeFilter,
                   nextCategory: categoryFilter,
                   refresh: true,
@@ -452,7 +547,7 @@ export function AdminAnalyticsDashboard({
 
             <a
               href={csvUrl}
-              download={`nichot-analytics-${range}.csv`}
+              download={`nichot-analytics-${range === "custom" ? `${appliedFrom}-to-${appliedTo}` : range}.csv`}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0F2A4A] px-3.5 text-xs font-bold text-white hover:bg-[#1E3A5F]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -500,20 +595,23 @@ export function AdminAnalyticsDashboard({
           {/* Period buttons */}
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isEn ? "Time range" : "Période"}>
             <Clock className="mr-1 h-4 w-4 text-slate-400" aria-hidden="true" />
-            {ANALYTICS_RANGES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => handleRangeChange(r)}
-                className={`min-h-[36px] rounded-xl px-3 text-xs font-bold transition ${
-                  range === r
-                    ? "bg-[#0D9488] text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {RANGE_LABELS[r][locale]}
-              </button>
-            ))}
+            {ANALYTICS_RANGES.map((r) => {
+              const isSelected = r === "custom" ? range === "custom" || showCustomPicker : range === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => handleRangeChange(r)}
+                  className={`min-h-[36px] rounded-xl px-3 text-xs font-bold transition ${
+                    isSelected
+                      ? "bg-[#0D9488] text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {RANGE_LABELS[r][locale]}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -560,6 +658,46 @@ export function AdminAnalyticsDashboard({
             </div>
           </div>
         </div>
+
+        {(showCustomPicker || range === "custom") && (
+          <form
+            onSubmit={handleApplyCustomRange}
+            className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl border border-teal-200 bg-teal-50/50 p-3.5"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F2A4A]">
+              <Calendar className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
+              <span>{isEn ? "Custom dates:" : "Période personnalisée :"}</span>
+            </div>
+            <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+              <span>{isEn ? "From" : "Du"}</span>
+              <input
+                ref={customFromInputRef}
+                type="date"
+                aria-label={isEn ? "Start date" : "Date de début"}
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F2A4A]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+              <span>{isEn ? "To" : "Au"}</span>
+              <input
+                type="date"
+                aria-label={isEn ? "End date" : "Date de fin"}
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F2A4A]"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[38px] rounded-xl bg-[#0D9488] px-4 text-xs font-bold text-white transition hover:bg-[#0F766E] disabled:opacity-60"
+            >
+              {isEn ? "Apply period" : "Appliquer la période"}
+            </button>
+          </form>
+        )}
 
         {errorMsg && (
           <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs font-bold text-red-800">
@@ -643,6 +781,110 @@ export function AdminAnalyticsDashboard({
         </div>
       ) : (
         <>
+          {/* 1-Click Unique Visitors Spotlight */}
+          <section className="rounded-3xl border border-teal-200 bg-gradient-to-br from-white to-teal-50/40 p-5 shadow-xs">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Users className="h-5 w-5 text-[#0D9488]" aria-hidden="true" />
+                  <h3 className="font-display text-base font-extrabold text-[#0F2A4A]">
+                    {isEn
+                      ? "Unique visitors (1-click lookup)"
+                      : "Visiteurs uniques en 1 clic"}
+                  </h3>
+                  <span className="rounded-full bg-[#0F2A4A] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    {RANGE_LABELS[range][locale]}
+                  </span>
+                  <span className="text-xs font-medium text-slate-600">
+                    ({activeWindowLabel})
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-baseline gap-3 pt-1">
+                  <p
+                    data-testid="quick-unique-visitors-count"
+                    className="font-display text-3xl font-extrabold text-[#0F2A4A]"
+                  >
+                    {fp.summary.uniqueVisitors.toLocaleString(numLocale)}{" "}
+                    <span className="text-sm font-semibold text-slate-600">
+                      {isEn ? "unique visitor(s)" : "visiteur(s) unique(s)"}
+                    </span>
+                  </p>
+                  <DeltaBadge value={fp.summary.visitorsDeltaPct} isEn={isEn} />
+                  <span className="text-xs text-slate-600">
+                    {fp.summary.pageViews.toLocaleString(numLocale)}{" "}
+                    {isEn ? "views" : "pages vues"} ·{" "}
+                    {fp.summary.sessions.toLocaleString(numLocale)}{" "}
+                    {isEn ? "sessions" : "sessions"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleRangeChange("today")}
+                  className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition ${
+                    range === "today"
+                      ? "border-[#0D9488] bg-[#0D9488] text-white"
+                      : "border-slate-300 bg-white text-[#0F2A4A] hover:bg-slate-50"
+                  }`}
+                >
+                  <span>{isEn ? "Today's visitors" : "Visiteurs du jour"}</span>
+                  {fp.quickVisitors !== undefined && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                        range === "today"
+                          ? "bg-white/20 text-white"
+                          : "bg-teal-50 text-[#0F766E]"
+                      }`}
+                    >
+                      {fp.quickVisitors.today.toLocaleString(numLocale)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleRangeChange("week")}
+                  className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition ${
+                    range === "week"
+                      ? "border-[#0D9488] bg-[#0D9488] text-white"
+                      : "border-slate-300 bg-white text-[#0F2A4A] hover:bg-slate-50"
+                  }`}
+                >
+                  <span>{isEn ? "This week's visitors" : "Visiteurs de la semaine"}</span>
+                  {fp.quickVisitors !== undefined && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                        range === "week"
+                          ? "bg-white/20 text-white"
+                          : "bg-teal-50 text-[#0F766E]"
+                      }`}
+                    >
+                      {fp.quickVisitors.week.toLocaleString(numLocale)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCustomPicker(true);
+                    setTimeout(() => customFromInputRef.current?.focus(), 0);
+                  }}
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+                    range === "custom" || showCustomPicker
+                      ? "border-[#0F2A4A] bg-[#0F2A4A] text-white"
+                      : "border-slate-300 bg-white text-[#0F2A4A] hover:bg-slate-50"
+                  }`}
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isEn ? "Custom period" : "Période personnalisée"}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
           {/* 6 KPI Cards */}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">

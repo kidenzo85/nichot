@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useLocale } from "./locale-provider";
 import { dispatchNavigationStart } from "./navigation-feedback";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -23,10 +23,22 @@ export function SiteFooter({
   userRole = null,
 }: SiteFooterProps) {
   const router = useRouter();
+  const pathname = usePathname() || "/";
   const { locale } = useLocale();
   const isEn = locale === "en";
   const clickTimestampsRef = useRef<number[]>([]);
   const unlockingRef = useRef(false);
+
+  const normalizedPath = pathname.toLowerCase();
+  const isAdminRoute =
+    normalizedPath === "/admin" ||
+    normalizedPath.startsWith("/admin/") ||
+    normalizedPath === "/en/admin" ||
+    normalizedPath.startsWith("/en/admin/");
+
+  if (isAdminRoute) {
+    return null;
+  }
 
   const handleDiscreteDotClick = async () => {
     if (unlockingRef.current) return;

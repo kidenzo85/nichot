@@ -134,6 +134,8 @@ function asString(value: unknown, fallback = "Unknown"): string {
 
 export async function fetchVercelWebAnalytics(options: {
   range: AnalyticsRange;
+  from?: string | null;
+  to?: string | null;
   uiLocale?: ContentLocale;
   bypassCache?: boolean;
 }): Promise<VercelAnalyticsSnapshot> {
@@ -151,7 +153,10 @@ export async function fetchVercelWebAnalytics(options: {
 
   const uiLocale = options.uiLocale ?? "fr";
   const loader = async (): Promise<VercelAnalyticsSnapshot> => {
-    const resolved = resolveAnalyticsDateRange(options.range);
+    const resolved = resolveAnalyticsDateRange(options.range, new Date(), {
+      from: options.from,
+      to: options.to,
+    });
     const sinceParam = resolved.since.toISOString();
     const untilParam = resolved.until.toISOString();
 
@@ -386,7 +391,7 @@ export async function fetchVercelWebAnalytics(options: {
   }
 
   return getOrSetMemoryCache({
-    key: `vercel-analytics:${options.range}:${uiLocale}`,
+    key: `vercel-analytics:${options.range}:${options.from ?? ""}:${options.to ?? ""}:${uiLocale}`,
     tags: ["nichot-analytics"],
     ttlMs: 5 * 60_000,
     fn: loader,

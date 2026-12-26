@@ -40,6 +40,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const rawRange = searchParams.get("range");
     const range: AnalyticsRange = isValidAnalyticsRange(rawRange) ? rawRange : "7d";
+    const rawFrom = searchParams.get("from")?.trim() || null;
+    const rawTo = searchParams.get("to")?.trim() || null;
 
     const rawLocale = searchParams.get("locale");
     const localeFilter: "all" | "fr" | "en" =
@@ -57,6 +59,8 @@ export async function GET(request: Request) {
     const [firstParty, vercel] = await Promise.all([
       getAnalyticsDashboardData({
         range,
+        from: rawFrom,
+        to: rawTo,
         localeFilter,
         categoryFilter,
         uiLocale,
@@ -64,6 +68,8 @@ export async function GET(request: Request) {
       }),
       fetchVercelWebAnalytics({
         range,
+        from: rawFrom,
+        to: rawTo,
         uiLocale,
         bypassCache,
       }),
@@ -72,6 +78,8 @@ export async function GET(request: Request) {
     const payload: AdminAnalyticsPayload = {
       generatedAt: new Date().toISOString(),
       range,
+      customFrom: firstParty.customFrom ?? rawFrom,
+      customTo: firstParty.customTo ?? rawTo,
       localeFilter,
       categoryFilter,
       firstParty,
@@ -80,11 +88,15 @@ export async function GET(request: Request) {
 
     if (format === "csv") {
       const csv = buildAnalyticsCsv(payload, uiLocale);
+      const fileSlug =
+        range === "custom" && payload.customFrom && payload.customTo
+          ? `${payload.customFrom}-to-${payload.customTo}`
+          : range;
       return new Response(csv, {
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="nichot-analytics-${range}.csv"`,
+          "Content-Disposition": `attachment; filename="nichot-analytics-${fileSlug}.csv"`,
           "Cache-Control": "no-store",
         },
       });

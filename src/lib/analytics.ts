@@ -7,7 +7,16 @@ import type {
   TariffProductKey,
 } from "@/types/domain";
 
-export const ANALYTICS_RANGES = ["24h", "7d", "30d", "90d", "all"] as const;
+export const ANALYTICS_RANGES = [
+  "today",
+  "24h",
+  "week",
+  "7d",
+  "30d",
+  "90d",
+  "all",
+  "custom",
+] as const;
 
 export const ANALYTICS_CATEGORIES: AnalyticsEventCategory[] = [
   "navigation",
@@ -37,13 +46,199 @@ export interface ResolvedAnalyticsDateRange {
   previousSince: Date | null;
   previousUntil: Date | null;
   granularity: "hour" | "day";
+  customFrom: string | null;
+  customTo: string | null;
+}
+
+export function parseAnalyticsDateInput(
+  value: string | null | undefined,
+  endOfDay: boolean
+): Date | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const parsed = new Date(
+      Date.UTC(
+        year,
+        month - 1,
+        day,
+        endOfDay ? 23 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 999 : 0
+      )
+    );
+    if (
+      parsed.getUTCFullYear() !== year ||
+      parsed.getUTCMonth() !== month - 1 ||
+      parsed.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return parsed;
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed;
+}
+
+export function formatUtcDateInputValue(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 export function resolveAnalyticsDateRange(
   range: AnalyticsRange,
-  now = new Date()
+  now = new Date(),
+  custom?: { from?: string | null; to?: string | null }
 ): ResolvedAnalyticsDateRange {
   const until = new Date(now.getTime());
+
+  if (range === "today") {
+    const since = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)
+    );
+    const dayMs = 24 * 60 * 60 * 1000;
+    return {
+      range,
+      since,
+      until,
+      previousSince: new Date(since.getTime() - dayMs),
+      previousUntil: new Date(until.getTime() - dayMs),
+      granularity: "hour",
+      customFrom: null,
+      customTo: null,
+    };
+  }
+
+  if (range === "week") {
+    const daysSinceMonday = (now.getUTCDay() + 6) % 7;
+    const since = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() - daysSinceMonday,
+        0,
+        0,
+        0,
+        0
+      )
+    );
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    return {
+      range,
+      since,
+      until,
+      previousSince: new Date(since.getTime() - weekMs),
+      previousUntil: new Date(until.getTime() - weekMs),
+      granularity: "day",
+      customFrom: null,
+      customTo: null,
+    };
+  }
+
+  if (range === "custom") {
+    const parsedFrom = parseAnalyticsDateInput(custom?.from, false);
+    const parsedTo = parseAnalyticsDateInput(custom?.to, true);
+    let since: Date;
+    let customUntil: Date;
+
+    if (parsedFrom && parsedTo) {
+      if (parsedFrom.getTime() <= parsedTo.getTime()) {
+        since = parsedFrom;
+        customUntil = parsedTo;
+      } else {
+        since = new Date(
+          Date.UTC(
+            parsedTo.getUTCFullYear(),
+            parsedTo.getUTCMonth(),
+            parsedTo.getUTCDate(),
+            0,
+            0,
+            0,
+            0
+          )
+        );
+        customUntil = new Date(
+          Date.UTC(
+            parsedFrom.getUTCFullYear(),
+            parsedFrom.getUTCMonth(),
+            parsedFrom.getUTCDate(),
+            23,
+            59,
+            59,
+            999
+          )
+        );
+      }
+    } else if (parsedFrom) {
+      since = parsedFrom;
+      customUntil = new Date(
+        Date.UTC(
+          parsedFrom.getUTCFullYear(),
+          parsedFrom.getUTCMonth(),
+          parsedFrom.getUTCDate(),
+          23,
+          59,
+          59,
+          999
+        )
+      );
+    } else if (parsedTo) {
+      customUntil = parsedTo;
+      since = new Date(
+        Date.UTC(
+          parsedTo.getUTCFullYear(),
+          parsedTo.getUTCMonth(),
+          parsedTo.getUTCDate(),
+          0,
+          0,
+          0,
+          0
+        )
+      );
+    } else {
+      customUntil = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999)
+      );
+      since = new Date(
+        Date.UTC(
+          now.getUTCFullYear(),
+          now.getUTCMonth(),
+          now.getUTCDate() - 6,
+          0,
+          0,
+          0,
+          0
+        )
+      );
+    }
+
+    const durationMs = Math.max(
+      24 * 60 * 60 * 1000,
+      customUntil.getTime() - since.getTime() + 1
+    );
+    const previousUntil = new Date(since.getTime());
+    const previousSince = new Date(since.getTime() - durationMs);
+    const granularity = durationMs <= 48 * 60 * 60 * 1000 ? "hour" : "day";
+
+    return {
+      range,
+      since,
+      until: customUntil,
+      previousSince,
+      previousUntil,
+      granularity,
+      customFrom: formatUtcDateInputValue(since),
+      customTo: formatUtcDateInputValue(customUntil),
+    };
+  }
 
   if (range === "all") {
     return {
@@ -53,10 +248,15 @@ export function resolveAnalyticsDateRange(
       previousSince: null,
       previousUntil: null,
       granularity: "day",
+      customFrom: null,
+      customTo: null,
     };
   }
 
-  const durationMsByRange: Record<Exclude<AnalyticsRange, "all">, number> = {
+  const durationMsByRange: Record<
+    Exclude<AnalyticsRange, "today" | "week" | "all" | "custom">,
+    number
+  > = {
     "24h": 24 * 60 * 60 * 1000,
     "7d": 7 * 24 * 60 * 60 * 1000,
     "30d": 30 * 24 * 60 * 60 * 1000,
@@ -75,6 +275,8 @@ export function resolveAnalyticsDateRange(
     previousSince,
     previousUntil,
     granularity: range === "24h" ? "hour" : "day",
+    customFrom: null,
+    customTo: null,
   };
 }
 
@@ -546,7 +748,11 @@ export function buildAnalyticsCsv(
     ])
   );
 
-  lines.push(csvRow(["KPI", isEn ? "Range" : "Période", payload.range, `${fp.since} -> ${fp.until}`]));
+  const csvRangeLabel =
+    payload.range === "custom" && (payload.customFrom || fp.customFrom) && (payload.customTo || fp.customTo)
+      ? `${payload.customFrom || fp.customFrom} -> ${payload.customTo || fp.customTo}`
+      : payload.range;
+  lines.push(csvRow(["KPI", isEn ? "Range" : "Période", csvRangeLabel, `${fp.since} -> ${fp.until}`]));
   lines.push(csvRow(["KPI", isEn ? "Page views" : "Pages vues", fp.summary.pageViews, fp.summary.pageViewsDeltaPct !== null ? `${fp.summary.pageViewsDeltaPct}%` : ""]));
   lines.push(csvRow(["KPI", isEn ? "Unique visitors" : "Visiteurs uniques", fp.summary.uniqueVisitors, fp.summary.visitorsDeltaPct !== null ? `${fp.summary.visitorsDeltaPct}%` : ""]));
   lines.push(csvRow(["KPI", isEn ? "Sessions" : "Sessions", fp.summary.sessions, `${fp.summary.pagesPerSession} p/session`]));

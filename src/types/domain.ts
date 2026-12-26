@@ -477,7 +477,15 @@ export interface JobApplicationRecord {
   createdAt: string;
 }
 
-export type AnalyticsRange = "24h" | "7d" | "30d" | "90d" | "all";
+export type AnalyticsRange =
+  | "today"
+  | "24h"
+  | "week"
+  | "7d"
+  | "30d"
+  | "90d"
+  | "all"
+  | "custom";
 export type AnalyticsEventType = "page_view" | "action";
 export type AnalyticsEventCategory =
   | "navigation"
@@ -601,9 +609,15 @@ export interface AnalyticsBusinessSummary {
 
 export interface FirstPartyAnalyticsReport {
   range: AnalyticsRange;
+  customFrom?: string | null;
+  customTo?: string | null;
   since: string;
   until: string;
   granularity: "hour" | "day";
+  quickVisitors?: {
+    today: number;
+    week: number;
+  };
   summary: {
     pageViews: number;
     pageViewsDeltaPct: number | null;
@@ -698,6 +712,8 @@ export interface VercelAnalyticsSnapshot {
 export interface AdminAnalyticsPayload {
   generatedAt: string;
   range: AnalyticsRange;
+  customFrom?: string | null;
+  customTo?: string | null;
   localeFilter: "all" | "fr" | "en";
   categoryFilter: string;
   firstParty: FirstPartyAnalyticsReport;

@@ -227,6 +227,34 @@ describe("Analytics API routes & Admin RBAC", () => {
     const csvText = await csvRes.text();
     expect(csvText).toContain("Pages vues");
 
+    // Today & Week & Custom range queries
+    const todayRes = await adminAnalyticsGet(
+      new Request("http://localhost/api/v1/admin/analytics?range=today")
+    );
+    expect(todayRes.status).toBe(200);
+    const todayJson = await todayRes.json();
+    expect(todayJson.data.range).toBe("today");
+    expect(todayJson.data.firstParty.quickVisitors).toBeDefined();
+
+    const weekRes = await adminAnalyticsGet(
+      new Request("http://localhost/api/v1/admin/analytics?range=week")
+    );
+    expect(weekRes.status).toBe(200);
+    expect((await weekRes.json()).data.range).toBe("week");
+
+    const customDate = new Date().toISOString().slice(0, 10);
+    const customRes = await adminAnalyticsGet(
+      new Request(
+        `http://localhost/api/v1/admin/analytics?range=custom&from=${customDate}&to=${customDate}`
+      )
+    );
+    expect(customRes.status).toBe(200);
+    const customJson = await customRes.json();
+    expect(customJson.data.range).toBe("custom");
+    expect(customJson.data.customFrom).toBe(customDate);
+    expect(customJson.data.customTo).toBe(customDate);
+    expect(customJson.data.firstParty.summary.uniqueVisitors).toBeGreaterThanOrEqual(1);
+
     const forbiddenDel = await adminAnalyticsDelete(
       new Request("http://localhost/api/v1/admin/analytics?olderThanDays=90", {
         method: "DELETE",
