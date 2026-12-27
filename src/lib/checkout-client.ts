@@ -6,7 +6,7 @@ export interface CheckoutVerifyResult {
 }
 
 /**
- * Vérifie une référence de commande après retour depuis SasPay,
+ * Vérifie une référence de commande après retour depuis SasPay ou PayPal,
  * avec quelques tentatives espacées si la confirmation réseau est encore en cours.
  */
 export async function verifyCheckoutWithRetry(
@@ -14,12 +14,16 @@ export async function verifyCheckoutWithRetry(
   maxAttempts = 4,
   delayMs = 2000
 ): Promise<CheckoutVerifyResult | null> {
+  const isCancelledRedirect =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("payment_cancelled") === "1";
+
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const res = await fetch(
-        `/api/v1/checkout/verify?ref=${encodeURIComponent(referenceCode)}`,
-        { cache: "no-store" }
-      );
+      const verifyUrl = `/api/v1/checkout/verify?ref=${encodeURIComponent(
+        referenceCode
+      )}${isCancelledRedirect ? "&cancelled=1" : ""}`;
+      const res = await fetch(verifyUrl, { cache: "no-store" });
       const json = await res.json();
       if (!json?.success || !json?.data) {
         return null;

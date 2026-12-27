@@ -976,7 +976,10 @@ export function AccountPortalClient({
                     <li key={o.id}>
                       {o.status === "paid" ? "✓" : o.status === "pending" ? "…" : "✕"}{" "}
                       {o.referenceCode} · {o.productType} (
-                      {o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA)
+                      {o.currency === "XAF"
+                        ? `${o.amountXaf.toLocaleString(isEn ? "en-US" : "fr-FR")} FCFA`
+                        : `${o.amountEur} € · ${o.currency}`}
+                      )
                       {o.status !== "paid" && (
                         <span className="ml-1.5 font-semibold text-slate-500">
                           [{o.status === "pending" ? (isEn ? "Pending" : "En attente") : (isEn ? "Failed" : "Échoué")}]

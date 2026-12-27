@@ -9,6 +9,11 @@ import {
 import { appendGuestEntitlementCookie } from "@/lib/entitlements";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import {
+  createPaypalOrder,
+  isPaypalConfigured,
+  resolvePaypalChargeQuote,
+} from "@/lib/paypal";
+import {
   createSaspayCheckoutSession,
   getPaymentMode,
   getSaspayApiKey,
@@ -31,8 +36,11 @@ const checkoutSchema = z.object({
   productRef: z.string().min(1).default("general"),
   email: z.string().email("Adresse e-mail requise pour le reçu."),
   currency: z.enum(["EUR", "XAF", "CAD", "USD"]).default("XAF"),
-  paymentMethod: z.enum(["mobile_money", "card", "simulation"]).default("mobile_money"),
+  paymentMethod: z
+    .enum(["mobile_money", "paypal", "card", "simulation"])
+    .default("mobile_money"),
   returnPath: z.string().optional(),
+  locale: z.enum(["fr", "en"]).optional(),
 });
 
 function sanitizeReturnPath(raw?: string): string {
@@ -78,92 +86,211 @@ export async function POST(request: Request) {
     const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const paymentMode = getPaymentMode();
     const isZeroCostOffer = quote.amountEur === 0 && quote.amountXaf === 0;
+    const returnPath = sanitizeReturnPath(parsed.data.returnPath);
+    const checkoutLocale =
+      parsed.data.locale ??
+      (returnPath === "/en" || returnPath.startsWith("/en/") ? "en" : "fr");
 
-    if (paymentMode === "saspay" && !isZeroCostOffer) {
-      if (!getSaspayApiKey()) {
-        return apiError(
-          "PAYMENT_GATEWAY_NOT_CONFIGURED",
-          "Passerelle SasPay non configurée sur le serveur.",
-          503
+    const wantsPaypal =
+      parsed.data.paymentMethod === "paypal" ||
+      parsed.data.paymentMethod === "card";
+    const wantsMobileMoney = parsed.data.paymentMethod === "mobile_money";
+
+    if (!isZeroCostOffer && wantsPaypal) {
+      if (isPaypalConfigured()) {
+        const paypalQuote = resolvePaypalChargeQuote({
+          currency: parsed.data.currency,
+          amountEur: quote.amountEur,
+          chargeAmount: quote.chargeAmount,
+        });
+
+        const requestOrigin = new URL(request.url).origin;
+        const baseUrl =
+          requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
+            ? requestOrigin
+            : await resolveRequestSiteUrl();
+
+        const returnUrlObj = new URL(returnPath, baseUrl);
+        returnUrlObj.searchParams.set("payment_ref", referenceCode);
+
+        const cancelUrlObj = new URL(returnPath, baseUrl);
+        cancelUrlObj.searchParams.set("payment_ref", referenceCode);
+        cancelUrlObj.searchParams.set("payment_cancelled", "1");
+
+        const paypalOrder = await createPaypalOrder({
+          amount: paypalQuote.amount,
+          currency: paypalQuote.currency,
+          description: `${quote.label} (${referenceCode})`,
+          referenceCode,
+          returnUrl: returnUrlObj.toString(),
+          cancelUrl: cancelUrlObj.toString(),
+          locale: checkoutLocale,
+        });
+
+        const order: OrderRecord = {
+          id: orderId,
+          userId: session?.userId ?? null,
+          email: normalizedEmail,
+          productType: parsed.data.productType,
+          productRef: parsed.data.productRef,
+          amountEur: quote.amountEur,
+          amountXaf: quote.amountXaf,
+          currency: paypalQuote.currency,
+          paymentMethod: "paypal",
+          provider: "paypal",
+          status: "pending",
+          referenceCode,
+          externalSessionId: paypalOrder.id,
+          checkoutUrl: paypalOrder.approveUrl,
+          createdAt: nowIso,
+        };
+
+        await createOrder(order);
+
+        await recordServerAnalyticsEvent({
+          request,
+          eventName: "checkout_started",
+          category: "commerce",
+          userId: session?.userId ?? null,
+          metadata: {
+            productType: order.productType,
+            productRef: order.productRef,
+            amountXaf: order.amountXaf,
+            amountEur: order.amountEur,
+            currency: paypalQuote.currency,
+            provider: "paypal",
+          },
+        });
+
+        return apiSuccess(
+          {
+            order,
+            unlocked: false,
+            requiresLoginToSync: !session,
+            provider: "paypal",
+            checkoutUrl: paypalOrder.approveUrl,
+            sessionId: paypalOrder.id,
+            chargedCurrency: paypalQuote.currency,
+            chargedAmount: paypalQuote.amount,
+          },
+          checkoutLocale === "en"
+            ? "Redirecting to secure PayPal / Card checkout..."
+            : "Redirection vers la page de paiement sécurisée PayPal / Carte...",
+          201
         );
       }
 
-      const requestOrigin = new URL(request.url).origin;
-      const baseUrl =
-        requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
-          ? requestOrigin
-          : await resolveRequestSiteUrl();
+      if (paymentMode !== "simulation") {
+        return apiError(
+          "PAYMENT_GATEWAY_NOT_CONFIGURED",
+          "Passerelle PayPal non configurée sur le serveur.",
+          503
+        );
+      }
+    }
 
-      const returnPath = sanitizeReturnPath(parsed.data.returnPath);
-      const returnUrlObj = new URL(returnPath, baseUrl);
-      returnUrlObj.searchParams.set("payment_ref", referenceCode);
+    if (!isZeroCostOffer && wantsMobileMoney) {
+      if (paymentMode === "saspay") {
+        if (!getSaspayApiKey()) {
+          return apiError(
+            "PAYMENT_GATEWAY_NOT_CONFIGURED",
+            "Passerelle SasPay non configurée sur le serveur.",
+            503
+          );
+        }
 
-      const customerName =
-        sessionUser?.fullName?.trim() ||
-        normalizedEmail.split("@")[0] ||
-        "Client Nichot";
+        const requestOrigin = new URL(request.url).origin;
+        const baseUrl =
+          requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
+            ? requestOrigin
+            : await resolveRequestSiteUrl();
 
-      const saspaySession = await createSaspayCheckoutSession({
-        amount: quote.chargeAmount,
-        currency: parsed.data.currency,
-        description: `${quote.label} (${referenceCode})`,
-        customerEmail: normalizedEmail,
-        customerName,
-        returnUrl: returnUrlObj.toString(),
-        metadata: {
-          orderId,
-          referenceCode,
+        const returnUrlObj = new URL(returnPath, baseUrl);
+        returnUrlObj.searchParams.set("payment_ref", referenceCode);
+
+        const customerName =
+          sessionUser?.fullName?.trim() ||
+          normalizedEmail.split("@")[0] ||
+          "Client Nichot";
+
+        const saspaySession = await createSaspayCheckoutSession({
+          amount: quote.chargeAmount,
+          currency: parsed.data.currency,
+          description: `${quote.label} (${referenceCode})`,
+          customerEmail: normalizedEmail,
+          customerName,
+          returnUrl: returnUrlObj.toString(),
+          metadata: {
+            orderId,
+            referenceCode,
+            productType: parsed.data.productType,
+            productRef: parsed.data.productRef,
+          },
+        });
+
+        const order: OrderRecord = {
+          id: orderId,
+          userId: session?.userId ?? null,
+          email: normalizedEmail,
           productType: parsed.data.productType,
           productRef: parsed.data.productRef,
-        },
-      });
-
-      const order: OrderRecord = {
-        id: orderId,
-        userId: session?.userId ?? null,
-        email: normalizedEmail,
-        productType: parsed.data.productType,
-        productRef: parsed.data.productRef,
-        amountEur: quote.amountEur,
-        amountXaf: quote.amountXaf,
-        currency: parsed.data.currency,
-        paymentMethod: parsed.data.paymentMethod,
-        provider: "saspay",
-        status: "pending",
-        referenceCode,
-        externalSessionId: saspaySession.id,
-        checkoutUrl: saspaySession.checkoutUrl,
-        createdAt: nowIso,
-      };
-
-      await createOrder(order);
-
-      await recordServerAnalyticsEvent({
-        request,
-        eventName: "checkout_started",
-        category: "commerce",
-        userId: session?.userId ?? null,
-        metadata: {
-          productType: order.productType,
-          productRef: order.productRef,
-          amountXaf: order.amountXaf,
-          amountEur: order.amountEur,
-          currency: order.currency,
+          amountEur: quote.amountEur,
+          amountXaf: quote.amountXaf,
+          currency: parsed.data.currency,
+          paymentMethod: parsed.data.paymentMethod,
           provider: "saspay",
-        },
-      });
-
-      return apiSuccess(
-        {
-          order,
-          unlocked: false,
-          requiresLoginToSync: !session,
-          provider: "saspay",
+          status: "pending",
+          referenceCode,
+          externalSessionId: saspaySession.id,
           checkoutUrl: saspaySession.checkoutUrl,
-          sessionId: saspaySession.id,
-        },
-        "Redirection vers la page de paiement sécurisée SasPay...",
-        201
+          createdAt: nowIso,
+        };
+
+        await createOrder(order);
+
+        await recordServerAnalyticsEvent({
+          request,
+          eventName: "checkout_started",
+          category: "commerce",
+          userId: session?.userId ?? null,
+          metadata: {
+            productType: order.productType,
+            productRef: order.productRef,
+            amountXaf: order.amountXaf,
+            amountEur: order.amountEur,
+            currency: order.currency,
+            provider: "saspay",
+          },
+        });
+
+        return apiSuccess(
+          {
+            order,
+            unlocked: false,
+            requiresLoginToSync: !session,
+            provider: "saspay",
+            checkoutUrl: saspaySession.checkoutUrl,
+            sessionId: saspaySession.id,
+          },
+          "Redirection vers la page de paiement sécurisée SasPay...",
+          201
+        );
+      }
+
+      if (paymentMode === "paypal") {
+        return apiError(
+          "PAYMENT_GATEWAY_NOT_CONFIGURED",
+          "Paiement Mobile Money non activé sur le serveur. Utilisez PayPal / Carte Bancaire.",
+          503
+        );
+      }
+    }
+
+    if (!isZeroCostOffer && parsed.data.paymentMethod === "simulation" && paymentMode !== "simulation") {
+      return apiError(
+        "FORBIDDEN",
+        "Le mode simulation n'est pas autorisé lorsque les paiements réels sont activés.",
+        403
       );
     }
 

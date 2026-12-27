@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { getPaypalDisplayCharge } from "@/lib/currency";
 import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS, normalizePricingConfig } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
@@ -37,7 +38,7 @@ export function OpportunityChecklistClient({
 }: OpportunityChecklistClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, formatTariff } = useCurrency();
+  const { currency, rates, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const priceLabel = formatTariff(priceEur, priceXaf);
   const monthlyLabel = formatTariff(
@@ -60,7 +61,7 @@ export function OpportunityChecklistClient({
     "opportunity_pack" | "monthly_pass" | "horizon_pass"
   >("opportunity_pack");
   const [checkoutEmail, setCheckoutEmail] = useState(defaultEmail);
-  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "paypal">("mobile_money");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
@@ -172,6 +173,7 @@ export function OpportunityChecklistClient({
           currency,
           paymentMethod,
           returnPath,
+          locale,
         }),
       });
       const data = await res.json();
@@ -471,37 +473,62 @@ export function OpportunityChecklistClient({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod("card")}
+                  onClick={() => setPaymentMethod("paypal")}
                   className={`min-h-[46px] rounded-xl px-3 text-xs font-bold ${
-                    paymentMethod === "card"
+                    paymentMethod === "paypal"
                       ? "bg-amber-400 text-slate-900"
                       : "bg-white/15 text-white"
                   }`}
                 >
-                  {isEn ? "Bank Card" : "Carte Bancaire"}
+                  {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
                 </button>
               </div>
-              <button
-                type="submit"
-                disabled={checkoutLoading}
-                className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#0F766E] disabled:opacity-60"
-              >
-                {checkoutLoading
-                  ? isEn
-                    ? "Processing..."
-                    : "Validation en cours..."
-                  : (() => {
-                      const activePrice =
-                        checkoutPlan === "opportunity_pack"
-                          ? priceLabel
-                          : checkoutPlan === "monthly_pass"
-                            ? monthlyLabel
-                            : horizonLabel;
-                      return isEn
-                        ? `Unlock auto-tracking (${activePrice})`
-                        : `Débloquer l'auto-suivi (${activePrice})`;
-                    })()}
-              </button>
+              {(() => {
+                const activeEur =
+                  checkoutPlan === "opportunity_pack"
+                    ? priceEur
+                    : checkoutPlan === "monthly_pass"
+                      ? safePricing.products.monthly_pass.eur
+                      : safePricing.products.horizon_pass.eur;
+                const paypalCharge = getPaypalDisplayCharge({
+                  eur: activeEur,
+                  currency,
+                  locale,
+                  rates,
+                });
+                const activePrice =
+                  paymentMethod === "paypal"
+                    ? paypalCharge.formatted
+                    : checkoutPlan === "opportunity_pack"
+                      ? priceLabel
+                      : checkoutPlan === "monthly_pass"
+                        ? monthlyLabel
+                        : horizonLabel;
+                return (
+                  <>
+                    {paymentMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
+                      <p className="text-xs font-medium text-teal-100">
+                        {isEn
+                          ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
+                          : `PayPal / Carte facturé en euros : ${paypalCharge.formatted}.`}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={checkoutLoading}
+                      className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#0F766E] disabled:opacity-60"
+                    >
+                      {checkoutLoading
+                        ? isEn
+                          ? "Processing..."
+                          : "Validation en cours..."
+                        : isEn
+                          ? `Unlock auto-tracking (${activePrice})`
+                          : `Débloquer l'auto-suivi (${activePrice})`}
+                    </button>
+                  </>
+                );
+              })()}
             </form>
           </div>
         </div>

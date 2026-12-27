@@ -6,6 +6,7 @@ import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { getPaypalDisplayCharge } from "@/lib/currency";
 import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import type { PlatformPricingConfig } from "@/types/domain";
@@ -230,12 +231,12 @@ export function PricingCheckoutClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const plans = useMemo(() => buildPlansForLocale(pricing, isEn), [pricing, isEn]);
-  const { currency, formatTariff } = useCurrency();
+  const { currency, rates, formatTariff } = useCurrency();
   const [selectedPlan, setSelectedPlan] = useState<CheckoutPlanId>(() =>
     plans.some((p) => p.id === "horizon_pass") ? "horizon_pass" : plans[0]?.id ?? "cv_pro"
   );
   const [email, setEmail] = useState(defaultEmail);
-  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "paypal">("mobile_money");
   const [loading, setLoading] = useState(false);
   const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
   const [pendingRef, setPendingRef] = useState<string | null>(null);
@@ -319,6 +320,7 @@ export function PricingCheckoutClient({
           currency,
           paymentMethod,
           returnPath: localizedHref("pricing", locale),
+          locale,
         }),
       });
       const json = await res.json();
@@ -343,6 +345,12 @@ export function PricingCheckoutClient({
   };
 
   const activePlan = plans.find((p) => p.id === selectedPlan) || plans[0];
+  const activePaypalCharge = getPaypalDisplayCharge({
+    eur: activePlan.priceEur,
+    currency,
+    locale,
+    rates,
+  });
   const singlePlans = plans.filter((p) => p.group === "single");
   const packPlans = plans.filter((p) => p.group === "pack");
 
@@ -581,16 +589,25 @@ export function PricingCheckoutClient({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod("card")}
+                  onClick={() => setPaymentMethod("paypal")}
                   className={`min-h-[54px] rounded-xl border px-4 text-sm font-bold ${
-                    paymentMethod === "card"
+                    paymentMethod === "paypal"
                       ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
                       : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  {isEn ? "Credit / Debit Card (Visa / Mastercard)" : "Carte Bancaire (Visa / Mastercard)"}
+                  {isEn
+                    ? "PayPal / Bank Card (Visa, Mastercard)"
+                    : "PayPal / Carte Bancaire (Visa, Mastercard)"}
                 </button>
               </div>
+              {paymentMethod === "paypal" && activePaypalCharge.isConvertedFromXaf && (
+                <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                  {isEn
+                    ? `PayPal / Bank Card is billed in euros: ${activePaypalCharge.formatted}.`
+                    : `Le paiement PayPal / Carte Bancaire est facturé en euros : ${activePaypalCharge.formatted}.`}
+                </p>
+              )}
             </div>
 
             <button
@@ -602,9 +619,15 @@ export function PricingCheckoutClient({
                 ? isEn
                   ? "Processing securely..."
                   : "Traitement sécurisé..."
-                : isEn
-                  ? `Confirm and activate (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`
-                  : `Confirmer et activer (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`}
+                : (() => {
+                    const priceLabel =
+                      paymentMethod === "paypal"
+                        ? activePaypalCharge.formatted
+                        : formatTariff(activePlan.priceEur, activePlan.priceXaf);
+                    return isEn
+                      ? `Confirm and activate (${priceLabel})`
+                      : `Confirmer et activer (${priceLabel})`;
+                  })()}
             </button>
           </form>
         </div>

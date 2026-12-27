@@ -84,6 +84,7 @@ const CATEGORY_FILTER_OPTIONS: Array<{
 
 const PAYMENT_METHOD_LABELS: Record<string, { fr: string; en: string }> = {
   mobile_money: { fr: "Mobile Money", en: "Mobile Money" },
+  paypal: { fr: "PayPal / Carte bancaire", en: "PayPal / Bank card" },
   card: { fr: "Carte bancaire", en: "Bank card" },
   simulation: { fr: "Simulation / Test", en: "Simulation / Test" },
 };

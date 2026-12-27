@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import type { ImmigrationProgramRecord, PlatformPricingConfig } from "@/types/domain";
 import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibility";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { getPaypalDisplayCharge } from "@/lib/currency";
 import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS, normalizePricingConfig } from "@/lib/pricing-defaults";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
@@ -32,7 +33,7 @@ export function ProgramCopilotClient({
 }: ProgramCopilotClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, formatTariff } = useCurrency();
+  const { currency, rates, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const guidePriceLabel = formatTariff(program.guidePriceEur, program.guidePriceXaf);
   const monthlyPriceLabel = formatTariff(
@@ -63,7 +64,7 @@ export function ProgramCopilotClient({
     "program_pack" | "monthly_pass" | "horizon_pass"
   >("program_pack");
   const [checkoutEmail, setCheckoutEmail] = useState(defaultEmail);
-  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "paypal">("mobile_money");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
@@ -175,6 +176,7 @@ export function ProgramCopilotClient({
           currency,
           paymentMethod,
           returnPath,
+          locale,
         }),
       });
       const data = await res.json();
@@ -637,37 +639,62 @@ export function ProgramCopilotClient({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod("card")}
+                    onClick={() => setPaymentMethod("paypal")}
                     className={`min-h-[46px] rounded-xl px-3 text-xs font-bold ${
-                      paymentMethod === "card"
+                      paymentMethod === "paypal"
                         ? "bg-amber-400 text-slate-900"
                         : "bg-white/15 text-white"
                     }`}
                   >
-                    {isEn ? "Bank Card" : "Carte Bancaire"}
+                    {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
                   </button>
                 </div>
-                <button
-                  type="submit"
-                  disabled={checkoutLoading}
-                  className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#0F766E] disabled:opacity-60"
-                >
-                  {checkoutLoading
-                    ? isEn
-                      ? "Processing..."
-                      : "Validation en cours..."
-                    : (() => {
-                        const activeLabel =
-                          checkoutPlan === "program_pack"
-                            ? guidePriceLabel
-                            : checkoutPlan === "monthly_pass"
-                              ? monthlyPriceLabel
-                              : horizonPriceLabel;
-                        return isEn
-                          ? `Unlock now (${activeLabel})`
-                          : `Débloquer maintenant (${activeLabel})`;
-                      })()}
-                </button>
+                {(() => {
+                  const activeEur =
+                    checkoutPlan === "program_pack"
+                      ? program.guidePriceEur
+                      : checkoutPlan === "monthly_pass"
+                        ? safePricing.products.monthly_pass.eur
+                        : safePricing.products.horizon_pass.eur;
+                  const paypalCharge = getPaypalDisplayCharge({
+                    eur: activeEur,
+                    currency,
+                    locale,
+                    rates,
+                  });
+                  const activeLabel =
+                    paymentMethod === "paypal"
+                      ? paypalCharge.formatted
+                      : checkoutPlan === "program_pack"
+                        ? guidePriceLabel
+                        : checkoutPlan === "monthly_pass"
+                          ? monthlyPriceLabel
+                          : horizonPriceLabel;
+                  return (
+                    <>
+                      {paymentMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
+                        <p className="text-xs font-medium text-teal-100">
+                          {isEn
+                            ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
+                            : `PayPal / Carte facturé en euros : ${paypalCharge.formatted}.`}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={checkoutLoading}
+                        className="min-h-[54px] w-full rounded-xl bg-[#0D9488] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#0F766E] disabled:opacity-60"
+                      >
+                        {checkoutLoading
+                          ? isEn
+                            ? "Processing..."
+                            : "Validation en cours..."
+                          : isEn
+                            ? `Unlock now (${activeLabel})`
+                            : `Débloquer maintenant (${activeLabel})`}
+                      </button>
+                    </>
+                  );
+                })()}
               </form>
             </div>
           </div>

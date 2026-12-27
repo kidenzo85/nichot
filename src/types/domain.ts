@@ -362,8 +362,8 @@ export interface OrderRecord {
   amountEur: number;
   amountXaf: number;
   currency: CurrencyCode;
-  paymentMethod: "mobile_money" | "card" | "simulation";
-  provider?: "simulation" | "saspay";
+  paymentMethod: "mobile_money" | "paypal" | "card" | "simulation";
+  provider?: "simulation" | "saspay" | "paypal";
   status: "paid" | "pending" | "failed" | "cancelled";
   referenceCode: string;
   externalSessionId?: string | null;

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { CurrencyCode } from "@/types/domain";
 
-export type PaymentMode = "simulation" | "saspay";
+export type PaymentMode = "simulation" | "saspay" | "paypal";
 
 export interface SaspayCheckoutSessionInput {
   amount: number;
@@ -56,6 +56,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export function getPaymentMode(): PaymentMode {
   const raw = (process.env.PAYMENT_MODE || "simulation").trim().toLowerCase();
   if (raw === "saspay") return "saspay";
+  if (raw === "paypal") return "paypal";
   return "simulation";
 }
 

@@ -54,6 +54,7 @@ import {
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { getPaypalDisplayCharge } from "@/lib/currency";
 import { localizedHref } from "@/lib/i18n/routes";
 import { TemplateThumbnail } from "@/components/cv-templates/template-thumbnail";
 import { CvSheetRenderer } from "@/components/cv-templates/cv-sheet-renderer";
@@ -195,7 +196,7 @@ export function CvStudioClient({
 }: CvStudioClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, formatTariff } = useCurrency();
+  const { currency, rates, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const cvSingleTariff = safePricing.products.cv_single;
   const cvProTariff = safePricing.products.cv_pro;
@@ -298,7 +299,7 @@ export function CvStudioClient({
     "cv_single" | "cv_pro" | "monthly_pass" | "horizon_pass"
   >("cv_single");
   const [payEmail, setPayEmail] = useState(initialUser?.email || "");
-  const [payMethod, setPayMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [payMethod, setPayMethod] = useState<"mobile_money" | "paypal">("mobile_money");
   const [payLoading, setPayLoading] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [verifyingPaymentRef, setVerifyingPaymentRef] = useState<string | null>(null);
@@ -1152,6 +1153,7 @@ export function CvStudioClient({
           currency,
           paymentMethod: payMethod,
           returnPath,
+          locale,
         }),
       });
       const json = await res.json();
@@ -2956,46 +2958,74 @@ export function CvStudioClient({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPayMethod("card")}
+                  onClick={() => setPayMethod("paypal")}
                   className={`min-h-[52px] rounded-xl border px-3 text-xs font-bold ${
-                    payMethod === "card"
+                    payMethod === "paypal"
                       ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
                       : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  {isEn ? "Bank Card (Visa/MC)" : "Carte Bancaire"}
+                  {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
                 </button>
               </div>
 
-              {payError && (
-                <p className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-800">
-                  {payError}
-                </p>
-              )}
+              {(() => {
+                const activeEur =
+                  payPlan === "cv_single"
+                    ? cvSingleTariff.eur
+                    : payPlan === "cv_pro"
+                      ? cvProTariff.eur
+                      : payPlan === "monthly_pass"
+                        ? monthlyTariff.eur
+                        : horizonTariff.eur;
+                const paypalCharge = getPaypalDisplayCharge({
+                  eur: activeEur,
+                  currency,
+                  locale,
+                  rates,
+                });
+                const chosenLabel =
+                  payMethod === "paypal"
+                    ? paypalCharge.formatted
+                    : payPlan === "cv_single"
+                      ? cvSingleLabel
+                      : payPlan === "cv_pro"
+                        ? cvProLabel
+                        : payPlan === "monthly_pass"
+                          ? monthlyLabel
+                          : horizonLabel;
+                return (
+                  <>
+                    {payMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
+                      <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                        {isEn
+                          ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
+                          : `PayPal / Carte Bancaire est facturé en euros : ${paypalCharge.formatted}.`}
+                      </p>
+                    )}
 
-              <button
-                type="submit"
-                disabled={payLoading}
-                className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
-              >
-                {payLoading
-                  ? isEn
-                    ? "Redirecting to payment..."
-                    : "Ouverture du paiement sécurisé..."
-                  : (() => {
-                      const chosenLabel =
-                        payPlan === "cv_single"
-                          ? cvSingleLabel
-                          : payPlan === "cv_pro"
-                            ? cvProLabel
-                            : payPlan === "monthly_pass"
-                              ? monthlyLabel
-                              : horizonLabel;
-                      return isEn
-                        ? `Pay ${chosenLabel} & download PDF`
-                        : `Payer ${chosenLabel} et télécharger mon CV`;
-                    })()}
-              </button>
+                    {payError && (
+                      <p className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-800">
+                        {payError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={payLoading}
+                      className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+                    >
+                      {payLoading
+                        ? isEn
+                          ? "Redirecting to payment..."
+                          : "Ouverture du paiement sécurisé..."
+                        : isEn
+                          ? `Pay ${chosenLabel} & download PDF`
+                          : `Payer ${chosenLabel} et télécharger mon CV`}
+                    </button>
+                  </>
+                );
+              })()}
             </form>
           </div>
         </div>

@@ -93,3 +93,39 @@ export function formatRelativeMinutes(isoDate: string, locale: Locale = "fr"): s
   const days = Math.floor(hours / 24);
   return locale === "en" ? `${days}d ago` : `il y a ${days} j`;
 }
+
+export type PaypalBillingCurrency = "EUR" | "USD" | "CAD";
+
+export function getPaypalBillingCurrency(
+  currency: CurrencyCode = "EUR"
+): PaypalBillingCurrency {
+  if (currency === "USD") return "USD";
+  if (currency === "CAD") return "CAD";
+  return "EUR";
+}
+
+export function getPaypalDisplayCharge(params: {
+  eur: number;
+  currency?: CurrencyCode;
+  locale?: Locale;
+  rates?: Partial<Record<CurrencyCode, number>>;
+}): {
+  billingCurrency: PaypalBillingCurrency;
+  amount: number;
+  formatted: string;
+  isConvertedFromXaf: boolean;
+} {
+  const userCurrency = params.currency ?? "EUR";
+  const locale = params.locale ?? "fr";
+  const billingCurrency = getPaypalBillingCurrency(userCurrency);
+  const amount =
+    billingCurrency === "EUR"
+      ? params.eur
+      : convertFromEur(params.eur, billingCurrency, params.rates);
+  return {
+    billingCurrency,
+    amount,
+    formatted: formatAmountInCurrency(amount, billingCurrency, locale),
+    isConvertedFromXaf: userCurrency === "XAF",
+  };
+}

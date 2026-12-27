@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Lock, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
+import { getPaypalDisplayCharge } from "@/lib/currency";
 import { trackClientEvent } from "@/lib/analytics-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -36,7 +37,7 @@ export function JobApplyClient({
 }: JobApplyClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, formatTariff } = useCurrency();
+  const { currency, rates, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const singleApplyTariff = safePricing.products.job_apply_single;
   const cvProTariff = safePricing.products.cv_pro;
@@ -52,7 +53,7 @@ export function JobApplyClient({
   const [unlockPlan, setUnlockPlan] = useState<
     "job_apply_single" | "cv_pro" | "monthly_pass"
   >("job_apply_single");
-  const [unlockMethod, setUnlockMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [unlockMethod, setUnlockMethod] = useState<"mobile_money" | "paypal">("mobile_money");
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
 
@@ -140,6 +141,7 @@ export function JobApplyClient({
           currency,
           paymentMethod: unlockMethod,
           returnPath,
+          locale,
         }),
       });
       const json = await res.json();
@@ -466,37 +468,62 @@ export function JobApplyClient({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setUnlockMethod("card")}
+                  onClick={() => setUnlockMethod("paypal")}
                   className={`min-h-[44px] rounded-xl px-3 text-xs font-bold ${
-                    unlockMethod === "card"
+                    unlockMethod === "paypal"
                       ? "bg-[#0D9488] text-white"
                       : "bg-white/15 text-white"
                   }`}
                 >
-                  {isEn ? "Bank Card" : "Carte Bancaire"}
+                  {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
                 </button>
               </div>
-              <button
-                type="submit"
-                disabled={unlockLoading}
-                className="min-h-[54px] w-full rounded-xl bg-[#D97706] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
-              >
-                {unlockLoading
-                  ? isEn
-                    ? "Redirecting..."
-                    : "Ouverture du paiement..."
-                  : (() => {
-                      const activePrice =
-                        unlockPlan === "job_apply_single"
-                          ? singleApplyLabel
-                          : unlockPlan === "cv_pro"
-                            ? cvProLabel
-                            : monthlyLabel;
-                      return isEn
-                        ? `Unlock direct apply (${activePrice})`
-                        : `Débloquer la candidature (${activePrice})`;
-                    })()}
-              </button>
+              {(() => {
+                const activeEur =
+                  unlockPlan === "job_apply_single"
+                    ? singleApplyTariff.eur
+                    : unlockPlan === "cv_pro"
+                      ? cvProTariff.eur
+                      : monthlyTariff.eur;
+                const paypalCharge = getPaypalDisplayCharge({
+                  eur: activeEur,
+                  currency,
+                  locale,
+                  rates,
+                });
+                const activePrice =
+                  unlockMethod === "paypal"
+                    ? paypalCharge.formatted
+                    : unlockPlan === "job_apply_single"
+                      ? singleApplyLabel
+                      : unlockPlan === "cv_pro"
+                        ? cvProLabel
+                        : monthlyLabel;
+                return (
+                  <>
+                    {unlockMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
+                      <p className="text-xs font-medium text-teal-100">
+                        {isEn
+                          ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
+                          : `PayPal / Carte facturé en euros : ${paypalCharge.formatted}.`}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={unlockLoading}
+                      className="min-h-[54px] w-full rounded-xl bg-[#D97706] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
+                    >
+                      {unlockLoading
+                        ? isEn
+                          ? "Redirecting..."
+                          : "Ouverture du paiement..."
+                        : isEn
+                          ? `Unlock direct apply (${activePrice})`
+                          : `Débloquer la candidature (${activePrice})`}
+                    </button>
+                  </>
+                );
+              })()}
             </form>
           </div>
         </div>

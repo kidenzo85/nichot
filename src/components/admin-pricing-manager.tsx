@@ -425,8 +425,8 @@ export function AdminPricingManager({
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {isEn
-                ? "Every adjustment saved here takes effect immediately on the public Pricing page, Resume Studio, Job Direct Apply, Guided Checklists, and SasPay Mobile Money / Card checkout."
-                : "Chaque tarif enregistré ici s'applique immédiatement sur la page Tarifs, le Studio CV, la Candidature Directe, les Procédures Pays, les Opportunités et le paiement SasPay (Mobile Money & Carte)."}
+                ? "Every adjustment saved here takes effect immediately on the public Pricing page, Resume Studio, Job Direct Apply, Guided Checklists, SasPay Mobile Money, and PayPal / Card checkout."
+                : "Chaque tarif enregistré ici s'applique immédiatement sur la page Tarifs, le Studio CV, la Candidature Directe, les Procédures Pays, les Opportunités, SasPay (Mobile Money) et PayPal (Compte & Carte)."}
             </p>
             <p className="mt-2 text-xs font-semibold text-slate-500">
               {isEn ? "Last updated:" : "Dernière mise à jour :"}{" "}
