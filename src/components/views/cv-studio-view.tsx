@@ -7,7 +7,10 @@ import {
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { resolveCountryStandard } from "@/lib/cv-standards";
-import { resolveViewerEntitlements } from "@/lib/entitlements";
+import {
+  getUnlockedCvFingerprintsFromCookie,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import {
   localizeCountries,
@@ -40,11 +43,20 @@ export async function CvStudioView({
 }) {
   const isEn = locale === "en";
 
-  const [rawJobs, rawPrograms, rawCountries, entitlements, detectedVisitor, pricing] = await Promise.all([
+  const [
+    rawJobs,
+    rawPrograms,
+    rawCountries,
+    entitlements,
+    unlockedFingerprints,
+    detectedVisitor,
+    pricing,
+  ] = await Promise.all([
     listJobs(),
     listPrograms(),
     listCountries(),
     resolveViewerEntitlements().catch(() => null),
+    getUnlockedCvFingerprintsFromCookie().catch(() => [] as string[]),
     detectVisitorCountryFromServer().catch(() => ({
       slug: "cameroun",
       source: "default" as const,
@@ -72,6 +84,7 @@ export async function CvStudioView({
     hasAllAccessPass: Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin),
     cvCredits: entitlements?.cvCreditsRemaining ?? 0,
     isLoggedIn: Boolean(userRecord),
+    unlockedFingerprints,
   };
 
   const matchedJob = jobId

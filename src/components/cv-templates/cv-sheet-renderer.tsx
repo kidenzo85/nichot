@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type {
   CvAccentColorId,
   CvCountryStandard,
@@ -50,6 +50,8 @@ export interface CvSheetRendererProps {
   programSpec?: CvProgramSpec;
   showReferencesFooter: boolean;
   isVisible?: boolean;
+  isWatermarked?: boolean;
+  onWatermarkTamper?: () => void;
 }
 
 interface SheetLabels {
@@ -439,6 +441,8 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     programSpec,
     showReferencesFooter,
     isVisible = true,
+    isWatermarked = true,
+    onWatermarkTamper,
   } = props;
 
   const targetPages: CvPageCountTarget =
@@ -453,6 +457,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
   );
 
   const paper = getPaperMetrics(pageSize);
+  const watermarkUid = useId().replace(/:/g, "");
 
   const initialPlan = useMemo(
     () =>
@@ -491,9 +496,14 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const watermarkRef = useRef<HTMLDivElement | null>(null);
   const mainContentRef = useRef<HTMLDivElement | null>(null);
   const asideContentRef = useRef<HTMLDivElement | null>(null);
   const lastStatsJsonRef = useRef<string>("");
+  const onTamperRef = useRef(onWatermarkTamper);
+  useEffect(() => {
+    onTamperRef.current = onWatermarkTamper;
+  }, [onWatermarkTamper]);
 
   const sectionCount = useMemo(() => {
     let count = 2; // summary + experiences
@@ -647,8 +657,88 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     isVisible,
   ]);
 
+  useEffect(() => {
+    if (!isWatermarked || typeof window === "undefined") return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+
+    const checkIntegrity = () => {
+      const wm = watermarkRef.current;
+      if (!wm || !sheet.contains(wm)) {
+        onTamperRef.current?.();
+        return;
+      }
+      if (
+        sheet.getAttribute("data-cv-sheet-locked") !== "true" ||
+        sheet.getAttribute("data-cv-watermarked") !== "true" ||
+        wm.hasAttribute("hidden")
+      ) {
+        onTamperRef.current?.();
+        return;
+      }
+      const wmStyle = window.getComputedStyle(wm);
+      const wmOpacity = wmStyle.opacity === "" ? 1 : Number.parseFloat(wmStyle.opacity);
+      if (
+        wmStyle.display === "none" ||
+        wmStyle.visibility === "hidden" ||
+        wmStyle.visibility === "collapse" ||
+        (Number.isFinite(wmOpacity) && wmOpacity < 0.4)
+      ) {
+        onTamperRef.current?.();
+        return;
+      }
+      const svg = wm.querySelector("svg");
+      if (!svg) {
+        onTamperRef.current?.();
+        return;
+      }
+      const svgStyle = window.getComputedStyle(svg);
+      const svgOpacity = svgStyle.opacity === "" ? 1 : Number.parseFloat(svgStyle.opacity);
+      if (
+        svgStyle.display === "none" ||
+        svgStyle.visibility === "hidden" ||
+        (Number.isFinite(svgOpacity) && svgOpacity < 0.4)
+      ) {
+        onTamperRef.current?.();
+      }
+    };
+
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            checkIntegrity();
+          })
+        : null;
+
+    observer?.observe(sheet, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "style",
+        "class",
+        "hidden",
+        "data-cv-sheet-locked",
+        "data-cv-watermarked",
+      ],
+    });
+
+    return () => {
+      observer?.disconnect();
+    };
+  }, [isWatermarked, templateId]);
+
   const sheetMinHeightPx = targetPages * paper.heightPx;
-  const cssVars = buildCssVarEntries(initialPlan) as unknown as CSSProperties;
+  const cssVars = {
+    ...buildCssVarEntries(initialPlan),
+    ...(isWatermarked
+      ? {
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+        }
+      : {}),
+  } as unknown as CSSProperties;
 
   const sheetDataAttrs = {
     "data-page-size": pageSize,
@@ -656,6 +746,8 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     "data-target-pages": String(targetPages),
     "data-template": templateId,
     "data-occupancy-pct": String(initialPlan.estimatedOccupancyPct),
+    "data-cv-watermarked": isWatermarked ? "true" : "false",
+    "data-cv-sheet-locked": isWatermarked ? "true" : "false",
   };
 
   const renderPageBreakGuide = () =>
@@ -670,6 +762,122 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         </span>
       </div>
     ) : null;
+
+  const renderWatermarkLayer = () =>
+    isWatermarked ? (
+      <div
+        ref={watermarkRef}
+        data-cv-watermark="true"
+        aria-hidden="true"
+        className="cv-watermark-layer pointer-events-none absolute inset-0 z-30 overflow-hidden select-none"
+        style={{
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+        }}
+      >
+        <svg
+          className="h-full w-full"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern
+              id={`cv-wm-${watermarkUid}`}
+              width="240"
+              height="155"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-28)"
+            >
+              <text
+                x="120"
+                y="54"
+                textAnchor="middle"
+                fill="rgba(255,255,255,0.45)"
+                stroke="rgba(255,255,255,0.45)"
+                strokeWidth="2.5"
+                fontSize="13"
+                fontWeight="800"
+                letterSpacing="1.5"
+                fontFamily="sans-serif"
+              >
+                {language === "en"
+                  ? "NICHOT · UNPAID PREVIEW"
+                  : "NICHOT · APERÇU NON PAYÉ"}
+              </text>
+              <text
+                x="120"
+                y="54"
+                textAnchor="middle"
+                fill="rgba(15,42,74,0.28)"
+                fontSize="13"
+                fontWeight="800"
+                letterSpacing="1.5"
+                fontFamily="sans-serif"
+              >
+                {language === "en"
+                  ? "NICHOT · UNPAID PREVIEW"
+                  : "NICHOT · APERÇU NON PAYÉ"}
+              </text>
+              <text
+                x="120"
+                y="110"
+                textAnchor="middle"
+                fill="rgba(255,255,255,0.4)"
+                stroke="rgba(255,255,255,0.4)"
+                strokeWidth="2"
+                fontSize="10"
+                fontWeight="700"
+                letterSpacing="1.3"
+                fontFamily="sans-serif"
+              >
+                {language === "en"
+                  ? "PAY TO REMOVE WATERMARK"
+                  : "PAYER POUR SUPPRIMER LE FILIGRANE"}
+              </text>
+              <text
+                x="120"
+                y="110"
+                textAnchor="middle"
+                fill="rgba(13,148,136,0.34)"
+                fontSize="10"
+                fontWeight="700"
+                letterSpacing="1.3"
+                fontFamily="sans-serif"
+              >
+                {language === "en"
+                  ? "PAY TO REMOVE WATERMARK"
+                  : "PAYER POUR SUPPRIMER LE FILIGRANE"}
+              </text>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#cv-wm-${watermarkUid})`} />
+        </svg>
+
+        <div className="absolute inset-0 flex flex-col items-center justify-around py-10">
+          {(targetPages === 2 ? [0, 1, 2, 3, 4] : [0, 1, 2]).map((band) => (
+            <div
+              key={band}
+              className="max-w-[88%] rounded-xl border-2 border-[#0F2A4A]/35 bg-white/75 px-5 py-2 text-center shadow-sm"
+              style={{ transform: "rotate(-18deg)" }}
+            >
+              <p className="text-[11px] font-extrabold tracking-[0.16em] text-[#0F2A4A] uppercase sm:text-xs">
+                {language === "en"
+                  ? "NICHOT WATERMARK · PAY TO UNLOCK CLEAN PDF"
+                  : "FILIGRANE NICHOT · PAYER POUR DÉBLOQUER LE PDF"}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    ) : null;
+
+  const renderSheetOverlays = () => (
+    <>
+      {renderPageBreakGuide()}
+      {renderWatermarkLayer()}
+    </>
+  );
 
   const wrapInResponsivePaperViewport = (sheetNode: React.ReactNode) => (
     <div
@@ -695,7 +903,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         style={{ ...cssVars, minHeight: `${sheetMinHeightPx}px` }}
         className="cv-print-sheet relative grid grid-cols-12 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         {/* Colonne gauche teintée */}
         <aside
@@ -917,7 +1125,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         style={{ ...cssVars, minHeight: `${sheetMinHeightPx}px` }}
         className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div ref={mainContentRef}>
           <header
@@ -1116,7 +1324,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         style={{ ...cssVars, minHeight: `${sheetMinHeightPx}px` }}
         className="cv-print-sheet relative grid grid-cols-12 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div
           className="col-span-8 flex flex-col justify-between"
@@ -1326,7 +1534,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         style={{ ...cssVars, minHeight: `${sheetMinHeightPx}px` }}
         className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div ref={mainContentRef}>
           <header
@@ -1515,9 +1723,9 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
           minHeight: `${sheetMinHeightPx}px`,
           padding: "var(--cv-pad-y) var(--cv-pad-x)",
         }}
-        className="cv-print-sheet relative flex flex-col justify-between rounded-2xl border border-slate-300 bg-white shadow-md"
+        className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div
           ref={mainContentRef}
@@ -1676,9 +1884,9 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
           minHeight: `${sheetMinHeightPx}px`,
           padding: "var(--cv-pad-y) var(--cv-pad-x)",
         }}
-        className="cv-print-sheet relative flex flex-col justify-between rounded-2xl border border-slate-300 bg-white shadow-md"
+        className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div
           ref={mainContentRef}
@@ -1852,9 +2060,9 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
           minHeight: `${sheetMinHeightPx}px`,
           padding: "var(--cv-pad-y) var(--cv-pad-x)",
         }}
-        className="cv-print-sheet relative flex flex-col justify-between rounded-2xl border border-slate-300 bg-white shadow-md"
+        className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
       >
-        {renderPageBreakGuide()}
+        {renderSheetOverlays()}
 
         <div
           ref={mainContentRef}
@@ -2013,9 +2221,9 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
         minHeight: `${sheetMinHeightPx}px`,
         padding: "var(--cv-pad-y) var(--cv-pad-x)",
       }}
-      className="cv-print-sheet relative flex flex-col justify-between rounded-2xl border border-slate-300 bg-white shadow-md"
+      className="cv-print-sheet relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md"
     >
-      {renderPageBreakGuide()}
+      {renderSheetOverlays()}
 
       <div
         ref={mainContentRef}

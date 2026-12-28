@@ -306,6 +306,9 @@
 
   body[data-cv-export-locked="true"] .cv-print-sheet,
   body[data-cv-export-locked="true"] .cv-sheet-viewport,
+  [data-cv-export-locked="true"] .cv-print-sheet,
+  [data-cv-export-locked="true"] .cv-sheet-viewport,
+  [data-cv-sheet-locked="true"],
   .cv-print-locked .cv-print-sheet,
   .cv-print-locked .cv-sheet-viewport {
     display: none !important;
@@ -313,10 +316,21 @@
     opacity: 0 !important;
   }
 
+  body[data-cv-export-locked="true"] .cv-print-container > *:not(.cv-print-locked-notice),
+  [data-cv-export-locked="true"] .cv-print-container > *:not(.cv-print-locked-notice),
   .cv-print-locked *:not(.cv-print-locked-notice) {
     display: none !important;
   }
 
+  .cv-watermark-layer {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  body[data-cv-export-locked="true"] .cv-print-locked-notice,
+  [data-cv-export-locked="true"] .cv-print-locked-notice,
+  .cv-print-locked .cv-print-locked-notice,
   .cv-print-locked-notice {
     display: block !important;
     padding: 24mm 16mm;
@@ -329,4 +343,13 @@
 
 .cv-print-locked-notice {
   display: none;
+}
+
+.cv-print-locked,
+.cv-print-locked *,
+[data-cv-sheet-locked="true"],
+[data-cv-sheet-locked="true"] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
 }

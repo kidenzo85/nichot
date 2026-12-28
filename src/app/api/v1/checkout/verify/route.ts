@@ -3,8 +3,13 @@ import {
   transitionOrderStatus,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
+import { getCurrentSession } from "@/lib/auth";
 import { grantOrderEntitlements } from "@/lib/checkout-fulfillment";
-import { appendGuestEntitlementCookie } from "@/lib/entitlements";
+import {
+  appendGuestEntitlementCookie,
+  getGuestEntitlementRefsFromCookie,
+  getPendingCheckoutRefsFromCookie,
+} from "@/lib/entitlements";
 import {
   capturePaypalOrder,
   getPaypalOrder,
@@ -17,6 +22,33 @@ import {
   mapSaspayStatusToOrderStatus,
 } from "@/lib/saspay";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
+import type { OrderRecord } from "@/types/domain";
+
+async function grantVerifiedBrowserCookieIfEligible(
+  targetOrder: OrderRecord,
+  transitioned: boolean
+): Promise<void> {
+  const [session, pendingRefs, existingRefs] = await Promise.all([
+    getCurrentSession().catch(() => null),
+    getPendingCheckoutRefsFromCookie(),
+    getGuestEntitlementRefsFromCookie(),
+  ]);
+
+  const hasInitiatorCookie =
+    pendingRefs.includes(targetOrder.referenceCode) ||
+    existingRefs.includes(targetOrder.referenceCode);
+
+  if (targetOrder.userId) {
+    if (!session && pendingRefs.includes(targetOrder.referenceCode)) {
+      await appendGuestEntitlementCookie(targetOrder.referenceCode);
+    }
+    return;
+  }
+
+  if (hasInitiatorCookie || transitioned) {
+    await appendGuestEntitlementCookie(targetOrder.referenceCode);
+  }
+}
 
 export async function GET(request: Request) {
   try {
@@ -33,7 +65,7 @@ export async function GET(request: Request) {
     }
 
     if (order.status === "paid") {
-      await appendGuestEntitlementCookie(order.referenceCode);
+      await grantVerifiedBrowserCookieIfEligible(order, false);
       return apiSuccess(
         { order, status: "paid", unlocked: true },
         "Paiement confirmé ! Votre accès est activé."
@@ -63,8 +95,9 @@ export async function GET(request: Request) {
             externalTransactionId: capture.captureId,
             externalReference: capture.orderId,
           });
+          let claimedToUser = Boolean((updated || order).userId);
           if (transitioned && updated) {
-            await grantOrderEntitlements(updated);
+            claimedToUser = (await grantOrderEntitlements(updated)) || claimedToUser;
             await recordServerAnalyticsEvent({
               request,
               eventName: "checkout_paid",
@@ -80,10 +113,14 @@ export async function GET(request: Request) {
               },
             });
           }
-          await appendGuestEntitlementCookie((updated || order).referenceCode);
+          const finalOrder = updated || order;
+          await grantVerifiedBrowserCookieIfEligible(
+            claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
+            transitioned
+          );
           return apiSuccess(
             {
-              order: updated || order,
+              order: finalOrder,
               status: "paid",
               unlocked: true,
             },
@@ -136,8 +173,9 @@ export async function GET(request: Request) {
             externalTransactionId: paypalOrder.captureId,
             externalReference: paypalOrder.id,
           });
+          let claimedToUser = Boolean((updated || order).userId);
           if (transitioned && updated) {
-            await grantOrderEntitlements(updated);
+            claimedToUser = (await grantOrderEntitlements(updated)) || claimedToUser;
             await recordServerAnalyticsEvent({
               request,
               eventName: "checkout_paid",
@@ -153,10 +191,14 @@ export async function GET(request: Request) {
               },
             });
           }
-          await appendGuestEntitlementCookie((updated || order).referenceCode);
+          const finalOrder = updated || order;
+          await grantVerifiedBrowserCookieIfEligible(
+            claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
+            transitioned
+          );
           return apiSuccess(
             {
-              order: updated || order,
+              order: finalOrder,
               status: "paid",
               unlocked: true,
             },
@@ -222,8 +264,9 @@ export async function GET(request: Request) {
           externalTransactionId: saspayStatus.transactionId,
           externalReference: saspayStatus.transactionReference,
         });
+        let claimedToUser = Boolean((updated || order).userId);
         if (transitioned && updated) {
-          await grantOrderEntitlements(updated);
+          claimedToUser = (await grantOrderEntitlements(updated)) || claimedToUser;
           await recordServerAnalyticsEvent({
             request,
             eventName: "checkout_paid",
@@ -238,10 +281,14 @@ export async function GET(request: Request) {
             },
           });
         }
-        await appendGuestEntitlementCookie((updated || order).referenceCode);
+        const finalOrder = updated || order;
+        await grantVerifiedBrowserCookieIfEligible(
+          claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
+          transitioned
+        );
         return apiSuccess(
           {
-            order: updated || order,
+            order: finalOrder,
             status: "paid",
             unlocked: true,
           },

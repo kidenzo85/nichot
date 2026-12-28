@@ -6,7 +6,13 @@ import {
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { buildTailoredCv, type GeneratedCvOutput } from "@/lib/cv-engine";
-import { consumeCvExportEntitlement } from "@/lib/entitlements";
+import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
+import {
+  appendUnlockedCvFingerprintCookie,
+  consumeCvExportEntitlement,
+  getUnlockedCvFingerprintsFromCookie,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type {
   CvCountryStandard,
@@ -286,14 +292,54 @@ export async function POST(request: Request) {
     });
 
     if (parsed.data.saveAndUnlockExport) {
-      const entitlement = await consumeCvExportEntitlement();
+      const unlockedFingerprint = computeCvUnlockFingerprint({
+        standardCountry: parsed.data.standardCountry,
+        mode: parsed.data.mode,
+        templateId: generated.appliedTemplateId,
+        targetJobId: parsed.data.targetJobId,
+        targetProgramSlug: parsed.data.targetProgramSlug,
+        cvLanguage: generated.language,
+        fullName: parsed.data.fullName,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        location: parsed.data.location,
+        headline: parsed.data.headline,
+        summary: parsed.data.summary,
+        experiences: parsed.data.experiences,
+        education: parsed.data.education,
+        skills: parsed.data.skills,
+        certifications: parsed.data.certifications,
+        languages: parsed.data.languages,
+        programMeta: parsed.data.programMeta,
+      });
+
+      const alreadyUnlockedFps = await getUnlockedCvFingerprintsFromCookie();
+      let entitlement: {
+        allowed: boolean;
+        remainingCredits: number | null;
+        userId: string | null;
+      };
+
+      if (alreadyUnlockedFps.includes(unlockedFingerprint)) {
+        const viewer = await resolveViewerEntitlements().catch(() => null);
+        entitlement = {
+          allowed: true,
+          remainingCredits: viewer?.cvCreditsRemaining ?? 0,
+          userId: viewer?.user?.id ?? null,
+        };
+      } else {
+        entitlement = await consumeCvExportEntitlement();
+      }
+
       if (!entitlement.allowed) {
         return apiError(
           "PAYMENT_REQUIRED",
-          "Finalisez votre commande (Pass CV Pro ou Pass Horizon) pour générer, sauvegarder et télécharger votre CV PDF complet et votre lettre de motivation.",
+          "Finalisez votre paiement (CV Unique, Pass CV Pro ou Abonnement) pour supprimer le filigrane et télécharger votre CV PDF complet.",
           402
         );
       }
+
+      await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
 
       if (parsed.data.autoOptimize !== false) {
         const llmPatch = await tryOptionalLlmPolish({
@@ -366,6 +412,7 @@ export async function POST(request: Request) {
           language: generated.language,
         },
         remainingCredits: entitlement.remainingCredits,
+        unlockedFingerprint,
       });
     }
 

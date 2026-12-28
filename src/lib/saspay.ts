@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { CurrencyCode } from "@/types/domain";
 
-export type PaymentMode = "simulation" | "saspay" | "paypal";
+export type PaymentMode = "simulation" | "saspay" | "paypal" | "unconfigured";
 
 export interface SaspayCheckoutSessionInput {
   amount: number;
@@ -53,10 +53,38 @@ const DEFAULT_SANDBOX_BASE_URL = "https://sandbox-api.saspay.me/api/v1";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 const REQUEST_TIMEOUT_MS = 15_000;
 
+export function isPaymentSimulationAllowed(): boolean {
+  if (process.env.VITEST || process.env.NODE_ENV !== "production") {
+    return true;
+  }
+  return (process.env.ALLOW_PAYMENT_SIMULATION || "").trim().toLowerCase() === "true";
+}
+
+function hasPaypalEnvCredentials(): boolean {
+  const mode = (process.env.PAYPAL_MODE || "").trim().toLowerCase();
+  if (mode === "disabled" || mode === "off" || mode === "false") {
+    return false;
+  }
+  return Boolean(
+    (process.env.PAYPAL_CLIENT_ID || "").trim() &&
+      (process.env.PAYPAL_CLIENT_SECRET || "").trim()
+  );
+}
+
 export function getPaymentMode(): PaymentMode {
-  const raw = (process.env.PAYMENT_MODE || "simulation").trim().toLowerCase();
+  const raw = (process.env.PAYMENT_MODE || "").trim().toLowerCase();
   if (raw === "saspay") return "saspay";
   if (raw === "paypal") return "paypal";
+  if (raw === "simulation") {
+    if (isPaymentSimulationAllowed()) return "simulation";
+    if (getSaspayApiKey()) return "saspay";
+    if (hasPaypalEnvCredentials()) return "paypal";
+    return "unconfigured";
+  }
+  if (getSaspayApiKey()) return "saspay";
+  if (!isPaymentSimulationAllowed()) {
+    return hasPaypalEnvCredentials() ? "paypal" : "unconfigured";
+  }
   return "simulation";
 }
 

@@ -465,8 +465,8 @@ export function AccountPortalClient({
               ? "Access your tailored resumes, recommended jobs, and immigration progress."
               : "Retrouve tes CV, tes offres recommandées et l'avancement de tes procédures."
             : isEn
-              ? "1 free resume credit included once you confirm your 6-digit email code."
-              : "1 crédit CV offert après validation par code à 6 chiffres."}
+              ? "Save your resumes, job applications, and guided checklists once you confirm your 6-digit email code."
+              : "Enregistre tes CV, candidatures et procédures guidées après validation par code à 6 chiffres."}
         </p>
 
         {authError && (

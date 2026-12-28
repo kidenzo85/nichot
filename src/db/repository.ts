@@ -1393,6 +1393,38 @@ export async function updateUserProfile(
   return getUserById(userId, { bypassCache: true });
 }
 
+export async function decrementUserCvCredits(
+  userId: string
+): Promise<UserRecord | null> {
+  const nowIso = new Date().toISOString();
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx < 0) return null;
+    if ((snap.users[idx].cvCredits ?? 0) <= 0) return null;
+    snap.users[idx] = {
+      ...snap.users[idx],
+      cvCredits: snap.users[idx].cvCredits - 1,
+      updatedAt: nowIso,
+    };
+    writeLocalSnapshot(snap);
+    return snap.users[idx];
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .update(users)
+    .set({
+      cvCredits: sql`${users.cvCredits} - 1`,
+      updatedAt: new Date(nowIso),
+    })
+    .where(and(eq(users.id, userId), sql`${users.cvCredits} > 0`))
+    .returning();
+  if (rows.length === 0) return null;
+  safeRevalidateTag(userCacheTag(userId));
+  return mapNeonUserRow(rows[0]);
+}
+
 export async function saveCvProfile(profile: CvProfileRecord): Promise<CvProfileRecord> {
   if (!isNeonConfigured()) {
     const snap = readLocalSnapshot();

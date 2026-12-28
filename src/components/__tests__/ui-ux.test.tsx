@@ -1831,3 +1831,209 @@ describe("Couverture complète des 15 pays occidentaux & auto-détection du pays
     expect((getByLabelManual(/Devise d'affichage/i) as HTMLSelectElement).value).toBe("CAD");
   });
 });
+
+describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-manipulation", () => {
+  it("affiche un filigrane intégré dans .cv-print-sheet sur desktop et mobile tant que non payé", () => {
+    const { container, getAllByRole } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    const sheet = container.querySelector(".cv-print-sheet");
+    expect(sheet).not.toBeNull();
+    expect(sheet?.getAttribute("data-cv-sheet-locked")).toBe("true");
+    expect(sheet?.querySelector('[data-cv-watermark="true"]')).not.toBeNull();
+    expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+
+    const previewTabBtn = getAllByRole("button").find((b) =>
+      /Voir mon CV/i.test(b.textContent || "")
+    );
+    expect(previewTabBtn).toBeDefined();
+    if (previewTabBtn) {
+      fireEvent.click(previewTabBtn);
+    }
+
+    const mobileSheet = container.querySelector(".cv-print-sheet");
+    expect(mobileSheet?.getAttribute("data-cv-sheet-locked")).toBe("true");
+    expect(mobileSheet?.querySelector('[data-cv-watermark="true"]')).not.toBeNull();
+  });
+
+  it("retire le filigrane après confirmation serveur puis le réapplique dès que l'utilisateur modifie un champ après un achat unitaire", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalPrint = window.print;
+    const mockPrint = vi.fn();
+    window.print = mockPrint;
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/cv/generate")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              profile: { isPaidExport: true },
+              remainingCredits: 0,
+              hasAllAccessPass: false,
+              analysis: { atsScore: 91 },
+              exportStatus: { isLocked: false, label: "unlocked" },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const { container, getByRole, getByDisplayValue } = render(
+        <CvStudioClient
+          jobs={INITIAL_JOBS}
+          programs={INITIAL_PROGRAMS}
+          initialMode="free"
+          initialStandard="cameroun"
+          initialJobId={null}
+          initialAccess={{
+            canExportCv: true,
+            hasAllAccessPass: false,
+            cvCredits: 1,
+            isLoggedIn: true,
+          }}
+        />
+      );
+
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).not.toBeNull();
+
+      const generateBtn = getByRole("button", {
+        name: /Générer mon CV PDF & Lettre/i,
+      });
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+        expect(mockPrint).toHaveBeenCalledTimes(1);
+      });
+      expect(
+        container.querySelector(".cv-print-sheet")?.getAttribute("data-cv-sheet-locked")
+      ).toBe("false");
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).toBeNull();
+
+      const emailInput = getByDisplayValue(/marie\.ndongo|jean\.kamga|@/i);
+      fireEvent.change(emailInput, { target: { value: "autre.candidat@exemple.com" } });
+
+      await waitFor(() => {
+        expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+      });
+      expect(
+        container.querySelector(".cv-print-sheet")?.getAttribute("data-cv-sheet-locked")
+      ).toBe("true");
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).not.toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+      window.print = originalPrint;
+    }
+  });
+
+  it("détecte la suppression manuelle du filigrane dans le DOM, masque la feuille et ouvre la barrière de paiement", async () => {
+    const { container, queryByRole, getByRole } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    const watermarkNode = container.querySelector('[data-cv-watermark="true"]');
+    expect(watermarkNode).not.toBeNull();
+    expect(queryByRole("dialog")).toBeNull();
+
+    await act(async () => {
+      watermarkNode?.parentNode?.removeChild(watermarkNode);
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector(".cv-print-sheet")).toBeNull();
+      expect(getByRole("dialog")).toBeInTheDocument();
+    });
+
+    const restoreBtn = getByRole("button", { name: /Réafficher l'aperçu filigrané/i });
+    fireEvent.click(restoreBtn);
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).not.toBeNull();
+    });
+  });
+
+  it("maintient le filigrane verrouillé si ?payment_ref= retourne 402 depuis l'API", async () => {
+    const originalFetch = globalThis.fetch;
+    const prevSearch = window.location.pathname + window.location.search;
+    window.history.replaceState(null, "", "/cv-studio?payment_ref=NCH-2026-FAKE");
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/checkout/verify")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: { status: "paid", unlocked: true, order: { referenceCode: "NCH-2026-FAKE" } },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/cv/generate")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: { code: "PAYMENT_REQUIRED", message: "Paiement requis." },
+          }),
+          { status: 402, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const { container, getByRole } = render(
+        <CvStudioClient
+          jobs={INITIAL_JOBS}
+          programs={INITIAL_PROGRAMS}
+          initialMode="free"
+          initialStandard="cameroun"
+          initialJobId={null}
+        />
+      );
+
+      await waitFor(() => {
+        expect(getByRole("dialog")).toBeInTheDocument();
+      });
+
+      expect(window.location.search).not.toContain("payment_ref");
+      expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).not.toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+      window.history.replaceState(null, "", prevSearch || "/");
+    }
+  });
+});

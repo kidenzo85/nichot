@@ -1,17 +1,19 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import {
+  decrementUserCvCredits,
   getPlatformPricingConfig,
   getUserById,
   incrementOrderConsumedCredits,
   listPaidOrdersByReferenceCodes,
-  updateUserProfile,
 } from "@/db/repository";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { getGrantedCreditsForProduct } from "@/lib/checkout-fulfillment";
-import type { OrderRecord, UserRecord } from "@/types/domain";
+import type { OrderRecord, PlatformPricingConfig, UserRecord } from "@/types/domain";
 
 export const ENTITLEMENTS_COOKIE_NAME = "nichot_entitlements";
+export const PENDING_CHECKOUT_COOKIE_NAME = "nichot_checkout_pending";
+export const CV_UNLOCKS_COOKIE_NAME = "nichot_cv_unlocks";
 
 export interface ViewerEntitlements {
   user: UserRecord | null;
@@ -54,10 +56,10 @@ export async function verifyGuestEntitlementRefs(token: string): Promise<string[
   }
 }
 
-export async function getGuestEntitlementRefsFromCookie(): Promise<string[]> {
+async function readSignedRefsCookie(cookieName: string): Promise<string[]> {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get(ENTITLEMENTS_COOKIE_NAME)?.value;
+    const token = cookieStore.get(cookieName)?.value;
     if (!token) return [];
     return verifyGuestEntitlementRefs(token);
   } catch {
@@ -65,51 +67,131 @@ export async function getGuestEntitlementRefsFromCookie(): Promise<string[]> {
   }
 }
 
-export async function appendGuestEntitlementCookie(
-  referenceCode: string
+async function appendSignedRefsCookie(
+  cookieName: string,
+  valueToAdd: string,
+  maxAgeSeconds: number,
+  expirationTime: string,
+  maxItems = 20
 ): Promise<void> {
-  const cleanRef = referenceCode.trim();
-  if (!cleanRef) return;
+  const cleanVal = valueToAdd.trim();
+  if (!cleanVal) return;
   try {
-    const existing = await getGuestEntitlementRefsFromCookie();
-    const nextToken = await signGuestEntitlementRefs([...existing, cleanRef]);
+    const existing = await readSignedRefsCookie(cookieName);
+    const unique = Array.from(new Set([...existing, cleanVal])).slice(-maxItems);
+    const nextToken = await new SignJWT({ refs: unique })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime(expirationTime)
+      .sign(getEntitlementJwtSecret());
     const cookieStore = await cookies();
-    cookieStore.set(ENTITLEMENTS_COOKIE_NAME, nextToken, {
+    cookieStore.set(cookieName, nextToken, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
       secure: process.env.NODE_ENV === "production",
-      maxAge: 60 * 60 * 24 * 90,
+      maxAge: maxAgeSeconds,
     });
   } catch {
     // Hors contexte requête HTTP (ex: tests unitaires directs)
   }
 }
 
+export async function getGuestEntitlementRefsFromCookie(): Promise<string[]> {
+  return readSignedRefsCookie(ENTITLEMENTS_COOKIE_NAME);
+}
+
+export async function appendGuestEntitlementCookie(
+  referenceCode: string
+): Promise<void> {
+  await appendSignedRefsCookie(
+    ENTITLEMENTS_COOKIE_NAME,
+    referenceCode,
+    60 * 60 * 24 * 90,
+    "90d",
+    20
+  );
+}
+
+export async function getPendingCheckoutRefsFromCookie(): Promise<string[]> {
+  return readSignedRefsCookie(PENDING_CHECKOUT_COOKIE_NAME);
+}
+
+export async function appendPendingCheckoutCookie(
+  referenceCode: string
+): Promise<void> {
+  await appendSignedRefsCookie(
+    PENDING_CHECKOUT_COOKIE_NAME,
+    referenceCode,
+    60 * 60 * 24,
+    "24h",
+    10
+  );
+}
+
+export async function getUnlockedCvFingerprintsFromCookie(): Promise<string[]> {
+  return readSignedRefsCookie(CV_UNLOCKS_COOKIE_NAME);
+}
+
+export async function appendUnlockedCvFingerprintCookie(
+  fingerprint: string
+): Promise<void> {
+  await appendSignedRefsCookie(
+    CV_UNLOCKS_COOKIE_NAME,
+    fingerprint,
+    60 * 60 * 24 * 14,
+    "14d",
+    25
+  );
+}
+
+function isOrderPassActive(
+  order: OrderRecord,
+  pricing: PlatformPricingConfig | null
+): boolean {
+  if (order.productType !== "horizon_pass" && order.productType !== "monthly_pass") {
+    return false;
+  }
+  const durationMonths =
+    pricing?.products[order.productType]?.durationMonths ??
+    (order.productType === "monthly_pass" ? 1 : 3);
+  if (!durationMonths || durationMonths <= 0) return true;
+  const anchorMs = new Date(order.paidAt || order.createdAt).getTime();
+  if (!Number.isFinite(anchorMs)) return true;
+  const expiresAtMs = anchorMs + durationMonths * 31 * 86_400_000;
+  return Date.now() <= expiresAtMs;
+}
+
 export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
-  const [session, guestRefs] = await Promise.all([
+  const [session, guestRefs, pendingRefs] = await Promise.all([
     getCurrentSession().catch(() => null),
     getGuestEntitlementRefsFromCookie(),
+    getPendingCheckoutRefsFromCookie(),
   ]);
 
   const [user, cookieOrders, pricing] = await Promise.all([
-    session ? getUserById(session.userId, { bypassCache: true }).catch(() => null) : Promise.resolve(null),
+    session
+      ? getUserById(session.userId, { bypassCache: true }).catch(() => null)
+      : Promise.resolve(null),
     guestRefs.length > 0
       ? listPaidOrdersByReferenceCodes(guestRefs).catch(() => [])
       : Promise.resolve([]),
     getPlatformPricingConfig().catch(() => null),
   ]);
 
-  // Ne compter que les commandes invité non encore rattachées à un utilisateur
-  // (celles déjà rattachées sont reflétées dans user.cvCredits / unlockedProgramSlugs)
-  const guestPaidOrders = cookieOrders.filter(
-    (o) => !o.userId || (user && o.userId !== user.id)
-  );
+  const pendingSet = new Set(pendingRefs);
+
+  // Ne compter que les commandes invité non rattachées à un utilisateur,
+  // ou rattachées par e-mail lors du retour checkout sur CE même navigateur non connecté.
+  // Jamais de partage inter-comptes.
+  const guestPaidOrders = cookieOrders.filter((o) => {
+    if (!o.userId) return true;
+    if (!user && pendingSet.has(o.referenceCode)) return true;
+    return false;
+  });
 
   const isAdmin = Boolean(user && isAdminRole(user.role));
-  const hasGuestAllAccess = guestPaidOrders.some(
-    (o) => o.productType === "horizon_pass" || o.productType === "monthly_pass"
-  );
+  const hasGuestAllAccess = guestPaidOrders.some((o) => isOrderPassActive(o, pricing));
   const hasAllAccessPass = Boolean(user?.hasAllAccessPass || hasGuestAllAccess);
 
   const guestRemainingCredits = guestPaidOrders.reduce((sum, o) => {
@@ -209,7 +291,7 @@ export function hasSimulatorAccess(
 }
 
 /**
- * Vérifie et consomme 1 crédit d'export CV côté serveur.
+ * Vérifie et consomme 1 crédit d'export CV côté serveur de manière atomique.
  * Retourne { allowed: false } si l'utilisateur n'a aucun crédit ni Pass actif.
  */
 export async function consumeCvExportEntitlement(): Promise<{
@@ -228,22 +310,34 @@ export async function consumeCvExportEntitlement(): Promise<{
   }
 
   if (ent.user && ent.user.cvCredits > 0) {
-    const updated = await updateUserProfile(ent.user.id, {
-      cvCredits: ent.user.cvCredits - 1,
-    });
-    const nextCredits =
-      (updated?.cvCredits ?? Math.max(0, ent.user.cvCredits - 1)) +
-      (ent.cvCreditsRemaining - ent.user.cvCredits);
-    return {
-      allowed: true,
-      remainingCredits: Math.max(0, nextCredits),
-      userId: ent.user.id,
-    };
+    const updated = await decrementUserCvCredits(ent.user.id);
+    if (updated) {
+      const nextCredits =
+        updated.cvCredits + Math.max(0, ent.cvCreditsRemaining - ent.user.cvCredits);
+      return {
+        allowed: true,
+        remainingCredits: Math.max(0, nextCredits),
+        userId: ent.user.id,
+      };
+    }
   }
 
   const pricing = await getPlatformPricingConfig().catch(() => null);
   for (const guestOrder of ent.guestPaidOrders) {
     const maxCredits = getGrantedCreditsForProduct(guestOrder.productType, pricing);
+    if (maxCredits <= 0) continue;
+
+    if (guestOrder.userId) {
+      const decrementedUser = await decrementUserCvCredits(guestOrder.userId);
+      if (!decrementedUser) continue;
+      await incrementOrderConsumedCredits(guestOrder.id, maxCredits);
+      return {
+        allowed: true,
+        remainingCredits: Math.max(0, ent.cvCreditsRemaining - 1),
+        userId: guestOrder.userId,
+      };
+    }
+
     const consumed = await incrementOrderConsumedCredits(
       guestOrder.id,
       maxCredits

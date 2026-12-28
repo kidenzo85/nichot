@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import {
@@ -58,6 +58,7 @@ import { getPaypalDisplayCharge } from "@/lib/currency";
 import { localizedHref } from "@/lib/i18n/routes";
 import { TemplateThumbnail } from "@/components/cv-templates/template-thumbnail";
 import { CvSheetRenderer } from "@/components/cv-templates/cv-sheet-renderer";
+import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
 import type { CvPaginationStats } from "@/lib/cv-layout";
 
 interface CvStudioUserSeed {
@@ -74,6 +75,7 @@ interface CvAccessSeed {
   hasAllAccessPass: boolean;
   cvCredits: number;
   isLoggedIn: boolean;
+  unlockedFingerprints?: string[];
 }
 
 interface CvStudioClientProps {
@@ -191,6 +193,7 @@ export function CvStudioClient({
     hasAllAccessPass: false,
     cvCredits: 0,
     isLoggedIn: false,
+    unlockedFingerprints: [],
   },
   pricing = DEFAULT_PLATFORM_PRICING,
 }: CvStudioClientProps) {
@@ -290,9 +293,10 @@ export function CvStudioClient({
   const [hasAllAccessPass, setHasAllAccessPass] = useState<boolean>(
     initialAccess.hasAllAccessPass
   );
-  const [exportUnlocked, setExportUnlocked] = useState<boolean>(
-    initialAccess.hasAllAccessPass
+  const [unlockedFingerprints, setUnlockedFingerprints] = useState<string[]>(
+    initialAccess.unlockedFingerprints ?? []
   );
+  const [tamperLocked, setTamperLocked] = useState<boolean>(false);
   const [isPrintAttemptLocked, setIsPrintAttemptLocked] = useState<boolean>(false);
   const [showPaywallModal, setShowPaywallModal] = useState(false);
   const [payPlan, setPayPlan] = useState<
@@ -380,6 +384,66 @@ export function CvStudioClient({
         .filter(Boolean),
     [certificationsText]
   );
+
+  const currentFingerprint = useMemo(
+    () =>
+      computeCvUnlockFingerprint({
+        standardCountry,
+        mode,
+        templateId: activeTemplateId,
+        targetJobId: mode === "job" ? selectedJobId || null : null,
+        targetProgramSlug: mode === "program" ? selectedProgramSlug || null : null,
+        cvLanguage,
+        fullName,
+        email,
+        phone,
+        location,
+        headline,
+        summary,
+        experiences,
+        education,
+        skills,
+        certifications,
+        languages,
+        programMeta,
+      }),
+    [
+      standardCountry,
+      mode,
+      activeTemplateId,
+      selectedJobId,
+      selectedProgramSlug,
+      cvLanguage,
+      fullName,
+      email,
+      phone,
+      location,
+      headline,
+      summary,
+      experiences,
+      education,
+      skills,
+      certifications,
+      languages,
+      programMeta,
+    ]
+  );
+
+  const isCurrentCvUnlocked =
+    !tamperLocked &&
+    (hasAllAccessPass || unlockedFingerprints.includes(currentFingerprint));
+
+  const handleWatermarkTamper = useCallback(() => {
+    flushSync(() => {
+      setTamperLocked(true);
+    });
+    setPayError(
+      isEn
+        ? "Watermark integrity check triggered. Complete payment to unlock a clean PDF export."
+        : "Modification détectée sur le filigrane de protection. Effectue le paiement pour débloquer ton export PDF sans filigrane."
+    );
+    setShowPaywallModal(true);
+  }, [isEn]);
 
   const generated = useMemo(
     () =>
@@ -812,22 +876,68 @@ export function CvStudioClient({
   ) => {
     setSavedNotice(null);
     setSavingToServer(true);
+    const requestPayload = payloadOverride ?? buildGeneratePayload(true);
+    const targetFingerprint = computeCvUnlockFingerprint({
+      standardCountry: requestPayload.standardCountry,
+      mode: requestPayload.mode,
+      templateId: requestPayload.templateId,
+      targetJobId: requestPayload.targetJobId,
+      targetProgramSlug: requestPayload.targetProgramSlug,
+      cvLanguage: requestPayload.cvLanguage,
+      fullName: requestPayload.fullName,
+      email: requestPayload.email,
+      phone: requestPayload.phone,
+      location: requestPayload.location,
+      headline: requestPayload.headline,
+      summary: requestPayload.summary,
+      experiences: requestPayload.experiences,
+      education: requestPayload.education,
+      skills: requestPayload.skills,
+      certifications: requestPayload.certifications,
+      languages: requestPayload.languages,
+      programMeta: requestPayload.programMeta,
+    });
     try {
       const res = await fetch("/api/v1/cv/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payloadOverride ?? buildGeneratePayload(true)),
+        body: JSON.stringify(requestPayload),
       });
       const payload = await res.json();
       if (res.status === 402 || payload?.error?.code === "PAYMENT_REQUIRED") {
         setCreditsRemaining(0);
+        setHasAllAccessPass(false);
+        setUnlockedFingerprints((prev) =>
+          prev.filter((fp) => fp !== targetFingerprint)
+        );
+        if (!payEmail && email) {
+          setPayEmail(email);
+        }
+        setPayError(null);
         setShowPaywallModal(true);
         return false;
       }
       if (payload.success) {
-        setExportUnlocked(true);
-        if (typeof payload.data?.remainingCredits === "number") {
-          setCreditsRemaining(payload.data.remainingCredits);
+        const resolvedFp =
+          typeof payload.data?.unlockedFingerprint === "string" &&
+          payload.data.unlockedFingerprint.length > 0
+            ? payload.data.unlockedFingerprint
+            : targetFingerprint;
+        flushSync(() => {
+          setTamperLocked(false);
+          setIsPrintAttemptLocked(false);
+          setUnlockedFingerprints((prev) =>
+            prev.includes(resolvedFp) ? prev : [...prev, resolvedFp]
+          );
+          if (typeof payload.data?.remainingCredits === "number") {
+            setCreditsRemaining(payload.data.remainingCredits);
+          }
+          if (typeof payload.data?.hasAllAccessPass === "boolean") {
+            setHasAllAccessPass(payload.data.hasAllAccessPass);
+          }
+        });
+        if (typeof document !== "undefined") {
+          document.body.setAttribute("data-cv-export-locked", "false");
         }
         setSavedNotice(
           isEn
@@ -860,6 +970,18 @@ export function CvStudioClient({
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
+    const paymentCancelled = params.get("payment_cancelled");
+    if (paymentRef || paymentCancelled) {
+      params.delete("payment_ref");
+      params.delete("payment_cancelled");
+      const cleanedQuery = params.toString();
+      const cleanedUrl = `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`;
+      try {
+        window.history.replaceState(null, "", cleanedUrl);
+      } catch {
+        // Ignore history errors in restricted environments
+      }
+    }
     if (!paymentRef) return;
 
     let active = true;
@@ -989,14 +1111,19 @@ export function CvStudioClient({
           );
           return;
         }
-        if (result.status === "paid" || result.unlocked) {
+        if (result.status === "paid" && result.unlocked) {
           try {
             window.localStorage.removeItem(CV_DRAFT_STORAGE_KEY);
           } catch {
             // Ignore
           }
-          setExportUnlocked(true);
           await executePaidExport(restoredOverride, false);
+        } else if (result.status === "paid") {
+          setSavedNotice(
+            isEn
+              ? `Payment (${result.referenceCode}) is bound to another browser session or account. Sign in with the purchasing email.`
+              : `Ce paiement (${result.referenceCode}) est lié à une autre session ou un autre compte. Connecte-toi avec l'e-mail utilisé lors du paiement.`
+          );
         } else if (result.status === "pending") {
           setSavedNotice(
             isEn
@@ -1022,17 +1149,40 @@ export function CvStudioClient({
 
   useEffect(() => {
     if (typeof document === "undefined") return;
+    let isAdjustingAttr = false;
     document.body.setAttribute(
       "data-cv-export-locked",
-      exportUnlocked ? "false" : "true"
+      isCurrentCvUnlocked ? "false" : "true"
     );
+
+    if (isCurrentCvUnlocked || typeof MutationObserver === "undefined") {
+      return () => {
+        document.body.removeAttribute("data-cv-export-locked");
+      };
+    }
+
+    const observer = new MutationObserver(() => {
+      if (isAdjustingAttr) return;
+      if (document.body.getAttribute("data-cv-export-locked") !== "true") {
+        isAdjustingAttr = true;
+        document.body.setAttribute("data-cv-export-locked", "true");
+        isAdjustingAttr = false;
+        handleWatermarkTamper();
+      }
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-cv-export-locked"],
+    });
+
     return () => {
+      observer.disconnect();
       document.body.removeAttribute("data-cv-export-locked");
     };
-  }, [exportUnlocked]);
+  }, [isCurrentCvUnlocked, handleWatermarkTamper]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || exportUnlocked) {
+    if (typeof window === "undefined" || isCurrentCvUnlocked) {
       return;
     }
 
@@ -1052,7 +1202,8 @@ export function CvStudioClient({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+      const lowerKey = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && (lowerKey === "p" || lowerKey === "s")) {
         event.preventDefault();
         event.stopPropagation();
         if (!payEmail && email) {
@@ -1090,10 +1241,13 @@ export function CvStudioClient({
         printMediaQuery.removeEventListener("change", handleMediaChange);
       }
     };
-  }, [exportUnlocked, payEmail, email]);
+  }, [isCurrentCvUnlocked, payEmail, email]);
 
   const handleFinalGenerateAndExport = async () => {
-    if (exportUnlocked) {
+    if (isCurrentCvUnlocked) {
+      if (typeof document !== "undefined") {
+        document.body.setAttribute("data-cv-export-locked", "false");
+      }
       trackClientEvent("cv_exported", {
         category: "cv",
         metadata: {
@@ -1161,7 +1315,11 @@ export function CvStudioClient({
         window.location.assign(json.data.checkoutUrl);
         return;
       }
-      if (json.success) {
+      if (
+        json.success &&
+        json.data?.unlocked === true &&
+        json.data?.order?.status === "paid"
+      ) {
         setShowPaywallModal(false);
         if (payPlan === "monthly_pass" || payPlan === "horizon_pass") {
           setHasAllAccessPass(true);
@@ -1178,6 +1336,12 @@ export function CvStudioClient({
           setCreditsRemaining((prev) => prev + cvSingleTariff.creditsGranted);
         }
         await executePaidExport(undefined, true);
+      } else if (json.success) {
+        setPayError(
+          isEn
+            ? "Payment is awaiting confirmation. Please complete checkout first."
+            : "Le paiement est en attente de confirmation. Finalise d'abord le règlement."
+        );
       } else {
         setPayError(
           json.error?.message ||
@@ -1194,7 +1358,7 @@ export function CvStudioClient({
   };
 
   const handleCopyLetter = async () => {
-    if (!exportUnlocked) {
+    if (!isCurrentCvUnlocked) {
       await handleFinalGenerateAndExport();
       return;
     }
@@ -1231,7 +1395,10 @@ export function CvStudioClient({
             : ["availability"];
 
   return (
-    <div className="min-w-0 max-w-full space-y-8">
+    <div
+      data-cv-export-locked={isCurrentCvUnlocked ? "false" : "true"}
+      className="min-w-0 max-w-full space-y-8"
+    >
       {/* Règle d'impression exacte A4 ou Lettre US sans marges parasites */}
       <style>{`@media print { @page { size: ${
         spec.pageSize === "A4" ? "A4" : "letter"
@@ -2257,7 +2424,7 @@ export function CvStudioClient({
           <div className="space-y-2.5 border-t border-slate-100 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
               <span>
-                {exportUnlocked
+                {isCurrentCvUnlocked
                   ? isEn
                     ? "PDF export & cover letter unlocked"
                     : "Export PDF & lettre débloqués"
@@ -2281,7 +2448,7 @@ export function CvStudioClient({
               disabled={savingToServer}
               className="inline-flex min-h-[58px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#0F766E] disabled:opacity-60"
             >
-              {exportUnlocked ? (
+              {isCurrentCvUnlocked ? (
                 <Printer className="h-5 w-5" aria-hidden="true" />
               ) : (
                 <Lock className="h-5 w-5" aria-hidden="true" />
@@ -2291,7 +2458,7 @@ export function CvStudioClient({
                   ? isEn
                     ? "Generating your resume..."
                     : "Génération du CV en cours..."
-                  : exportUnlocked
+                  : isCurrentCvUnlocked
                     ? isEn
                       ? "Save as clean PDF"
                       : "Télécharger en PDF (Sans filigrane)"
@@ -2525,13 +2692,13 @@ export function CvStudioClient({
                 disabled={savingToServer}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
               >
-                {exportUnlocked ? (
+                {isCurrentCvUnlocked ? (
                   <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
                   <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
                 <span>
-                  {exportUnlocked
+                  {isCurrentCvUnlocked
                     ? isEn
                       ? "Save as PDF"
                       : "Enregistrer en PDF"
@@ -2545,43 +2712,56 @@ export function CvStudioClient({
 
           {/* Feuille CV Rendue (Format imprimable A4 / Lettre US, protégée desktop & mobile tant que non payé) */}
           <div
+            data-cv-export-locked={isCurrentCvUnlocked ? "false" : "true"}
             onCopy={(e) => {
-              if (!exportUnlocked) e.preventDefault();
+              if (!isCurrentCvUnlocked) e.preventDefault();
+            }}
+            onCut={(e) => {
+              if (!isCurrentCvUnlocked) e.preventDefault();
+            }}
+            onDragStart={(e) => {
+              if (!isCurrentCvUnlocked) e.preventDefault();
             }}
             onContextMenu={(e) => {
-              if (!exportUnlocked) e.preventDefault();
+              if (!isCurrentCvUnlocked) e.preventDefault();
             }}
             className={`cv-print-container relative min-w-0 w-full max-w-full overflow-hidden ${
-              exportUnlocked ? "" : "cv-print-locked select-none"
+              isCurrentCvUnlocked ? "" : "cv-print-locked select-none"
             }`}
           >
-            {!exportUnlocked && (
-              <>
-                <p className="cv-print-locked-notice">
-                  {isEn
-                    ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
-                    : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
-                </p>
-                <div
-                  aria-hidden="true"
-                  className="no-print pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around overflow-hidden rounded-2xl py-6"
-                >
-                  {[0, 1, 2].map((band) => (
-                    <div
-                      key={band}
-                      className="max-w-[90%] -rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-4 py-2 text-center shadow-sm backdrop-blur-[1px] sm:px-6 sm:py-2.5"
-                    >
-                      <p className="text-[11px] font-extrabold tracking-widest text-[#0F2A4A] uppercase sm:text-xs">
-                        {isEn
-                          ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
-                          : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </>
+            {!isCurrentCvUnlocked && (
+              <p className="cv-print-locked-notice">
+                {isEn
+                  ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
+                  : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
+              </p>
             )}
-            {(exportUnlocked || !isPrintAttemptLocked) && (
+            {tamperLocked && !isCurrentCvUnlocked && (
+              <div className="no-print flex flex-col items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center">
+                <p className="text-sm font-bold text-amber-950">
+                  {isEn
+                    ? "Preview locked because the protection watermark was altered. Complete payment to unlock a clean PDF."
+                    : "Aperçu verrouillé suite à une modification du filigrane de protection. Effectue le paiement pour débloquer ton CV sans filigrane."}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTamperLocked(false)}
+                    className="rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                  >
+                    {isEn ? "Restore watermarked preview" : "Réafficher l'aperçu filigrané"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPaywallModal(true)}
+                    className="rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                  >
+                    {isEn ? "Unlock clean PDF" : "Débloquer le PDF propre"}
+                  </button>
+                </div>
+              </div>
+            )}
+            {(isCurrentCvUnlocked || (!isPrintAttemptLocked && !tamperLocked)) && (
               <CvSheetRenderer
                 templateId={activeTemplateId}
                 standardCountry={standardCountry}
@@ -2591,6 +2771,8 @@ export function CvStudioClient({
                 density={density}
                 targetPages={targetPages}
                 isVisible={mobilePanel === "preview"}
+                isWatermarked={!isCurrentCvUnlocked}
+                onWatermarkTamper={handleWatermarkTamper}
                 onLayoutStatsChange={setLayoutStats}
                 fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
                 headline={generated.optimizedHeadline}
@@ -2625,13 +2807,13 @@ export function CvStudioClient({
                 onClick={handleCopyLetter}
                 className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2A4A] hover:bg-slate-200"
               >
-                {exportUnlocked ? (
+                {isCurrentCvUnlocked ? (
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>
-                  {!exportUnlocked
+                  {!isCurrentCvUnlocked
                     ? isEn
                       ? "Unlock full letter"
                       : "Débloquer la lettre complète"
@@ -2645,7 +2827,7 @@ export function CvStudioClient({
                 </span>
               </button>
             </div>
-            {exportUnlocked ? (
+            {isCurrentCvUnlocked ? (
               <pre className="min-w-0 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-[#FAF9F6] p-3.5 font-sans text-xs leading-relaxed text-slate-700 sm:p-4">
                 {generated.coverLetter}
               </pre>
@@ -2719,13 +2901,13 @@ export function CvStudioClient({
                   onClick={handleFinalGenerateAndExport}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white"
                 >
-                  {exportUnlocked ? (
+                  {isCurrentCvUnlocked ? (
                     <Printer className="h-4 w-4" aria-hidden="true" />
                   ) : (
                     <Lock className="h-4 w-4" aria-hidden="true" />
                   )}
                   <span>
-                    {exportUnlocked
+                    {isCurrentCvUnlocked
                       ? isEn
                         ? "Save as PDF"
                         : "Enregistrer en PDF"
@@ -2746,43 +2928,56 @@ export function CvStudioClient({
             </div>
 
             <div
+              data-cv-export-locked={isCurrentCvUnlocked ? "false" : "true"}
               onCopy={(e) => {
-                if (!exportUnlocked) e.preventDefault();
+                if (!isCurrentCvUnlocked) e.preventDefault();
+              }}
+              onCut={(e) => {
+                if (!isCurrentCvUnlocked) e.preventDefault();
+              }}
+              onDragStart={(e) => {
+                if (!isCurrentCvUnlocked) e.preventDefault();
               }}
               onContextMenu={(e) => {
-                if (!exportUnlocked) e.preventDefault();
+                if (!isCurrentCvUnlocked) e.preventDefault();
               }}
-              className={`relative min-w-0 w-full max-w-full overflow-hidden ${
-                exportUnlocked ? "" : "cv-print-locked select-none"
+              className={`cv-print-container relative min-w-0 w-full max-w-full overflow-hidden ${
+                isCurrentCvUnlocked ? "" : "cv-print-locked select-none"
               }`}
             >
-              {!exportUnlocked && (
-                <>
-                  <p className="cv-print-locked-notice">
-                    {isEn
-                      ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
-                      : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
-                  </p>
-                  <div
-                    aria-hidden="true"
-                    className="no-print pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around py-6"
-                  >
-                    {[0, 1, 2].map((band) => (
-                      <div
-                        key={band}
-                        className="max-w-[90%] -rotate-12 rounded-2xl border-2 border-[#0F2A4A]/25 bg-white/85 px-4 py-2 text-center shadow-sm sm:px-6 sm:py-2.5"
-                      >
-                        <p className="text-[11px] font-extrabold tracking-widest text-[#0F2A4A] uppercase sm:text-xs">
-                          {isEn
-                            ? "NICHOT PREVIEW · UNLOCK AT FINAL STEP"
-                            : "APERÇU NICHOT · DÉBLOQUER À L'ÉTAPE FINALE"}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </>
+              {!isCurrentCvUnlocked && (
+                <p className="cv-print-locked-notice">
+                  {isEn
+                    ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
+                    : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
+                </p>
               )}
-              {(exportUnlocked || !isPrintAttemptLocked) && (
+              {tamperLocked && !isCurrentCvUnlocked && (
+                <div className="no-print flex flex-col items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center">
+                  <p className="text-sm font-bold text-amber-950">
+                    {isEn
+                      ? "Preview locked because the protection watermark was altered. Complete payment to unlock a clean PDF."
+                      : "Aperçu verrouillé suite à une modification du filigrane de protection. Effectue le paiement pour débloquer ton CV sans filigrane."}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTamperLocked(false)}
+                      className="rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                    >
+                      {isEn ? "Restore watermarked preview" : "Réafficher l'aperçu filigrané"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPaywallModal(true)}
+                      className="rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E]"
+                    >
+                      {isEn ? "Unlock clean PDF" : "Débloquer le PDF propre"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {(isCurrentCvUnlocked || (!isPrintAttemptLocked && !tamperLocked)) && (
                 <CvSheetRenderer
                   templateId={activeTemplateId}
                   standardCountry={standardCountry}
@@ -2792,6 +2987,8 @@ export function CvStudioClient({
                   density={density}
                   targetPages={targetPages}
                   isVisible={fullscreenPreview}
+                  isWatermarked={!isCurrentCvUnlocked}
+                  onWatermarkTamper={handleWatermarkTamper}
                   fullName={fullName || (isEn ? "Your Name" : "Ton Nom")}
                   headline={generated.optimizedHeadline}
                   email={email}

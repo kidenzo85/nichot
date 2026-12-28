@@ -6,7 +6,10 @@ import {
   grantOrderEntitlements,
   resolveProductQuote,
 } from "@/lib/checkout-fulfillment";
-import { appendGuestEntitlementCookie } from "@/lib/entitlements";
+import {
+  appendGuestEntitlementCookie,
+  appendPendingCheckoutCookie,
+} from "@/lib/entitlements";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import {
   createPaypalOrder,
@@ -17,6 +20,7 @@ import {
   createSaspayCheckoutSession,
   getPaymentMode,
   getSaspayApiKey,
+  isPaymentSimulationAllowed,
 } from "@/lib/saspay";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { OrderRecord } from "@/types/domain";
@@ -85,7 +89,11 @@ export async function POST(request: Request) {
     const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const paymentMode = getPaymentMode();
-    const isZeroCostOffer = quote.amountEur === 0 && quote.amountXaf === 0;
+    const isZeroCostOffer =
+      quote.amountEur === 0 &&
+      quote.amountXaf === 0 &&
+      (parsed.data.productType === "program_pack" ||
+        parsed.data.productType === "opportunity_pack");
     const returnPath = sanitizeReturnPath(parsed.data.returnPath);
     const checkoutLocale =
       parsed.data.locale ??
@@ -146,6 +154,7 @@ export async function POST(request: Request) {
         };
 
         await createOrder(order);
+        await appendPendingCheckoutCookie(order.referenceCode);
 
         await recordServerAnalyticsEvent({
           request,
@@ -180,7 +189,7 @@ export async function POST(request: Request) {
         );
       }
 
-      if (paymentMode !== "simulation") {
+      if (paymentMode !== "simulation" || !isPaymentSimulationAllowed()) {
         return apiError(
           "PAYMENT_GATEWAY_NOT_CONFIGURED",
           "Passerelle PayPal non configurée sur le serveur.",
@@ -247,6 +256,7 @@ export async function POST(request: Request) {
         };
 
         await createOrder(order);
+        await appendPendingCheckoutCookie(order.referenceCode);
 
         await recordServerAnalyticsEvent({
           request,
@@ -286,11 +296,21 @@ export async function POST(request: Request) {
       }
     }
 
-    if (!isZeroCostOffer && parsed.data.paymentMethod === "simulation" && paymentMode !== "simulation") {
+    if (
+      !isZeroCostOffer &&
+      (paymentMode !== "simulation" || !isPaymentSimulationAllowed())
+    ) {
+      if (parsed.data.paymentMethod === "simulation") {
+        return apiError(
+          "FORBIDDEN",
+          "Le mode simulation n'est pas autorisé lorsque les paiements réels sont activés.",
+          403
+        );
+      }
       return apiError(
-        "FORBIDDEN",
-        "Le mode simulation n'est pas autorisé lorsque les paiements réels sont activés.",
-        403
+        "PAYMENT_GATEWAY_NOT_CONFIGURED",
+        "Passerelle de paiement non configurée sur le serveur.",
+        503
       );
     }
 
@@ -312,8 +332,11 @@ export async function POST(request: Request) {
     };
 
     await createOrder(order);
-    await grantOrderEntitlements(order);
-    await appendGuestEntitlementCookie(order.referenceCode);
+    await appendPendingCheckoutCookie(order.referenceCode);
+    const grantedToAccount = await grantOrderEntitlements(order);
+    if (!grantedToAccount || !session) {
+      await appendGuestEntitlementCookie(order.referenceCode);
+    }
 
     await recordServerAnalyticsEvent({
       request,
