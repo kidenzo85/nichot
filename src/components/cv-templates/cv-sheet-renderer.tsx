@@ -457,7 +457,7 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
   );
 
   const paper = getPaperMetrics(pageSize);
-  const watermarkUid = useId().replace(/:/g, "");
+  const watermarkUid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   const initialPlan = useMemo(
     () =>

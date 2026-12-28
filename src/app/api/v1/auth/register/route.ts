@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       experienceYears: parsed.data.experienceYears,
       languages: parsed.data.languages,
       cvCredits: 0,
-      hasAllAccessPass: isInitialSuperAdmin,
+      hasAllAccessPass: false,
       unlockedProgramSlugs: [],
       emailVerified: false,
       emailVerifiedAt: null,

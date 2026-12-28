@@ -81,9 +81,10 @@ export async function CvStudioView({
     : null;
   const initialAccess = {
     canExportCv: Boolean(entitlements?.canExportCv),
-    hasAllAccessPass: Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin),
+    hasAllAccessPass: Boolean(entitlements?.hasAllAccessPass),
     cvCredits: entitlements?.cvCreditsRemaining ?? 0,
     isLoggedIn: Boolean(userRecord),
+    isAdmin: Boolean(entitlements?.isAdmin),
     unlockedFingerprints,
   };
 

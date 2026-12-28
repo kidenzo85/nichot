@@ -75,6 +75,7 @@ interface CvAccessSeed {
   hasAllAccessPass: boolean;
   cvCredits: number;
   isLoggedIn: boolean;
+  isAdmin?: boolean;
   unlockedFingerprints?: string[];
 }
 
@@ -193,6 +194,7 @@ export function CvStudioClient({
     hasAllAccessPass: false,
     cvCredits: 0,
     isLoggedIn: false,
+    isAdmin: false,
     unlockedFingerprints: [],
   },
   pricing = DEFAULT_PLATFORM_PRICING,
@@ -297,6 +299,8 @@ export function CvStudioClient({
     initialAccess.unlockedFingerprints ?? []
   );
   const [tamperLocked, setTamperLocked] = useState<boolean>(false);
+  const [adminUnlockOverride, setAdminUnlockOverride] = useState<boolean>(false);
+  const [visitorTestMode, setVisitorTestMode] = useState<boolean>(false);
   const [isPrintAttemptLocked, setIsPrintAttemptLocked] = useState<boolean>(false);
   const [showPaywallModal, setShowPaywallModal] = useState(false);
   const [payPlan, setPayPlan] = useState<
@@ -429,9 +433,13 @@ export function CvStudioClient({
     ]
   );
 
+  const hasRealUnlock =
+    hasAllAccessPass || unlockedFingerprints.includes(currentFingerprint);
+
   const isCurrentCvUnlocked =
     !tamperLocked &&
-    (hasAllAccessPass || unlockedFingerprints.includes(currentFingerprint));
+    !visitorTestMode &&
+    ((Boolean(initialAccess.isAdmin) && adminUnlockOverride) || hasRealUnlock);
 
   const handleWatermarkTamper = useCallback(() => {
     flushSync(() => {
@@ -826,6 +834,9 @@ export function CvStudioClient({
       languages: overrideFields?.languages ?? languages,
       programMeta: overrideFields?.programMeta ?? programMeta,
       saveAndUnlockExport,
+      adminBypass: Boolean(
+        initialAccess.isAdmin && adminUnlockOverride && !visitorTestMode
+      ),
     };
   };
 
@@ -925,10 +936,13 @@ export function CvStudioClient({
             : targetFingerprint;
         flushSync(() => {
           setTamperLocked(false);
+          setVisitorTestMode(false);
           setIsPrintAttemptLocked(false);
-          setUnlockedFingerprints((prev) =>
-            prev.includes(resolvedFp) ? prev : [...prev, resolvedFp]
-          );
+          if (!payload.data?.usedAdminBypass) {
+            setUnlockedFingerprints((prev) =>
+              prev.includes(resolvedFp) ? prev : [...prev, resolvedFp]
+            );
+          }
           if (typeof payload.data?.remainingCredits === "number") {
             setCreditsRemaining(payload.data.remainingCredits);
           }
@@ -1259,7 +1273,7 @@ export function CvStudioClient({
       return;
     }
 
-    if (!hasAllAccessPass && creditsRemaining <= 0) {
+    if (visitorTestMode || (!hasAllAccessPass && creditsRemaining <= 0)) {
       if (!payEmail && email) {
         setPayEmail(email);
       }
@@ -1403,6 +1417,54 @@ export function CvStudioClient({
       <style>{`@media print { @page { size: ${
         spec.pageSize === "A4" ? "A4" : "letter"
       } portrait; margin: 0; } }`}</style>
+
+      {initialAccess.isAdmin && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-300 bg-slate-100/80 px-4 py-3 text-xs text-[#0F2A4A]">
+          <div className="flex items-center gap-2 font-bold">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F2A4A]" aria-hidden="true" />
+            <span>
+              {isCurrentCvUnlocked
+                ? isEn
+                  ? "Admin Mode: clean PDF export manually unlocked."
+                  : "Mode Admin : export PDF sans filigrane activé manuellement."
+                : isEn
+                  ? "Admin Mode: visitor watermark & payment lock active by default."
+                  : "Mode Admin : aperçu client filigrané et paiement requis par défaut."}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isCurrentCvUnlocked ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminUnlockOverride(false);
+                  setVisitorTestMode(true);
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-[#0F2A4A] hover:bg-slate-50"
+              >
+                {isEn
+                  ? "Test in visitor mode (watermark)"
+                  : "Tester en mode visiteur (filigrane)"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTamperLocked(false);
+                  setVisitorTestMode(false);
+                  setAdminUnlockOverride(true);
+                  setShowPaywallModal(false);
+                }}
+                className="rounded-xl bg-[#0F2A4A] px-3 py-1.5 font-bold text-white hover:bg-[#1E3A5F]"
+              >
+                {isEn
+                  ? "Enable Admin unlock (no payment)"
+                  : "Activer déblocage Admin (sans paiement)"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ÉTAPE 1 & 2 : Choix du mode, Pays / Offre / Programme & Modèles */}
       <section className="no-print min-w-0 max-w-full space-y-6 overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-7">
@@ -2428,11 +2490,11 @@ export function CvStudioClient({
                   ? isEn
                     ? "PDF export & cover letter unlocked"
                     : "Export PDF & lettre débloqués"
-                  : hasAllAccessPass
+                  : !visitorTestMode && hasAllAccessPass
                     ? isEn
                       ? "Horizon All-Access Pass active"
                       : "Pass Horizon Tout-Accès actif"
-                    : creditsRemaining > 0
+                    : !visitorTestMode && creditsRemaining > 0
                       ? isEn
                         ? `${creditsRemaining} resume credit(s) available`
                         : `${creditsRemaining} crédit(s) CV disponible(s)`
@@ -2462,7 +2524,7 @@ export function CvStudioClient({
                     ? isEn
                       ? "Save as clean PDF"
                       : "Télécharger en PDF (Sans filigrane)"
-                    : hasAllAccessPass || creditsRemaining > 0
+                    : !visitorTestMode && (hasAllAccessPass || creditsRemaining > 0)
                       ? isEn
                         ? "Generate my PDF Resume & Letter"
                         : "Générer mon CV PDF & Lettre"

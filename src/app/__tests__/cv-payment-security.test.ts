@@ -27,6 +27,7 @@ import { resetMemorySnapshotForTests } from "@/db/local-store";
 import {
   createOrder,
   createUser,
+  getUserByEmail,
   getUserById,
   listOrders,
 } from "@/db/repository";
@@ -370,5 +371,89 @@ describe("Sécurité paiements, sessions & consommation de crédits CV", () => {
       })
     );
     expect(modifiedCvRes.status).toBe(402);
+  });
+
+  it("supprime les crédits gratuits initiaux admin/démo et bloque l'admin par défaut sans adminBypass explicite", async () => {
+    const seededAdmin = await getUserByEmail("admin@nichot.com");
+    const seededDemo = await getUserByEmail("candidat@nichot.com");
+    expect(seededAdmin?.cvCredits).toBe(0);
+    expect(seededAdmin?.hasAllAccessPass).toBe(false);
+    expect(seededDemo?.cvCredits).toBe(0);
+    expect(seededDemo?.hasAllAccessPass).toBe(false);
+
+    const now = new Date().toISOString();
+    const superAdmin = await createUser({
+      ...makeUserRecord({
+        id: "sec-super-admin",
+        email: "fabricewilliam73@gmail.com",
+        fullName: "Administrateur Nichot",
+        cvCredits: 0,
+        hasAllAccessPass: false,
+      }),
+      role: "super_admin",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const ordinaryUser = await createUser(
+      makeUserRecord({
+        id: "sec-regular-user",
+        email: "regular.user@exemple.com",
+        fullName: "Utilisateur Simple",
+        cvCredits: 0,
+        hasAllAccessPass: false,
+      })
+    );
+
+    // 1. Un utilisateur simple qui forge adminBypass: true reste bloqué à 402
+    activeJar.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({
+        userId: ordinaryUser.id,
+        email: ordinaryUser.email,
+        fullName: ordinaryUser.fullName,
+        role: ordinaryUser.role,
+      })
+    );
+    const forgedRes = await cvGeneratePost(
+      new Request("http://localhost:3000/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildCvBody({ adminBypass: true })),
+      })
+    );
+    expect(forgedRes.status).toBe(402);
+
+    // 2. Le Super Admin connecté reste bloqué à 402 par défaut sans adminBypass
+    activeJar.set(
+      SESSION_COOKIE_NAME,
+      await signSessionToken({
+        userId: superAdmin.id,
+        email: superAdmin.email,
+        fullName: superAdmin.fullName,
+        role: superAdmin.role,
+      })
+    );
+    const defaultAdminRes = await cvGeneratePost(
+      new Request("http://localhost:3000/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildCvBody()),
+      })
+    );
+    expect(defaultAdminRes.status).toBe(402);
+
+    // 3. Avec adminBypass: true côté Super Admin authentifié, l'export réussit sans écrire de cookie d'empreinte
+    const explicitAdminRes = await cvGeneratePost(
+      new Request("http://localhost:3000/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildCvBody({ adminBypass: true })),
+      })
+    );
+    expect(explicitAdminRes.status).toBe(200);
+    const explicitAdminJson = await explicitAdminRes.json();
+    expect(explicitAdminJson.data.usedAdminBypass).toBe(true);
+    expect(explicitAdminJson.data.unlockedFingerprint).toBeNull();
+    expect(activeJar.get(CV_UNLOCKS_COOKIE_NAME)).toBeUndefined();
   });
 });

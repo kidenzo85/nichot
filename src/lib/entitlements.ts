@@ -235,7 +235,7 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     ])
   );
 
-  const canExportCv = isAdmin || hasAllAccessPass || cvCreditsRemaining > 0;
+  const canExportCv = hasAllAccessPass || cvCreditsRemaining > 0;
   const canApplyDirect =
     isAdmin ||
     hasAllAccessPass ||
@@ -293,19 +293,32 @@ export function hasSimulatorAccess(
 /**
  * Vérifie et consomme 1 crédit d'export CV côté serveur de manière atomique.
  * Retourne { allowed: false } si l'utilisateur n'a aucun crédit ni Pass actif.
+ * L'accès administrateur reste verrouillé par défaut sauf option explicite côté serveur.
  */
-export async function consumeCvExportEntitlement(): Promise<{
+export async function consumeCvExportEntitlement(options?: {
+  allowAdminBypass?: boolean;
+}): Promise<{
   allowed: boolean;
   remainingCredits: number | null;
   userId: string | null;
+  usedAdminBypass?: boolean;
 }> {
   const ent = await resolveViewerEntitlements();
 
-  if (ent.isAdmin || ent.hasAllAccessPass) {
+  if (ent.hasAllAccessPass) {
     return {
       allowed: true,
       remainingCredits: ent.cvCreditsRemaining,
       userId: ent.user?.id ?? null,
+    };
+  }
+
+  if (options?.allowAdminBypass === true && ent.isAdmin) {
+    return {
+      allowed: true,
+      remainingCredits: ent.cvCreditsRemaining,
+      userId: ent.user?.id ?? null,
+      usedAdminBypass: true,
     };
   }
 

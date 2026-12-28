@@ -2036,4 +2036,55 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
       window.history.replaceState(null, "", prevSearch || "/");
     }
   });
+
+  it("verrouille l'aperçu par défaut même pour un compte admin tant que le déblocage admin n'est pas activé manuellement", async () => {
+    const { container, getByRole, queryByRole } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+        initialAccess={{
+          canExportCv: false,
+          hasAllAccessPass: false,
+          cvCredits: 0,
+          isLoggedIn: true,
+          isAdmin: true,
+        }}
+      />
+    );
+
+    expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+    expect(
+      container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+    ).not.toBeNull();
+
+    fireEvent.click(
+      getByRole("button", { name: /Générer & Télécharger mon CV PDF \(Étape finale\)/i })
+    );
+    expect(getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /Activer déblocage Admin/i }));
+    await waitFor(() => {
+      expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+    });
+    expect(queryByRole("dialog")).toBeNull();
+    expect(
+      container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+    ).toBeNull();
+
+    fireEvent.click(getByRole("button", { name: /Tester en mode visiteur/i }));
+    await waitFor(() => {
+      expect(document.body.getAttribute("data-cv-export-locked")).toBe("true");
+    });
+    expect(
+      container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+    ).not.toBeNull();
+
+    fireEvent.click(
+      getByRole("button", { name: /Générer & Télécharger mon CV PDF \(Étape finale\)/i })
+    );
+    expect(getByRole("dialog")).toBeInTheDocument();
+  });
 });

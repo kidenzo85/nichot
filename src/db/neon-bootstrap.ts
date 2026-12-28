@@ -14,7 +14,7 @@ import {
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-20-v12";
+const BOOTSTRAP_VERSION = "2026-12-28-v13";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -682,7 +682,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       ) VALUES (
         'user-admin-1', ${adminEmail}, ${adminHash}, 'Administrateur Nichot', 'admin',
         'cameroun', 'canada', 'Gestionnaire Plateforme', 6,
-        ${JSON.stringify(["Français", "Anglais"])}::jsonb, 99, TRUE,
+        ${JSON.stringify(["Français", "Anglais"])}::jsonb, 0, FALSE,
         ${JSON.stringify(INITIAL_PROGRAMS.map((p) => p.slug))}::jsonb, TRUE, NOW()
       ) ON CONFLICT DO NOTHING
     `;
@@ -699,7 +699,7 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       ) VALUES (
         'user-demo-1', 'candidat@nichot.com', ${demoHash}, 'Samuel Ndongo', 'user',
         'cameroun', 'canada', 'Développeur Full-Stack & Logistique', 4,
-        ${JSON.stringify(["Français", "Anglais"])}::jsonb, 2, FALSE,
+        ${JSON.stringify(["Français", "Anglais"])}::jsonb, 0, FALSE,
         ${JSON.stringify(["canada-entree-express"])}::jsonb, TRUE, NOW()
       ) ON CONFLICT DO NOTHING
     `;
@@ -735,10 +735,36 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
 
   await sql`
     UPDATE users
-    SET role = 'super_admin', has_all_access_pass = TRUE, updated_at = NOW()
+    SET role = 'super_admin', updated_at = NOW()
     WHERE LOWER(email) = 'fabricewilliam73@gmail.com'
       AND role <> 'super_admin'
       AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super_admin')
+  `;
+
+  await sql`
+    UPDATE users u
+    SET has_all_access_pass = FALSE, updated_at = NOW()
+    WHERE u.role IN ('admin', 'super_admin')
+      AND u.has_all_access_pass = TRUE
+      AND NOT EXISTS (
+        SELECT 1 FROM orders o
+        WHERE o.status = 'paid'
+          AND (o.user_id = u.id OR LOWER(o.email) = LOWER(u.email))
+          AND o.product_type IN ('monthly_pass', 'horizon_pass')
+      )
+  `;
+
+  await sql`
+    UPDATE users u
+    SET cv_credits = 0, updated_at = NOW()
+    WHERE u.id IN ('user-admin-1', 'user-demo-1')
+      AND u.cv_credits > 0
+      AND NOT EXISTS (
+        SELECT 1 FROM orders o
+        WHERE o.status = 'paid'
+          AND (o.user_id = u.id OR LOWER(o.email) = LOWER(u.email))
+          AND o.product_type IN ('cv_single', 'cv_pro', 'monthly_pass', 'horizon_pass', 'expert_review')
+      )
   `;
 
   await sql`CREATE INDEX IF NOT EXISTS idx_jobs_active_published ON jobs (is_active, is_featured DESC, published_at DESC)`;

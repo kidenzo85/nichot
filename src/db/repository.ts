@@ -1096,7 +1096,6 @@ export async function updateUserRole(
   role: UserRole
 ): Promise<UserRecord | null> {
   const nowIso = new Date().toISOString();
-  const grantAllAccess = role === "admin" || role === "super_admin";
   if (!isNeonConfigured()) {
     const snap = readLocalSnapshot();
     const idx = snap.users.findIndex((u) => u.id === userId);
@@ -1104,7 +1103,6 @@ export async function updateUserRole(
     snap.users[idx] = {
       ...snap.users[idx],
       role,
-      ...(grantAllAccess ? { hasAllAccessPass: true } : {}),
       updatedAt: nowIso,
     };
     writeLocalSnapshot(snap);
@@ -1116,7 +1114,6 @@ export async function updateUserRole(
     .update(users)
     .set({
       role,
-      ...(grantAllAccess ? { hasAllAccessPass: true } : {}),
       updatedAt: new Date(nowIso),
     })
     .where(eq(users.id, userId));

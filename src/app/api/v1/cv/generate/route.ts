@@ -116,6 +116,7 @@ const generateCvSchema = z.object({
     })
     .optional(),
   saveAndUnlockExport: z.boolean().default(true),
+  adminBypass: z.boolean().optional(),
 });
 
 interface LlmPolishResponse {
@@ -314,10 +315,12 @@ export async function POST(request: Request) {
       });
 
       const alreadyUnlockedFps = await getUnlockedCvFingerprintsFromCookie();
+      const allowAdminBypass = parsed.data.adminBypass === true;
       let entitlement: {
         allowed: boolean;
         remainingCredits: number | null;
         userId: string | null;
+        usedAdminBypass?: boolean;
       };
 
       if (alreadyUnlockedFps.includes(unlockedFingerprint)) {
@@ -328,7 +331,7 @@ export async function POST(request: Request) {
           userId: viewer?.user?.id ?? null,
         };
       } else {
-        entitlement = await consumeCvExportEntitlement();
+        entitlement = await consumeCvExportEntitlement({ allowAdminBypass });
       }
 
       if (!entitlement.allowed) {
@@ -339,7 +342,9 @@ export async function POST(request: Request) {
         );
       }
 
-      await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
+      if (!entitlement.usedAdminBypass) {
+        await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
+      }
 
       if (parsed.data.autoOptimize !== false) {
         const llmPatch = await tryOptionalLlmPolish({
@@ -412,7 +417,8 @@ export async function POST(request: Request) {
           language: generated.language,
         },
         remainingCredits: entitlement.remainingCredits,
-        unlockedFingerprint,
+        unlockedFingerprint: entitlement.usedAdminBypass ? null : unlockedFingerprint,
+        usedAdminBypass: Boolean(entitlement.usedAdminBypass),
       });
     }
 
