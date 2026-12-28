@@ -4,6 +4,7 @@ import {
   getAnalyticsDashboardData,
   getPlatformPricingConfig,
   getPlatformStats,
+  getSupportSettings,
   getSyncSettings,
   getUserById,
   listOpportunities,
@@ -78,6 +79,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
     recentOrders,
     rawUsers,
     pricing,
+    supportSettings,
     programs,
     opportunities,
     initialFirstPartyAnalytics,
@@ -90,6 +92,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
     listRecentOrders(20),
     isSuperAdmin ? listUsers() : Promise.resolve([]),
     getPlatformPricingConfig({ bypassCache: true }),
+    getSupportSettings({ bypassCache: true }),
     listPrograms(undefined, { bypassCache: true }),
     listOpportunities({}, { bypassCache: true }),
     getAnalyticsDashboardData({
@@ -152,8 +155,8 @@ export async function AdminView({ locale }: { locale: Locale }) {
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {isEn
-            ? "Track visits and actions, manage automatic sync intervals, platform pricing, bilingual jobs or guides, and revenue."
-            : "Analyse les visites et actions, pilote la fréquence de mise à jour automatique, configure les tarifs, publie des offres ou articles et suis les revenus."}
+            ? "Track visits and actions, manage automatic sync intervals, platform pricing, WhatsApp support, bilingual jobs or guides, and revenue."
+            : "Analyse les visites et actions, pilote la fréquence de mise à jour automatique, configure les tarifs et le support WhatsApp, publie des offres ou articles et suis les revenus."}
         </p>
       </header>
 
@@ -178,6 +181,7 @@ export async function AdminView({ locale }: { locale: Locale }) {
         }}
         initialOrders={recentOrders}
         initialPricing={pricing}
+        initialSupport={supportSettings}
         initialAnalytics={initialAnalytics}
         initialProgramPricing={programs.map((p) => ({
           id: p.id,

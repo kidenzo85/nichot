@@ -9,12 +9,13 @@ import { INITIAL_MULTINATIONAL_ALERTS } from "./seed-multinationals";
 import { INITIAL_OPPORTUNITIES } from "./seed-opportunities";
 import { resolveJobContactEmail } from "@/lib/job-email";
 import { cloneDefaultPlatformPricing } from "@/lib/pricing-defaults";
+import { cloneDefaultSupportSettings } from "@/lib/support-config";
 import {
   inferEligibleProgramSlugs,
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-28-v14";
+const BOOTSTRAP_VERSION = "2026-12-28-v15";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -534,6 +535,50 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       'default',
       ${JSON.stringify(defaultPricing.products)}::jsonb,
       ${JSON.stringify(defaultPricing.exchangeRates)}::jsonb,
+      NULL
+    )
+    ON CONFLICT (id) DO NOTHING
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS support_settings (
+      id TEXT PRIMARY KEY,
+      whatsapp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      whatsapp_phone TEXT NOT NULL DEFAULT '',
+      support_team_name_fr TEXT NOT NULL DEFAULT 'Support Nichot',
+      support_team_name_en TEXT NOT NULL DEFAULT 'Nichot Support',
+      response_time_label_fr TEXT NOT NULL DEFAULT 'Réponse rapide (Lun-Sam, 8h-20h)',
+      response_time_label_en TEXT NOT NULL DEFAULT 'Fast reply (Mon-Sat, 8am-8pm)',
+      welcome_message_fr TEXT NOT NULL,
+      welcome_message_en TEXT NOT NULL,
+      default_prefill_fr TEXT NOT NULL,
+      default_prefill_en TEXT NOT NULL,
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  const defaultSupport = cloneDefaultSupportSettings();
+  await sql`
+    INSERT INTO support_settings (
+      id, whatsapp_enabled, whatsapp_phone,
+      support_team_name_fr, support_team_name_en,
+      response_time_label_fr, response_time_label_en,
+      welcome_message_fr, welcome_message_en,
+      default_prefill_fr, default_prefill_en, updated_by
+    )
+    VALUES (
+      'default',
+      ${defaultSupport.whatsappEnabled},
+      ${defaultSupport.whatsappPhone},
+      ${defaultSupport.supportTeamNameFr},
+      ${defaultSupport.supportTeamNameEn},
+      ${defaultSupport.responseTimeLabelFr},
+      ${defaultSupport.responseTimeLabelEn},
+      ${defaultSupport.welcomeMessageFr},
+      ${defaultSupport.welcomeMessageEn},
+      ${defaultSupport.defaultPrefillFr},
+      ${defaultSupport.defaultPrefillEn},
       NULL
     )
     ON CONFLICT (id) DO NOTHING

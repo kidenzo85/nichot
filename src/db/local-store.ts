@@ -14,6 +14,7 @@ import type {
   OrderRecord,
   PlatformPricingConfig,
   ProcedureProgressRecord,
+  SupportSettingsRecord,
   SyncLogRecord,
   SyncSettingsRecord,
   UserRecord,
@@ -28,6 +29,10 @@ import {
   cloneDefaultPlatformPricing,
   normalizePricingConfig,
 } from "@/lib/pricing-defaults";
+import {
+  cloneDefaultSupportSettings,
+  normalizeSupportSettings,
+} from "@/lib/support-config";
 
 export interface LocalDbSnapshot {
   countries: CountryRecord[];
@@ -45,6 +50,7 @@ export interface LocalDbSnapshot {
   syncSettings: SyncSettingsRecord;
   syncLogs: SyncLogRecord[];
   pricingSettings?: PlatformPricingConfig;
+  supportSettings?: SupportSettingsRecord;
 }
 
 function getLocalDbPath(): string {
@@ -168,6 +174,7 @@ export function createInitialSnapshot(): LocalDbSnapshot {
       updatedAt: nowIso,
     },
     pricingSettings: cloneDefaultPlatformPricing(),
+    supportSettings: cloneDefaultSupportSettings(),
     syncLogs: [
       {
         id: "sync-init-1",
@@ -349,6 +356,7 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       !parsed.syncSettings?.nextWeeklySyncAt;
 
     const pricingSettingsMigrated = !parsed.pricingSettings;
+    const supportSettingsMigrated = !parsed.supportSettings;
     let oppPricingMigrated = false;
     oMerge.merged = oMerge.merged.map((opp) => {
       if (
@@ -381,7 +389,8 @@ export function readLocalSnapshot(): LocalDbSnapshot {
       jobAppsMigrated ||
       analyticsEventsMigrated ||
       weeklySettingsMigrated ||
-      pricingSettingsMigrated
+      pricingSettingsMigrated ||
+      supportSettingsMigrated
     ) {
       parsed.countries = cMerge.merged;
       parsed.programs = pMerge.merged;
@@ -400,6 +409,11 @@ export function readLocalSnapshot(): LocalDbSnapshot {
         parsed.pricingSettings = cloneDefaultPlatformPricing();
       } else {
         parsed.pricingSettings = normalizePricingConfig(parsed.pricingSettings);
+      }
+      if (!parsed.supportSettings) {
+        parsed.supportSettings = cloneDefaultSupportSettings();
+      } else {
+        parsed.supportSettings = normalizeSupportSettings(parsed.supportSettings);
       }
       if (parsed.syncSettings && weeklySettingsMigrated) {
         const nowIso = new Date().toISOString();

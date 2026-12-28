@@ -9,10 +9,17 @@ import { VisitorCountryProvider } from "@/components/visitor-country-provider";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { SiteFooter } from "@/components/site-footer";
-import { getPlatformPricingConfig, getSyncSettings, getUserById } from "@/db/repository";
+import { WhatsAppSupportWidget } from "@/components/whatsapp-support-widget";
+import {
+  getPlatformPricingConfig,
+  getSupportSettings,
+  getSyncSettings,
+  getUserById,
+} from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import { formatRelativeMinutes } from "@/lib/currency";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { cloneDefaultSupportSettings } from "@/lib/support-config";
 import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import { SEO_KEYWORDS_BY_LOCALE } from "@/lib/i18n/keywords";
 import { buildLanguageAlternates } from "@/lib/i18n/routes";
@@ -80,13 +87,21 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [locale, syncSettings, pricingConfig, sessionResult, detectedVisitor] = await Promise.all([
+  const [
+    locale,
+    syncSettings,
+    pricingConfig,
+    supportSettings,
+    sessionResult,
+    detectedVisitor,
+  ] = await Promise.all([
     getRequestLocale(),
     getSyncSettings().catch(() => ({
       intervalMinutes: 15,
       lastSyncAt: new Date().toISOString(),
     })),
     getPlatformPricingConfig().catch(() => DEFAULT_PLATFORM_PRICING),
+    getSupportSettings().catch(() => cloneDefaultSupportSettings()),
     getCurrentSession()
       .then(async (session) => {
         if (!session) return { session: null, sessionUser: null };
@@ -134,6 +149,7 @@ export default async function RootLayout({
                 lastSyncLabel={lastSyncLabel}
                 userRole={effectiveRole}
               />
+              <WhatsAppSupportWidget config={supportSettings} />
               <MobileBottomNav />
             </CurrencyProvider>
           </VisitorCountryProvider>

@@ -394,6 +394,22 @@ export interface PlatformPricingConfig {
   updatedAt: string;
 }
 
+export interface SupportSettingsRecord {
+  id: string;
+  whatsappEnabled: boolean;
+  whatsappPhone: string;
+  supportTeamNameFr: string;
+  supportTeamNameEn: string;
+  responseTimeLabelFr: string;
+  responseTimeLabelEn: string;
+  welcomeMessageFr: string;
+  welcomeMessageEn: string;
+  defaultPrefillFr: string;
+  defaultPrefillEn: string;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
 export interface OrderRecord {
   id: string;
   userId: string | null;

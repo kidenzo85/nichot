@@ -25,6 +25,7 @@ import {
   orders,
   pricingSettings,
   procedureProgress,
+  supportSettings,
   syncLogs,
   syncSettings,
   users,
@@ -58,6 +59,10 @@ import {
   cloneDefaultPlatformPricing,
   normalizePricingConfig,
 } from "@/lib/pricing-defaults";
+import {
+  cloneDefaultSupportSettings,
+  normalizeSupportSettings,
+} from "@/lib/support-config";
 import type {
   AnalyticsActionItem,
   AnalyticsBreakdownItem,
@@ -88,6 +93,7 @@ import type {
   PlatformPricingConfig,
   ProcedureProgressRecord,
   ProductTariffConfig,
+  SupportSettingsRecord,
   SyncLogRecord,
   SyncSettingsRecord,
   TariffProductKey,
@@ -103,6 +109,7 @@ export const CACHE_TAGS = {
   multinationals: "nichot-multinationals",
   syncSettings: "nichot-sync-settings",
   pricing: "nichot-pricing-settings",
+  support: "nichot-support-settings",
   analytics: "nichot-analytics",
   stats: "nichot-stats",
   sitemap: "nichot-sitemap",
@@ -3163,6 +3170,123 @@ export async function updatePlatformPricingConfig(params: {
     });
 
   safeRevalidateTag(CACHE_TAGS.pricing);
+  return next;
+}
+
+export async function getSupportSettings(
+  options: { bypassCache?: boolean } = {}
+): Promise<SupportSettingsRecord> {
+  if (!isNeonConfigured()) {
+    return normalizeSupportSettings(readLocalSnapshot().supportSettings);
+  }
+
+  const fetchSupport = async (): Promise<SupportSettingsRecord> => {
+    await ensureNeonBootstrap();
+    const db = getNeonDb();
+    const rows = await db
+      .select()
+      .from(supportSettings)
+      .where(eq(supportSettings.id, "default"))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      return cloneDefaultSupportSettings();
+    }
+    return normalizeSupportSettings({
+      id: row.id,
+      whatsappEnabled: row.whatsappEnabled,
+      whatsappPhone: row.whatsappPhone,
+      supportTeamNameFr: row.supportTeamNameFr,
+      supportTeamNameEn: row.supportTeamNameEn,
+      responseTimeLabelFr: row.responseTimeLabelFr,
+      responseTimeLabelEn: row.responseTimeLabelEn,
+      welcomeMessageFr: row.welcomeMessageFr,
+      welcomeMessageEn: row.welcomeMessageEn,
+      defaultPrefillFr: row.defaultPrefillFr,
+      defaultPrefillEn: row.defaultPrefillEn,
+      updatedBy: row.updatedBy ?? null,
+      updatedAt: toIso(row.updatedAt),
+    });
+  };
+
+  if (options.bypassCache) {
+    return normalizeSupportSettings(await fetchSupport());
+  }
+
+  const cached = await withSeedFallback(
+    "getSupportSettings",
+    () =>
+      withDataCache(
+        fetchSupport,
+        ["support-settings-v1"],
+        [CACHE_TAGS.support],
+        3600,
+        600
+      ),
+    () => cloneDefaultSupportSettings()
+  );
+  return normalizeSupportSettings(cached);
+}
+
+export async function updateSupportSettings(
+  patch: Partial<Omit<SupportSettingsRecord, "id" | "updatedAt">>
+): Promise<SupportSettingsRecord> {
+  const current = await getSupportSettings({ bypassCache: true });
+  const nowIso = new Date().toISOString();
+
+  const next = normalizeSupportSettings({
+    ...current,
+    ...patch,
+    id: "default",
+    updatedBy: patch.updatedBy ?? current.updatedBy ?? null,
+    updatedAt: nowIso,
+  });
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    snap.supportSettings = next;
+    writeLocalSnapshot(snap);
+    return next;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db
+    .insert(supportSettings)
+    .values({
+      id: "default",
+      whatsappEnabled: next.whatsappEnabled,
+      whatsappPhone: next.whatsappPhone,
+      supportTeamNameFr: next.supportTeamNameFr,
+      supportTeamNameEn: next.supportTeamNameEn,
+      responseTimeLabelFr: next.responseTimeLabelFr,
+      responseTimeLabelEn: next.responseTimeLabelEn,
+      welcomeMessageFr: next.welcomeMessageFr,
+      welcomeMessageEn: next.welcomeMessageEn,
+      defaultPrefillFr: next.defaultPrefillFr,
+      defaultPrefillEn: next.defaultPrefillEn,
+      updatedBy: next.updatedBy ?? null,
+      updatedAt: new Date(nowIso),
+    })
+    .onConflictDoUpdate({
+      target: supportSettings.id,
+      set: {
+        whatsappEnabled: next.whatsappEnabled,
+        whatsappPhone: next.whatsappPhone,
+        supportTeamNameFr: next.supportTeamNameFr,
+        supportTeamNameEn: next.supportTeamNameEn,
+        responseTimeLabelFr: next.responseTimeLabelFr,
+        responseTimeLabelEn: next.responseTimeLabelEn,
+        welcomeMessageFr: next.welcomeMessageFr,
+        welcomeMessageEn: next.welcomeMessageEn,
+        defaultPrefillFr: next.defaultPrefillFr,
+        defaultPrefillEn: next.defaultPrefillEn,
+        updatedBy: next.updatedBy ?? null,
+        updatedAt: new Date(nowIso),
+      },
+    });
+
+  safeRevalidateTag(CACHE_TAGS.support);
   return next;
 }
 

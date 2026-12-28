@@ -255,6 +255,26 @@ export const pricingSettings = pgTable("pricing_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const supportSettings = pgTable("support_settings", {
+  id: text("id").primaryKey(),
+  whatsappEnabled: boolean("whatsapp_enabled").notNull().default(false),
+  whatsappPhone: text("whatsapp_phone").notNull().default(""),
+  supportTeamNameFr: text("support_team_name_fr").notNull().default("Support Nichot"),
+  supportTeamNameEn: text("support_team_name_en").notNull().default("Nichot Support"),
+  responseTimeLabelFr: text("response_time_label_fr")
+    .notNull()
+    .default("Réponse rapide (Lun-Sam, 8h-20h)"),
+  responseTimeLabelEn: text("response_time_label_en")
+    .notNull()
+    .default("Fast reply (Mon-Sat, 8am-8pm)"),
+  welcomeMessageFr: text("welcome_message_fr").notNull(),
+  welcomeMessageEn: text("welcome_message_en").notNull(),
+  defaultPrefillFr: text("default_prefill_fr").notNull(),
+  defaultPrefillEn: text("default_prefill_en").notNull(),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const opportunities = pgTable("opportunities", {
   id: text("id").primaryKey(),
   slug: text("slug").notNull().unique(),

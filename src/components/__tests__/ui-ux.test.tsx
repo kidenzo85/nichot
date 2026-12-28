@@ -21,7 +21,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { AdminPanelClient } from "@/components/admin-panel-client";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
 import { ProgramCopilotClient } from "@/components/program-copilot-client";
+import { WhatsAppSupportWidget } from "@/components/whatsapp-support-widget";
 import { cloneDefaultPlatformPricing } from "@/lib/pricing-defaults";
+import { cloneDefaultSupportSettings } from "@/lib/support-config";
 import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
 import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
 import { ProceduresExplorerClient } from "@/components/procedures-explorer-client";
@@ -2499,3 +2501,163 @@ describe("Popup unifiée des moyens de paiement", () => {
     }
   });
 });
+
+describe("Support WhatsApp persistant & Configuration Admin", () => {
+  it("masque le widget WhatsApp quand désactivé, sans numéro valide ou sur /admin", () => {
+    const disabledConfig = {
+      ...cloneDefaultSupportSettings(),
+      whatsappEnabled: false,
+      whatsappPhone: "+237699123456",
+    };
+    const { queryByTestId } = render(<WhatsAppSupportWidget config={disabledConfig} />);
+    expect(queryByTestId("whatsapp-support-widget")).not.toBeInTheDocument();
+    cleanup();
+
+    mockPathname = "/admin";
+    const activeConfig = {
+      ...cloneDefaultSupportSettings(),
+      whatsappEnabled: true,
+      whatsappPhone: "+237699123456",
+    };
+    const { queryByTestId: queryOnAdmin } = render(
+      <WhatsAppSupportWidget config={activeConfig} />
+    );
+    expect(queryOnAdmin("whatsapp-support-widget")).not.toBeInTheDocument();
+  });
+
+  it("affiche le bouton WhatsApp persistant en bas à droite, ouvre la carte interactive FR/EN et compose le lien wa.me", () => {
+    mockPathname = "/cv-studio";
+    const activeConfig = {
+      ...cloneDefaultSupportSettings(),
+      whatsappEnabled: true,
+      whatsappPhone: "+237699123456",
+    };
+
+    const { getByTestId, getByRole, getByPlaceholderText, queryByRole } = render(
+      <WhatsAppSupportWidget config={activeConfig} />
+    );
+
+    const trigger = getByTestId("whatsapp-floating-trigger");
+    expect(trigger).toBeInTheDocument();
+    expect(queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    const dialog = getByRole("dialog", { name: /Contacter le support Nichot sur WhatsApp/i });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /CV & PDF/i }));
+    fireEvent.change(getByPlaceholderText(/Décris brièvement ta question/i), {
+      target: { value: "Je souhaite vérifier mon export PDF" },
+    });
+
+    const launchLink = getByTestId("whatsapp-launch-link");
+    const href = launchLink.getAttribute("href") || "";
+    expect(href).toContain("https://wa.me/237699123456?text=");
+    expect(decodeURIComponent(href)).toContain("CV PDF");
+    expect(decodeURIComponent(href)).toContain("Je souhaite vérifier mon export PDF");
+    expect(decodeURIComponent(href)).toContain("/cv-studio");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+
+    mockPathname = "/en/pricing";
+    const { getByTestId: getEnTestId, getByRole: getEnRole } = render(
+      <LocaleProvider locale="en">
+        <WhatsAppSupportWidget config={activeConfig} />
+      </LocaleProvider>
+    );
+    fireEvent.click(getEnTestId("whatsapp-floating-trigger"));
+    expect(
+      getEnRole("dialog", { name: /Contact Nichot Support on WhatsApp/i })
+    ).toBeInTheDocument();
+    expect(getEnRole("link", { name: /Start WhatsApp Chat/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("https://wa.me/237699123456?text=")
+    );
+  });
+
+  it("permet à l'administrateur de configurer le numéro WhatsApp depuis l'onglet Support WhatsApp", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Support WhatsApp activé et appliqué immédiatement sur le site.",
+          data: {
+            support: {
+              ...cloneDefaultSupportSettings(),
+              whatsappEnabled: true,
+              whatsappPhone: "+237699123456",
+              updatedBy: "admin@nichot.com",
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { getByRole, getByLabelText, getByTestId, getByText } = render(
+      <AdminPanelClient
+        isAdminAuthenticated={true}
+        currentUserRole="admin"
+        currentUserId="admin-1"
+        initialSettings={{
+          id: "default",
+          intervalMinutes: 720,
+          autoSyncEnabled: true,
+          syncJobsEnabled: true,
+          syncProgramsEnabled: true,
+          syncBlogCacheEnabled: true,
+          lastSyncAt: new Date().toISOString(),
+          nextSyncAt: new Date(Date.now() + 900_000).toISOString(),
+          lastStatus: "success",
+          updatedAt: new Date().toISOString(),
+        }}
+        initialLogs={[]}
+        initialDbHealth={null}
+        initialStats={{
+          countriesCount: 22,
+          programsCount: 15,
+          jobsCount: 10,
+          blogPostsCount: 16,
+          ordersCount: 0,
+          totalRevenueEur: 0,
+          totalRevenueXaf: 0,
+        }}
+        initialOrders={[]}
+        initialSupport={{
+          ...cloneDefaultSupportSettings(),
+          whatsappEnabled: false,
+          whatsappPhone: "",
+        }}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: /Support WhatsApp/i }));
+    expect(getByTestId("admin-support-status-badge")).toHaveTextContent("Masqué sur le site");
+
+    fireEvent.click(getByRole("switch", { name: /Activer le bouton de support WhatsApp/i }));
+    fireEvent.change(getByLabelText(/Numéro de téléphone WhatsApp officiel/i), {
+      target: { value: "+237 6 99 12 34 56" },
+    });
+
+    fireEvent.click(getByRole("button", { name: /Enregistrer la configuration/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/admin/support",
+        expect.objectContaining({
+          method: "PATCH",
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getByTestId("admin-support-status-badge")).toHaveTextContent("Actif sur le site");
+    });
+    expect(getByText(/Support WhatsApp activé et appliqué immédiatement/i)).toBeInTheDocument();
+  });
+});
+

@@ -2,13 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, Coins, Database, RefreshCw, Save, ShieldCheck, Users } from "lucide-react";
+import {
+  BarChart3,
+  Coins,
+  Database,
+  MessageCircle,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { VISITOR_COUNTRY_OPTIONS } from "@/lib/geo-shared";
 import { COUNTRY_NAME_EN_BY_SLUG, getLocalizedCountryLabel } from "@/lib/i18n/data-en";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import {
+  cloneDefaultSupportSettings,
+  isWhatsAppSupportActive,
+} from "@/lib/support-config";
 import { useLocale } from "./locale-provider";
 import { isAdminRole, isSuperAdminRole, type UserRole } from "@/lib/roles";
 import { AdminAnalyticsDashboard } from "./admin-analytics-dashboard";
+import { AdminSupportManager } from "./admin-support-manager";
 import {
   AdminPricingManager,
   type AdminOpportunityPricingItem,
@@ -19,6 +33,7 @@ import type {
   OrderRecord,
   PlatformPricingConfig,
   PublicUser,
+  SupportSettingsRecord,
   SyncLogRecord,
   SyncSettingsRecord,
 } from "@/types/domain";
@@ -53,6 +68,7 @@ interface AdminPanelClientProps {
   } | null;
   initialOrders: OrderRecord[];
   initialPricing?: PlatformPricingConfig;
+  initialSupport?: SupportSettingsRecord;
   initialProgramPricing?: AdminProgramPricingItem[];
   initialOpportunityPricing?: AdminOpportunityPricingItem[];
   initialAnalytics?: AdminAnalyticsPayload | null;
@@ -72,6 +88,7 @@ export function AdminPanelClient({
   initialStats,
   initialOrders,
   initialPricing = DEFAULT_PLATFORM_PRICING,
+  initialSupport,
   initialProgramPricing = [],
   initialOpportunityPricing = [],
   initialAnalytics = null,
@@ -85,6 +102,9 @@ export function AdminPanelClient({
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
 
+  const [supportConfig, setSupportConfig] = useState<SupportSettingsRecord>(
+    () => initialSupport ?? cloneDefaultSupportSettings()
+  );
   const [users, setUsers] = useState<PublicUser[]>(initialUsers);
   const [userSearch, setUserSearch] = useState("");
   const [roleBusyUserId, setRoleBusyUserId] = useState<string | null>(null);
@@ -123,7 +143,7 @@ export function AdminPanelClient({
 
   // Quick publish state (job / blog / multinational)
   const [activeTab, setActiveTab] = useState<
-    "analytics" | "sync" | "pricing" | "publish" | "orders" | "users"
+    "analytics" | "sync" | "pricing" | "support" | "publish" | "orders" | "users"
   >(initialAnalytics ? "analytics" : "sync");
   const [pubType, setPubType] = useState<"job" | "blog" | "multinational">("job");
   const [pubLocale, setPubLocale] = useState<"fr" | "en">(locale);
@@ -558,6 +578,24 @@ export function AdminPanelClient({
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("support")}
+          className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+            activeTab === "support"
+              ? "bg-[#0F2A4A] text-white"
+              : "border border-slate-200 bg-white text-slate-700"
+          }`}
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+          <span>{isEn ? "WhatsApp Support" : "Support WhatsApp"}</span>
+          <span
+            className={`h-2 w-2 rounded-full ${
+              isWhatsAppSupportActive(supportConfig) ? "bg-emerald-400" : "bg-amber-400"
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("publish")}
           className={`min-h-[48px] rounded-xl px-5 py-2.5 text-sm font-bold ${
             activeTab === "publish"
@@ -831,6 +869,14 @@ export function AdminPanelClient({
           initialPricing={initialPricing}
           initialPrograms={initialProgramPricing}
           initialOpportunities={initialOpportunityPricing}
+        />
+      )}
+
+      {/* Tab 2b: WhatsApp Support */}
+      {activeTab === "support" && (
+        <AdminSupportManager
+          initialSupport={supportConfig}
+          onUpdated={(next) => setSupportConfig(next)}
         />
       )}
 
