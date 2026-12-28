@@ -3,6 +3,10 @@ import { ensureInitialSuperAdminForUser, getUserByEmail } from "@/db/repository"
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { clearAdminGateCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
+import {
+  getGuestAccessHashesFromCookie,
+  getGuestEntitlementRefsFromCookie,
+} from "@/lib/entitlements";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const runtime = "nodejs";
@@ -50,7 +54,14 @@ export async function POST(request: Request) {
     }
 
     const adminChecked = await ensureInitialSuperAdminForUser(rawUser);
-    const user = await claimPaidOrdersForUser(adminChecked);
+    const [browserRefs, browserHashes] = await Promise.all([
+      getGuestEntitlementRefsFromCookie().catch(() => []),
+      getGuestAccessHashesFromCookie().catch(() => []),
+    ]);
+    const user = await claimPaidOrdersForUser(adminChecked, {
+      refs: browserRefs,
+      guestHashes: browserHashes,
+    });
 
     await setSessionCookie({
       userId: user.id,

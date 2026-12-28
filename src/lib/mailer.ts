@@ -628,3 +628,145 @@ export async function sendJobApplicationEmails(
     error: "GMAIL_USER ou GMAIL_APP_PASSWORD non configuré.",
   };
 }
+
+export function buildGuestCvReceiptEmailContent(params: {
+  candidateName: string;
+  referenceCode: string;
+  resumeTitle: string;
+  recoveryUrl: string;
+  pdfDownloadUrl: string;
+  locale?: "fr" | "en";
+}): { subject: string; text: string; html: string } {
+  const isEn = params.locale === "en";
+  const safeName = escapeHtml(params.candidateName || (isEn ? "Candidate" : "Candidat"));
+  const safeRef = escapeHtml(params.referenceCode);
+  const safeTitle = escapeHtml(params.resumeTitle);
+  const safeRecovery = escapeHtml(params.recoveryUrl);
+  const safePdf = escapeHtml(params.pdfDownloadUrl);
+
+  const subject = isEn
+    ? `Your Nichot resume receipt and PDF access (${params.referenceCode})`
+    : `Reçu Nichot et accès direct à votre CV PDF (${params.referenceCode})`;
+
+  const text = [
+    isEn ? `Hello ${params.candidateName},` : `Bonjour ${params.candidateName},`,
+    "",
+    isEn
+      ? `Your payment (${params.referenceCode}) for "${params.resumeTitle}" is confirmed.`
+      : `Votre paiement (${params.referenceCode}) pour « ${params.resumeTitle} » est confirmé.`,
+    "",
+    isEn
+      ? `Open your unlocked resume without creating an account: ${params.recoveryUrl}`
+      : `Retrouver votre CV débloqué sans créer de compte : ${params.recoveryUrl}`,
+    isEn
+      ? `Download your PDF directly: ${params.pdfDownloadUrl}`
+      : `Télécharger directement votre PDF : ${params.pdfDownloadUrl}`,
+    "",
+    isEn
+      ? "Note: single-resume payments are locked to your identity to prevent unauthorized copying."
+      : "Note : le paiement unitaire reste verrouillé sur votre identité pour protéger votre dossier.",
+    "",
+    "Nichot",
+  ].join("\n");
+
+  const html = `<!DOCTYPE html>
+<html lang="${isEn ? "en" : "fr"}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FAF9F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:24px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#0F2A4A;padding:20px 24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:18px;font-weight:700;">Nichot · ${isEn ? "Resume Receipt" : "Reçu CV PDF"}</p>
+                <p style="margin:4px 0 0;font-size:13px;color:#CBD5E1;">${safeRef}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;">
+                <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">
+                  ${isEn ? `Hello ${safeName},` : `Bonjour ${safeName},`}
+                </p>
+                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">
+                  ${
+                    isEn
+                      ? `Your purchase for <strong>${safeTitle}</strong> is confirmed. You can open or re-download your clean PDF at any time using the private link below.`
+                      : `Votre achat pour <strong>${safeTitle}</strong> est confirmé. Vous pouvez rouvrir ou re-télécharger votre PDF propre à tout moment via ce lien privé.`
+                  }
+                </p>
+                <p style="margin:0 0 12px;">
+                  <a href="${safePdf}" style="display:inline-block;background-color:#0D9488;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:10px;">
+                    ${isEn ? "Download my PDF" : "Télécharger mon CV PDF"}
+                  </a>
+                </p>
+                <p style="margin:0 0 16px;">
+                  <a href="${safeRecovery}" style="color:#1D4ED8;font-weight:700;font-size:13px;">
+                    ${isEn ? "Reopen my resume in Studio" : "Rouvrir mon CV dans le Studio"}
+                  </a>
+                </p>
+                <hr style="border:none;border-top:1px solid #E2E8F0;margin:16px 0;" />
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
+                  ${
+                    isEn
+                      ? "For added convenience, you can also sign in or create an account with this email address to sync all your resumes across devices."
+                      : "Pour plus de praticité, vous pouvez aussi vous connecter ou créer un compte avec cet e-mail pour retrouver vos CV sur tous vos appareils."
+                  }
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
+export async function sendGuestCvReceiptEmail(params: {
+  to: string;
+  candidateName: string;
+  referenceCode: string;
+  resumeTitle: string;
+  recoveryUrl: string;
+  pdfDownloadUrl: string;
+  locale?: "fr" | "en";
+}): Promise<{ sent: boolean; mode: EmailDeliveryMode; error?: string }> {
+  if (isGmailConfigured()) {
+    const gmailUser = normalizeGmailUser(process.env.GMAIL_USER);
+    const from = stripWrappingQuotes(process.env.MAIL_FROM) || `Nichot <${gmailUser}>`;
+    const replyTo = normalizeGmailUser(process.env.MAIL_REPLY_TO) || gmailUser;
+    const content = buildGuestCvReceiptEmailContent(params);
+    try {
+      const transporter = createGmailTransporter();
+      await transporter.sendMail({
+        from,
+        replyTo,
+        to: params.to,
+        subject: content.subject,
+        text: content.text,
+        html: content.html,
+      });
+      return { sent: true, mode: "gmail-smtp" };
+    } catch (error) {
+      return {
+        sent: false,
+        mode: "gmail-smtp",
+        error: error instanceof Error ? error.message : "Erreur SMTP",
+      };
+    }
+  }
+
+  if (process.env.NODE_ENV !== "production" || Boolean(process.env.VITEST)) {
+    return { sent: true, mode: "dev-preview" };
+  }
+
+  return { sent: false, mode: "unconfigured", error: "SMTP non configuré." };
+}
+

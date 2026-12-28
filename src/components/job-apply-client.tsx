@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2, Copy, ExternalLink, FileText, Lock, Mail, Send } from "lucide-react";
 import { buildJobMailtoUrl } from "@/lib/job-email";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { getPaypalDisplayCharge } from "@/lib/currency";
+import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { trackClientEvent } from "@/lib/analytics-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -37,7 +37,7 @@ export function JobApplyClient({
 }: JobApplyClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, rates, formatTariff } = useCurrency();
+  const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const singleApplyTariff = safePricing.products.job_apply_single;
   const cvProTariff = safePricing.products.cv_pro;
@@ -53,7 +53,8 @@ export function JobApplyClient({
   const [unlockPlan, setUnlockPlan] = useState<
     "job_apply_single" | "cv_pro" | "monthly_pass"
   >("job_apply_single");
-  const [unlockMethod, setUnlockMethod] = useState<"mobile_money" | "paypal">("mobile_money");
+  const [unlockMethod, setUnlockMethod] = useState<UnifiedPaymentMethod>("mobile_money");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
 
@@ -125,8 +126,19 @@ export function JobApplyClient({
     };
   }, [isEn]);
 
-  const handleUnlockDirectApply = async (e: React.FormEvent) => {
+  const handleUnlockDirectApply = (e: React.FormEvent) => {
     e.preventDefault();
+    setUnlockNotice(null);
+    if (!unlockEmail && candidateEmail) {
+      setUnlockEmail(candidateEmail);
+    }
+    setShowPaymentModal(true);
+  };
+
+  const executeUnlockDirectApply = async (
+    chosenMethod: UnifiedPaymentMethod,
+    confirmedEmail: string
+  ) => {
     setUnlockLoading(true);
     setUnlockNotice(null);
     try {
@@ -137,9 +149,9 @@ export function JobApplyClient({
         body: JSON.stringify({
           productType: unlockPlan,
           productRef: unlockPlan === "job_apply_single" ? job.slug : unlockPlan,
-          email: unlockEmail || candidateEmail || "candidat@nichot.com",
+          email: confirmedEmail,
           currency,
-          paymentMethod: unlockMethod,
+          paymentMethod: chosenMethod,
           returnPath,
           locale,
         }),
@@ -150,6 +162,7 @@ export function JobApplyClient({
         return;
       }
       if (json.success) {
+        setShowPaymentModal(false);
         setDirectUnlocked(true);
         setUnlockNotice(
           isEn
@@ -162,6 +175,10 @@ export function JobApplyClient({
             (isEn ? "Unable to start payment." : "Impossible de lancer le paiement.")
         );
       }
+    } catch {
+      setUnlockNotice(
+        isEn ? "Connection error. Please try again." : "Erreur de connexion. Réessaie."
+      );
     } finally {
       setUnlockLoading(false);
     }
@@ -396,7 +413,7 @@ export function JobApplyClient({
                   ? "Pay only for this single job application, choose a 10-CV Pack, or unlock everything with our Monthly Subscription."
                   : "Paie uniquement pour cette candidature unique, choisis un Pack 10 CV ou passe à l'Abonnement Mensuel Tout-Accès."}
               </p>
-              {unlockNotice && (
+              {unlockNotice && !showPaymentModal && (
                 <p className="rounded-xl bg-white/15 p-3 text-xs font-bold text-amber-200">
                   {unlockNotice}
                 </p>
@@ -448,80 +465,32 @@ export function JobApplyClient({
               </div>
               <input
                 type="email"
-                required
                 value={unlockEmail}
                 onChange={(e) => setUnlockEmail(e.target.value)}
                 placeholder={isEn ? "Your email address" : "Ton adresse e-mail"}
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUnlockMethod("mobile_money")}
-                  className={`min-h-[44px] rounded-xl px-3 text-xs font-bold ${
-                    unlockMethod === "mobile_money"
-                      ? "bg-[#0D9488] text-white"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  Mobile Money
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUnlockMethod("paypal")}
-                  className={`min-h-[44px] rounded-xl px-3 text-xs font-bold ${
-                    unlockMethod === "paypal"
-                      ? "bg-[#0D9488] text-white"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
-                </button>
-              </div>
               {(() => {
-                const activeEur =
-                  unlockPlan === "job_apply_single"
-                    ? singleApplyTariff.eur
-                    : unlockPlan === "cv_pro"
-                      ? cvProTariff.eur
-                      : monthlyTariff.eur;
-                const paypalCharge = getPaypalDisplayCharge({
-                  eur: activeEur,
-                  currency,
-                  locale,
-                  rates,
-                });
                 const activePrice =
-                  unlockMethod === "paypal"
-                    ? paypalCharge.formatted
-                    : unlockPlan === "job_apply_single"
-                      ? singleApplyLabel
-                      : unlockPlan === "cv_pro"
-                        ? cvProLabel
-                        : monthlyLabel;
+                  unlockPlan === "job_apply_single"
+                    ? singleApplyLabel
+                    : unlockPlan === "cv_pro"
+                      ? cvProLabel
+                      : monthlyLabel;
                 return (
-                  <>
-                    {unlockMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
-                      <p className="text-xs font-medium text-teal-100">
-                        {isEn
-                          ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
-                          : `PayPal / Carte facturé en euros : ${paypalCharge.formatted}.`}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={unlockLoading}
-                      className="min-h-[54px] w-full rounded-xl bg-[#D97706] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
-                    >
-                      {unlockLoading
-                        ? isEn
-                          ? "Redirecting..."
-                          : "Ouverture du paiement..."
-                        : isEn
-                          ? `Unlock direct apply (${activePrice})`
-                          : `Débloquer la candidature (${activePrice})`}
-                    </button>
-                  </>
+                  <button
+                    type="submit"
+                    disabled={unlockLoading}
+                    className="min-h-[54px] w-full rounded-xl bg-[#D97706] px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    {unlockLoading
+                      ? isEn
+                        ? "Redirecting..."
+                        : "Ouverture du paiement..."
+                      : isEn
+                        ? `Unlock direct apply (${activePrice})`
+                        : `Débloquer la candidature (${activePrice})`}
+                  </button>
                 );
               })()}
             </form>
@@ -751,6 +720,53 @@ export function JobApplyClient({
           </div>
         </form>
       )}
+      {(() => {
+        const activeTariff =
+          unlockPlan === "job_apply_single"
+            ? singleApplyTariff
+            : unlockPlan === "cv_pro"
+              ? cvProTariff
+              : monthlyTariff;
+        const planTitle =
+          unlockPlan === "job_apply_single"
+            ? isEn
+              ? `Direct application (${job.company})`
+              : `Candidature directe (${job.company})`
+            : unlockPlan === "cv_pro"
+              ? isEn
+                ? "Pack 10 CVs"
+                : "Pack 10 CV"
+              : isEn
+                ? "Monthly All-Access Subscription"
+                : "Abonnement Mensuel Tout-Accès";
+        return (
+          <PaymentMethodModal
+            isOpen={showPaymentModal}
+            onClose={() => setShowPaymentModal(false)}
+            planTitle={planTitle}
+            planBadge={
+              unlockPlan === "job_apply_single"
+                ? isEn
+                  ? "This job only"
+                  : "À l'acte"
+                : unlockPlan === "cv_pro"
+                  ? "10 CV"
+                  : isEn
+                    ? "All-Access"
+                    : "Tout-Accès"
+            }
+            priceEur={activeTariff.eur}
+            priceXaf={activeTariff.xaf}
+            email={unlockEmail}
+            onEmailChange={setUnlockEmail}
+            selectedMethod={unlockMethod}
+            onSelectMethod={setUnlockMethod}
+            onConfirmPayment={executeUnlockDirectApply}
+            loading={unlockLoading}
+            error={unlockNotice}
+          />
+        );
+      })()}
     </section>
   );
 }

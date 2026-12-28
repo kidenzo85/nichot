@@ -1,8 +1,13 @@
+import type { CvProfileRecord } from "@/types/domain";
+
 export interface CheckoutVerifyResult {
   status: "paid" | "pending" | "failed" | "cancelled";
   unlocked: boolean;
+  browserUnlocked?: boolean;
   referenceCode: string;
   message: string;
+  boundCvProfile?: CvProfileRecord | null;
+  receiptToken?: string | null;
 }
 
 /**
@@ -34,8 +39,14 @@ export async function verifyCheckoutWithRetry(
       const result: CheckoutVerifyResult = {
         status,
         unlocked,
+        browserUnlocked:
+          typeof json.data.browserUnlocked === "boolean"
+            ? json.data.browserUnlocked
+            : unlocked,
         referenceCode: json.data.order?.referenceCode || referenceCode,
         message: json.message || "",
+        boundCvProfile: json.data.boundCvProfile ?? null,
+        receiptToken: json.data.receiptToken ?? null,
       };
 
       if (status !== "pending" || attempt === maxAttempts - 1) {

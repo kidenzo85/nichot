@@ -457,3 +457,408 @@ describe("Sécurité paiements, sessions & consommation de crédits CV", () => {
     expect(activeJar.get(CV_UNLOCKS_COOKIE_NAME)).toBeUndefined();
   });
 });
+
+describe("Persistance visiteur sans compte, PDF serveur binaire et verrouillage strict 1 paiement = 1 CV", () => {
+  const clearJar = () => {
+    for (const key of Array.from(activeJar.keys())) {
+      activeJar.delete(key);
+    }
+  };
+
+  const syncResCookies = (res: Response) => {
+    const cookieStore = (
+      res as unknown as {
+        cookies?: { getAll?: () => Array<{ name: string; value: string }> };
+      }
+    ).cookies;
+    for (const item of cookieStore?.getAll?.() ?? []) {
+      activeJar.set(item.name, item.value);
+    }
+  };
+
+  const makeGuestDraft = (overrides: Record<string, unknown> = {}) => ({
+    fullName: "Nadia Fomba",
+    email: "nadia.fomba.guest@exemple.com",
+    phone: "+237691234567",
+    location: "Yaounde, Cameroun",
+    headline: "Comptable Senior SYSCOHADA",
+    summary: "8 ans d'experience en audit financier et fiscalite CEMAC.",
+    mode: "free",
+    standardCountry: "cameroun",
+    targetCountry: "Canada",
+    targetJobTitle: "Analyste financier",
+    targetJobId: null,
+    targetProgramSlug: null,
+    templateId: "epure-suisse",
+    accentColor: "navy",
+    cvLanguage: "fr",
+    targetPages: 1,
+    skills: ["SYSCOHADA", "Audit", "Excel"],
+    languages: [{ name: "Francais", level: "Courant" }],
+    experiences: [
+      {
+        role: "Comptable Senior",
+        company: "Cabinet Horizon",
+        location: "Yaounde",
+        period: "2020 - 2026",
+        achievements: ["Cloture annuelle de 25 PME CEMAC"],
+      },
+    ],
+    education: [
+      {
+        degree: "Master Comptabilite Controle Audit",
+        school: "Universite de Yaounde II",
+        year: "2019",
+      },
+    ],
+    certifications: ["DECF"],
+    programMeta: {},
+    showReferencesFooter: false,
+    ...overrides,
+  });
+
+  it("permet a un visiteur non connecte d'acheter un CV, le restaure apres rafraichissement via resolveViewerSavedCvs, sert le PDF serveur au payeur / lien ?receipt= et bloque un tiers (402)", async () => {
+    clearJar();
+    const { NextRequest } = await import("next/server");
+    const { POST: checkoutPost } = await import("@/app/api/v1/checkout/route");
+    const { GET: verifyGet } = await import("@/app/api/v1/checkout/verify/route");
+    const { GET: cvPdfGet, POST: cvPdfPost } = await import("@/app/api/v1/cv/pdf/route");
+    const { resolveViewerSavedCvs, GUEST_TOKENS_COOKIE_NAME } = await import(
+      "@/lib/entitlements"
+    );
+    const { getOrderByReferenceCode, getCvProfileByOrderId } = await import(
+      "@/db/repository"
+    );
+
+    const draft = makeGuestDraft();
+    const checkoutReq = new NextRequest("http://localhost/api/v1/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: draft.email,
+        productType: "cv_single",
+        paymentMethod: "mobile_money",
+        currency: "EUR",
+        returnUrl: "/cv-studio",
+        locale: "fr",
+        cvDraft: draft,
+      }),
+    });
+    const checkoutRes = await checkoutPost(checkoutReq);
+    syncResCookies(checkoutRes);
+    const checkoutJson = await checkoutRes.json();
+    expect(checkoutRes.status).toBe(201);
+    expect(checkoutJson.success).toBe(true);
+
+    const referenceCode = checkoutJson.data.order?.referenceCode as string;
+    expect(referenceCode).toBeTruthy();
+
+    const verifyReq = new NextRequest(
+      `http://localhost/api/v1/checkout/verify?ref=${encodeURIComponent(referenceCode)}`,
+      { method: "GET" }
+    );
+    const verifyRes = await verifyGet(verifyReq);
+    syncResCookies(verifyRes);
+    const verifyJson = await verifyRes.json();
+    expect(verifyRes.status).toBe(200);
+    expect(verifyJson.data.browserUnlocked).toBe(true);
+    expect(verifyJson.data.receiptToken).toBeTruthy();
+    expect(verifyJson.data.boundCvProfile?.id).toBeTruthy();
+    expect(activeJar.get(GUEST_TOKENS_COOKIE_NAME)).toBeTruthy();
+
+    const receiptToken = verifyJson.data.receiptToken as string;
+    const cvId = verifyJson.data.boundCvProfile.id as string;
+    const order = await getOrderByReferenceCode(referenceCode);
+    expect(order).not.toBeNull();
+    expect(order?.userId).toBeNull();
+    expect(order?.boundCvProfileId).toBe(cvId);
+    const boundProfile = await getCvProfileByOrderId(order!.id);
+    expect(boundProfile?.id).toBe(cvId);
+    expect(boundProfile?.isPaidExport).toBe(true);
+
+    // Simule un rafraichissement complet F5 : SSR relit les cookies HttpOnly navigateur
+    const savedResult = await resolveViewerSavedCvs();
+    expect(savedResult.cvs.some((cv) => cv.id === cvId)).toBe(true);
+
+    // Telechargement binaire PDF autorise pour le navigateur payeur
+    const pdfGetRes = await cvPdfGet(
+      new NextRequest(`http://localhost/api/v1/cv/pdf?cvId=${encodeURIComponent(cvId)}`)
+    );
+    expect(pdfGetRes.status).toBe(200);
+    expect(pdfGetRes.headers.get("content-type")).toContain("application/pdf");
+    const pdfBytes = new Uint8Array(await pdfGetRes.arrayBuffer());
+    expect(Buffer.from(pdfBytes.slice(0, 5)).toString("ascii")).toBe("%PDF-");
+
+    // Un navigateur tiers sans cookie recoit HTTP 402 s'il tente de telecharger ce CV ou d'exporter le brouillon
+    const savedCookies = Array.from(activeJar.entries());
+    clearJar();
+    const unauthorizedRes = await cvPdfGet(
+      new NextRequest(`http://localhost/api/v1/cv/pdf?cvId=${encodeURIComponent(cvId)}`)
+    );
+    expect(unauthorizedRes.status).toBe(402);
+
+    const unauthorizedPostRes = await cvPdfPost(
+      new NextRequest("http://localhost/api/v1/cv/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cvId }),
+      })
+    );
+    if (unauthorizedPostRes.status !== 402) {
+      throw new Error(
+        `Unexpected unauthorizedPostRes status=${unauthorizedPostRes.status}: ${JSON.stringify(
+          await unauthorizedPostRes.json()
+        )}`
+      );
+    }
+    expect(unauthorizedPostRes.status).toBe(402);
+
+    // Par contre, un nouvel appareil avec le lien magique ?receipt= recupere le PDF + synchronise son cookie via /verify?receipt=
+    const receiptPdfRes = await cvPdfGet(
+      new NextRequest(
+        `http://localhost/api/v1/cv/pdf?cvId=${encodeURIComponent(cvId)}&receipt=${encodeURIComponent(receiptToken)}`
+      )
+    );
+    expect(receiptPdfRes.status).toBe(200);
+    const receiptBytes = new Uint8Array(await receiptPdfRes.arrayBuffer());
+    expect(Buffer.from(receiptBytes.slice(0, 5)).toString("ascii")).toBe("%PDF-");
+
+    const receiptVerifyRes = await verifyGet(
+      new NextRequest(
+        `http://localhost/api/v1/checkout/verify?receipt=${encodeURIComponent(receiptToken)}`,
+        { method: "GET" }
+      )
+    );
+    syncResCookies(receiptVerifyRes);
+    expect(receiptVerifyRes.status).toBe(200);
+    expect(activeJar.get(GUEST_TOKENS_COOKIE_NAME)).toBeTruthy();
+
+    clearJar();
+    for (const [k, v] of savedCookies) {
+      activeJar.set(k, v);
+    }
+  });
+
+  it("verrouille cv_single sur un seul individu : re-export illimite, max 2 retouches de fautes sous 30 min, blocage au 3e edit et blocage si changement d'identite (402)", async () => {
+    clearJar();
+    const { NextRequest } = await import("next/server");
+    const { POST: checkoutPost } = await import("@/app/api/v1/checkout/route");
+    const { GET: verifyGet } = await import("@/app/api/v1/checkout/verify/route");
+    const { POST: generatePost } = await import("@/app/api/v1/cv/generate/route");
+
+    const draft = makeGuestDraft({
+      fullName: "Pauline Ekambi",
+      email: "pauline.ekambi.lock@exemple.com",
+      phone: "+237670112233",
+    });
+
+    const checkoutRes = await checkoutPost(
+      new NextRequest("http://localhost/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: draft.email,
+          productType: "cv_single",
+          paymentMethod: "mobile_money",
+          currency: "EUR",
+          returnUrl: "/cv-studio",
+          locale: "fr",
+          cvDraft: draft,
+        }),
+      })
+    );
+    syncResCookies(checkoutRes);
+    const checkoutJson = await checkoutRes.json();
+    const referenceCode = checkoutJson.data.order?.referenceCode as string;
+
+    const verifyRes = await verifyGet(
+      new NextRequest(
+        `http://localhost/api/v1/checkout/verify?ref=${encodeURIComponent(referenceCode)}`,
+        { method: "GET" }
+      )
+    );
+    syncResCookies(verifyRes);
+    const verifyJson = await verifyRes.json();
+    expect(verifyRes.status).toBe(200);
+    const cvProfileId = verifyJson.data.boundCvProfile?.id as string;
+
+    // 1. Re-export du meme CV sans changement -> autorise gratuitement
+    const sameRes = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, cvProfileId }),
+      })
+    );
+    syncResCookies(sameRes);
+    expect(sameRes.status).toBe(200);
+
+    // 2. Retouche mineure #1 (meme nom/email/tel/pays) -> autorisee (revisionsUsed = 1)
+    const edit1Res = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          cvProfileId,
+          headline: "Comptable Senior SYSCOHADA & Audit",
+        }),
+      })
+    );
+    syncResCookies(edit1Res);
+    if (edit1Res.status !== 200) {
+      throw new Error(`edit1 failed (${edit1Res.status}): ${JSON.stringify(await edit1Res.json())}`);
+    }
+    expect(edit1Res.status).toBe(200);
+
+    // 3. Retouche mineure #2 (meme nom/email/tel/pays) -> autorisee (revisionsUsed = 2)
+    const edit2Res = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          cvProfileId,
+          headline: "Comptable Senior SYSCOHADA, Audit & Fiscalite",
+        }),
+      })
+    );
+    syncResCookies(edit2Res);
+    expect(edit2Res.status).toBe(200);
+
+    // 4. Retouche #3 -> bloquee 402 PAYMENT_REQUIRED
+    const edit3Res = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          cvProfileId,
+          headline: "Directrice Financiere",
+        }),
+      })
+    );
+    expect(edit3Res.status).toBe(402);
+
+    // 5. Changement d'identite -> bloque immediatement 402 PAYMENT_REQUIRED (sur un nouveau paiement cv_single)
+    clearJar();
+    const draftIdentityLock = makeGuestDraft({
+      fullName: "Marc Biyiha",
+      email: "marc.biyiha@exemple.com",
+      phone: "+237699887766",
+    });
+    const c2Res = await checkoutPost(
+      new NextRequest("http://localhost/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: draftIdentityLock.email,
+          productType: "cv_single",
+          paymentMethod: "mobile_money",
+          currency: "EUR",
+          returnUrl: "/cv-studio",
+          locale: "fr",
+          cvDraft: draftIdentityLock,
+        }),
+      })
+    );
+    syncResCookies(c2Res);
+    const c2Json = await c2Res.json();
+    const c2Ref = c2Json.data.order?.referenceCode as string;
+    const v2Res = await verifyGet(
+      new NextRequest(
+        `http://localhost/api/v1/checkout/verify?ref=${encodeURIComponent(c2Ref)}`,
+        { method: "GET" }
+      )
+    );
+    syncResCookies(v2Res);
+    const v2Json = await v2Res.json();
+
+    const switchedIdentityRes = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...draftIdentityLock,
+          cvProfileId: v2Json.data.boundCvProfile?.id,
+          fullName: "Autre Candidat Complet",
+          email: "autre.candidat@exemple.com",
+        }),
+      })
+    );
+    expect(switchedIdentityRes.status).toBe(402);
+  });
+
+  it("rattache automatiquement les commandes et cv_profiles visiteur d'un autre email au compte lors de claimPaidOrdersForUser", async () => {
+    clearJar();
+    const { NextRequest } = await import("next/server");
+    const { POST: checkoutPost } = await import("@/app/api/v1/checkout/route");
+    const { GET: verifyGet } = await import("@/app/api/v1/checkout/verify/route");
+    const { getGuestAccessHashesFromCookie } = await import("@/lib/entitlements");
+    const { claimPaidOrdersForUser } = await import("@/lib/checkout-fulfillment");
+    const {
+      createUser,
+      getOrderByReferenceCode,
+      getCvProfileByOrderId,
+    } = await import("@/db/repository");
+
+    const draft = makeGuestDraft({
+      fullName: "Clarisse Tchinda",
+      email: "clarisse.achat.guest@exemple.com",
+      phone: "+237655443322",
+    });
+
+    const checkoutRes = await checkoutPost(
+      new NextRequest("http://localhost/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: draft.email,
+          productType: "cv_single",
+          paymentMethod: "mobile_money",
+          currency: "EUR",
+          returnUrl: "/cv-studio",
+          locale: "fr",
+          cvDraft: draft,
+        }),
+      })
+    );
+    syncResCookies(checkoutRes);
+    const checkoutJson = await checkoutRes.json();
+    const referenceCode = checkoutJson.data.order?.referenceCode as string;
+
+    const verifyRes = await verifyGet(
+      new NextRequest(
+        `http://localhost/api/v1/checkout/verify?ref=${encodeURIComponent(referenceCode)}`,
+        { method: "GET" }
+      )
+    );
+    syncResCookies(verifyRes);
+
+    const guestAccessHashes = await getGuestAccessHashesFromCookie();
+    expect(guestAccessHashes.length).toBeGreaterThan(0);
+
+    const accountUser = await createUser(
+      makeUserRecord({
+        id: `user-claim-${Date.now()}`,
+        email: `clarisse.compte.${Date.now()}@exemple.com`,
+        fullName: "Clarisse Tchinda",
+      })
+    );
+
+    const claimResult = await claimPaidOrdersForUser(accountUser, {
+      refs: [referenceCode],
+      guestHashes: guestAccessHashes,
+    });
+    expect(claimResult).toBeTruthy();
+
+    const updatedOrder = await getOrderByReferenceCode(referenceCode);
+    expect(updatedOrder?.userId).toBe(accountUser.id);
+    const updatedProfile = await getCvProfileByOrderId(updatedOrder!.id);
+    expect(updatedProfile?.userId).toBe(accountUser.id);
+
+    const { listCvProfilesByOrderIds } = await import("@/db/repository");
+    const claimedList = await listCvProfilesByOrderIds([updatedOrder!.id]);
+    expect(claimedList.some((cv) => cv.id === updatedProfile!.id && cv.userId === accountUser.id)).toBe(true);
+  });
+});

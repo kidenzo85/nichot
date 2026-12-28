@@ -10,6 +10,10 @@ import { checkRateLimit, getClientIp, VERIFY_IP_LIMIT } from "@/lib/anti-spam";
 import { clearAdminGateCookie, setSessionCookie, toPublicUser } from "@/lib/auth";
 import { claimPaidOrdersForUser } from "@/lib/checkout-fulfillment";
 import {
+  getGuestAccessHashesFromCookie,
+  getGuestEntitlementRefsFromCookie,
+} from "@/lib/entitlements";
+import {
   isValidOtpFormat,
   normalizeOtpCode,
   OTP_MAX_ATTEMPTS,
@@ -132,7 +136,14 @@ export async function POST(request: Request) {
     }
 
     const verifiedBase = await ensureInitialSuperAdminForUser(verifiedRaw);
-    const verifiedUser = await claimPaidOrdersForUser(verifiedBase);
+    const [browserRefs, browserHashes] = await Promise.all([
+      getGuestEntitlementRefsFromCookie().catch(() => []),
+      getGuestAccessHashesFromCookie().catch(() => []),
+    ]);
+    const verifiedUser = await claimPaidOrdersForUser(verifiedBase, {
+      refs: browserRefs,
+      guestHashes: browserHashes,
+    });
 
     await setSessionCookie({
       userId: verifiedUser.id,

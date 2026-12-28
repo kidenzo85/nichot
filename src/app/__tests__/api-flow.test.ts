@@ -135,7 +135,7 @@ describe("Moteur de synchronisation configurable (toutes les X minutes)", () => 
 
       if (url.includes("jobs.nhs.uk")) {
         return new Response(
-          `<?xml version='1.0' encoding='UTF-8'?><nhsJobs><vacancyDetails><id>778899</id><title>Registered Nurse Band 5</title><description>Hospital nursing role eligible for Health and Care Visa.</description><employer>Manchester NHS Trust</employer><type>Permanent</type><salary>£30000 to £36000</salary><postDate>2026-12-07T10:00:00Z</postDate><url>https://beta.jobs.nhs.uk/candidate/jobadvert/778899</url><locations><location>Manchester, M13 9WL</location></locations></vacancyDetails></nhsJobs>`,
+          `<?xml version='1.0' encoding='UTF-8'?><nhsJobs><vacancyDetails><id>778899</id><title>Registered Nurse Band 5</title><description>Hospital nursing role eligible for Health and Care Visa.</description><employer>Manchester NHS Trust</employer><type>Permanent</type><salary>£30000 to £36000</salary><postDate>${new Date().toISOString()}</postDate><url>https://beta.jobs.nhs.uk/candidate/jobadvert/778899</url><locations><location>Manchester, M13 9WL</location></locations></vacancyDetails></nhsJobs>`,
           { status: 200 }
         );
       }

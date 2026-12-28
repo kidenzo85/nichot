@@ -10,6 +10,7 @@ import { resolveCountryStandard } from "@/lib/cv-standards";
 import {
   getUnlockedCvFingerprintsFromCookie,
   resolveViewerEntitlements,
+  resolveViewerSavedCvs,
 } from "@/lib/entitlements";
 import type { Locale } from "@/lib/i18n/config";
 import {
@@ -22,7 +23,7 @@ import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { CvStudioClient } from "@/components/cv-studio-client";
 import { JsonLd } from "@/components/json-ld";
-import type { CvCountryStandard, CvMode } from "@/types/domain";
+import type { CvCountryStandard, CvMode, CvProfileRecord } from "@/types/domain";
 
 export async function CvStudioView({
   locale,
@@ -32,6 +33,8 @@ export async function CvStudioView({
   program,
   profession,
   mode,
+  cvId,
+  receipt,
 }: {
   locale: Locale;
   standard?: string;
@@ -40,6 +43,8 @@ export async function CvStudioView({
   program?: string;
   profession?: string;
   mode?: string;
+  cvId?: string;
+  receipt?: string;
 }) {
   const isEn = locale === "en";
 
@@ -49,6 +54,7 @@ export async function CvStudioView({
     rawCountries,
     entitlements,
     unlockedFingerprints,
+    savedState,
     detectedVisitor,
     pricing,
   ] = await Promise.all([
@@ -57,6 +63,11 @@ export async function CvStudioView({
     listCountries(),
     resolveViewerEntitlements().catch(() => null),
     getUnlockedCvFingerprintsFromCookie().catch(() => [] as string[]),
+    resolveViewerSavedCvs({ receiptToken: receipt ?? null }).catch(() => ({
+      cvs: [] as CvProfileRecord[],
+      receiptOrder: null,
+      receiptCvId: null,
+    })),
     detectVisitorCountryFromServer().catch(() => ({
       slug: "cameroun",
       source: "default" as const,
@@ -67,6 +78,15 @@ export async function CvStudioView({
   const jobs = localizeJobs(rawJobs, locale);
   const programs = localizePrograms(rawPrograms, locale);
   const countries = localizeCountries(rawCountries, locale);
+
+  const mergedFingerprints = Array.from(
+    new Set([
+      ...unlockedFingerprints,
+      ...savedState.cvs
+        .map((c) => c.fingerprint)
+        .filter((fp): fp is string => typeof fp === "string" && fp.length > 0),
+    ])
+  );
 
   const userRecord = entitlements?.user ?? null;
   const initialUser = userRecord
@@ -85,7 +105,7 @@ export async function CvStudioView({
     cvCredits: entitlements?.cvCreditsRemaining ?? 0,
     isLoggedIn: Boolean(userRecord),
     isAdmin: Boolean(entitlements?.isAdmin),
-    unlockedFingerprints,
+    unlockedFingerprints: mergedFingerprints,
   };
 
   const matchedJob = jobId
@@ -187,6 +207,9 @@ export async function CvStudioView({
         initialProfession={profession ?? null}
         initialUser={initialUser}
         initialAccess={initialAccess}
+        initialSavedCvs={savedState.cvs}
+        initialActiveCvId={cvId ?? savedState.receiptCvId ?? null}
+        initialReceiptToken={savedState.receiptOrder ? receipt ?? null : null}
         pricing={pricing}
       />
     </div>

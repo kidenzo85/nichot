@@ -1,19 +1,33 @@
+import crypto from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import {
   decrementUserCvCredits,
+  getOrderById,
+  getOrderByReferenceCode,
   getPlatformPricingConfig,
   getUserById,
   incrementOrderConsumedCredits,
+  listCvProfilesByGuestHashes,
+  listCvProfilesByOrderIds,
+  listCvProfilesByUser,
+  listOrders,
+  listPaidOrdersByCheckoutNonceHashes,
   listPaidOrdersByReferenceCodes,
 } from "@/db/repository";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { getGrantedCreditsForProduct } from "@/lib/checkout-fulfillment";
-import type { OrderRecord, PlatformPricingConfig, UserRecord } from "@/types/domain";
+import type {
+  CvProfileRecord,
+  OrderRecord,
+  PlatformPricingConfig,
+  UserRecord,
+} from "@/types/domain";
 
 export const ENTITLEMENTS_COOKIE_NAME = "nichot_entitlements";
 export const PENDING_CHECKOUT_COOKIE_NAME = "nichot_checkout_pending";
 export const CV_UNLOCKS_COOKIE_NAME = "nichot_cv_unlocks";
+export const GUEST_TOKENS_COOKIE_NAME = "nichot_guest_tokens";
 
 export interface ViewerEntitlements {
   user: UserRecord | null;
@@ -24,6 +38,7 @@ export interface ViewerEntitlements {
   unlockedJobRefs: string[];
   unlockedSimulatorSlugs: string[];
   guestPaidOrders: OrderRecord[];
+  guestAccessHashes: string[];
   canExportCv: boolean;
   canApplyDirect: boolean;
 }
@@ -33,6 +48,51 @@ function getEntitlementJwtSecret(): Uint8Array {
     process.env.AUTH_SECRET ||
     "nichot-dev-fallback-secret-change-in-production-32chars";
   return new TextEncoder().encode(secret);
+}
+
+export function generateGuestAccessToken(): string {
+  return crypto.randomBytes(24).toString("hex");
+}
+
+export function hashGuestAccessToken(token: string): string {
+  return crypto.createHash("sha256").update(token.trim()).digest("hex");
+}
+
+export async function signReceiptAccessToken(params: {
+  referenceCode: string;
+  guestToken?: string | null;
+  cvId?: string | null;
+}): Promise<string> {
+  return new SignJWT({
+    ref: params.referenceCode.trim(),
+    ...(params.guestToken ? { gt: params.guestToken.trim() } : {}),
+    ...(params.cvId ? { cvId: params.cvId.trim() } : {}),
+    purpose: "cv_receipt",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("90d")
+    .sign(getEntitlementJwtSecret());
+}
+
+export async function verifyReceiptAccessToken(token: string): Promise<{
+  referenceCode: string;
+  guestToken?: string;
+  cvId?: string;
+} | null> {
+  try {
+    const { payload } = await jwtVerify(token.trim(), getEntitlementJwtSecret());
+    if (payload.purpose !== "cv_receipt" || typeof payload.ref !== "string") {
+      return null;
+    }
+    return {
+      referenceCode: payload.ref,
+      guestToken: typeof payload.gt === "string" ? payload.gt : undefined,
+      cvId: typeof payload.cvId === "string" ? payload.cvId : undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function signGuestEntitlementRefs(refs: string[]): Promise<string> {
@@ -113,6 +173,25 @@ export async function appendGuestEntitlementCookie(
   );
 }
 
+export async function getGuestTokensFromCookie(): Promise<string[]> {
+  return readSignedRefsCookie(GUEST_TOKENS_COOKIE_NAME);
+}
+
+export async function getGuestAccessHashesFromCookie(): Promise<string[]> {
+  const rawTokens = await getGuestTokensFromCookie();
+  return Array.from(new Set(rawTokens.map(hashGuestAccessToken)));
+}
+
+export async function appendGuestTokenCookie(token: string): Promise<void> {
+  await appendSignedRefsCookie(
+    GUEST_TOKENS_COOKIE_NAME,
+    token,
+    60 * 60 * 24 * 90,
+    "90d",
+    20
+  );
+}
+
 export async function getPendingCheckoutRefsFromCookie(): Promise<string[]> {
   return readSignedRefsCookie(PENDING_CHECKOUT_COOKIE_NAME);
 }
@@ -163,30 +242,45 @@ function isOrderPassActive(
 }
 
 export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
-  const [session, guestRefs, pendingRefs] = await Promise.all([
+  const [session, guestRefs, pendingRefs, guestAccessHashes] = await Promise.all([
     getCurrentSession().catch(() => null),
     getGuestEntitlementRefsFromCookie(),
     getPendingCheckoutRefsFromCookie(),
+    getGuestAccessHashesFromCookie(),
   ]);
 
-  const [user, cookieOrders, pricing] = await Promise.all([
+  const [user, cookieOrders, nonceOrders, pricing] = await Promise.all([
     session
       ? getUserById(session.userId, { bypassCache: true }).catch(() => null)
       : Promise.resolve(null),
     guestRefs.length > 0
       ? listPaidOrdersByReferenceCodes(guestRefs).catch(() => [])
       : Promise.resolve([]),
+    guestAccessHashes.length > 0
+      ? listPaidOrdersByCheckoutNonceHashes(guestAccessHashes).catch(() => [])
+      : Promise.resolve([]),
     getPlatformPricingConfig().catch(() => null),
   ]);
 
   const pendingSet = new Set(pendingRefs);
+  const guestHashSet = new Set(guestAccessHashes);
+  const mergedOrderMap = new Map<string, OrderRecord>();
+  for (const o of [...cookieOrders, ...nonceOrders]) {
+    mergedOrderMap.set(o.id, o);
+  }
 
   // Ne compter que les commandes invité non rattachées à un utilisateur,
-  // ou rattachées par e-mail lors du retour checkout sur CE même navigateur non connecté.
+  // ou initiées sur CE navigateur non connecté (via pending cookie ou checkoutNonceHash 90j).
   // Jamais de partage inter-comptes.
-  const guestPaidOrders = cookieOrders.filter((o) => {
+  const guestPaidOrders = Array.from(mergedOrderMap.values()).filter((o) => {
     if (!o.userId) return true;
-    if (!user && pendingSet.has(o.referenceCode)) return true;
+    if (
+      !user &&
+      (pendingSet.has(o.referenceCode) ||
+        Boolean(o.checkoutNonceHash && guestHashSet.has(o.checkoutNonceHash)))
+    ) {
+      return true;
+    }
     return false;
   });
 
@@ -251,8 +345,83 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     unlockedJobRefs,
     unlockedSimulatorSlugs,
     guestPaidOrders,
+    guestAccessHashes,
     canExportCv,
     canApplyDirect,
+  };
+}
+
+/**
+ * Charge tous les CV payés accessibles à l'utilisateur courant (connecté ou invité)
+ * afin de résister aux rafraîchissements F5 et liens de reçu e-mail sans authentification.
+ */
+export async function resolveViewerSavedCvs(options?: {
+  receiptToken?: string | null;
+}): Promise<{
+  cvs: CvProfileRecord[];
+  receiptOrder: OrderRecord | null;
+  receiptCvId: string | null;
+}> {
+  const ent = await resolveViewerEntitlements();
+  const receiptPayload = options?.receiptToken
+    ? await verifyReceiptAccessToken(options.receiptToken)
+    : null;
+
+  let receiptOrder: OrderRecord | null = null;
+  if (receiptPayload?.referenceCode) {
+    const candidate = await getOrderByReferenceCode(receiptPayload.referenceCode).catch(
+      () => null
+    );
+    if (candidate && candidate.status === "paid") {
+      const nonceOk =
+        !candidate.checkoutNonceHash ||
+        Boolean(
+          receiptPayload.guestToken &&
+            hashGuestAccessToken(receiptPayload.guestToken) === candidate.checkoutNonceHash
+        );
+      if (nonceOk) {
+        receiptOrder = candidate;
+      }
+    }
+  }
+
+  const orderIds = Array.from(
+    new Set([
+      ...ent.guestPaidOrders.map((o) => o.id),
+      ...(receiptOrder ? [receiptOrder.id] : []),
+    ])
+  );
+  const guestHashes = Array.from(
+    new Set([
+      ...ent.guestAccessHashes,
+      ...(receiptOrder?.checkoutNonceHash ? [receiptOrder.checkoutNonceHash] : []),
+    ])
+  );
+
+  const [userCvs, orderCvs, hashCvs] = await Promise.all([
+    ent.user ? listCvProfilesByUser(ent.user.id).catch(() => []) : Promise.resolve([]),
+    orderIds.length > 0
+      ? listCvProfilesByOrderIds(orderIds).catch(() => [])
+      : Promise.resolve([]),
+    guestHashes.length > 0
+      ? listCvProfilesByGuestHashes(guestHashes).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  const byId = new Map<string, CvProfileRecord>();
+  for (const cv of [...userCvs, ...orderCvs, ...hashCvs]) {
+    if (!cv.isPaidExport) continue;
+    byId.set(cv.id, cv);
+  }
+
+  const cvs = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+
+  return {
+    cvs,
+    receiptOrder,
+    receiptCvId: receiptPayload?.cvId ?? receiptOrder?.boundCvProfileId ?? null,
   };
 }
 
@@ -302,14 +471,20 @@ export async function consumeCvExportEntitlement(options?: {
   remainingCredits: number | null;
   userId: string | null;
   usedAdminBypass?: boolean;
+  orderId?: string | null;
+  productType?: OrderRecord["productType"] | null;
+  guestAccessHash?: string | null;
 }> {
   const ent = await resolveViewerEntitlements();
+  const pricing = await getPlatformPricingConfig().catch(() => null);
 
   if (ent.hasAllAccessPass) {
     return {
       allowed: true,
       remainingCredits: ent.cvCreditsRemaining,
       userId: ent.user?.id ?? null,
+      productType: "monthly_pass",
+      guestAccessHash: ent.guestAccessHashes[0] ?? null,
     };
   }
 
@@ -325,17 +500,37 @@ export async function consumeCvExportEntitlement(options?: {
   if (ent.user && ent.user.cvCredits > 0) {
     const updated = await decrementUserCvCredits(ent.user.id);
     if (updated) {
+      let matchedOrder: OrderRecord | null = null;
+      const userOrders = await listOrders(ent.user.id).catch(() => []);
+      const sortedPaid = [...userOrders]
+        .filter((o) => o.status === "paid")
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+      for (const o of sortedPaid) {
+        const maxCredits = getGrantedCreditsForProduct(o.productType, pricing);
+        if (maxCredits <= 0) continue;
+        if ((o.consumedCredits ?? 0) < maxCredits) {
+          const bumped = await incrementOrderConsumedCredits(o.id, maxCredits);
+          if (bumped) {
+            matchedOrder = o;
+            break;
+          }
+        }
+      }
+
       const nextCredits =
         updated.cvCredits + Math.max(0, ent.cvCreditsRemaining - ent.user.cvCredits);
       return {
         allowed: true,
         remainingCredits: Math.max(0, nextCredits),
         userId: ent.user.id,
+        orderId: matchedOrder?.id ?? null,
+        productType: matchedOrder?.productType ?? "cv_single",
+        guestAccessHash: matchedOrder?.checkoutNonceHash ?? ent.guestAccessHashes[0] ?? null,
       };
     }
   }
 
-  const pricing = await getPlatformPricingConfig().catch(() => null);
   for (const guestOrder of ent.guestPaidOrders) {
     const maxCredits = getGrantedCreditsForProduct(guestOrder.productType, pricing);
     if (maxCredits <= 0) continue;
@@ -348,6 +543,9 @@ export async function consumeCvExportEntitlement(options?: {
         allowed: true,
         remainingCredits: Math.max(0, ent.cvCreditsRemaining - 1),
         userId: guestOrder.userId,
+        orderId: guestOrder.id,
+        productType: guestOrder.productType,
+        guestAccessHash: guestOrder.checkoutNonceHash ?? ent.guestAccessHashes[0] ?? null,
       };
     }
 
@@ -360,6 +558,9 @@ export async function consumeCvExportEntitlement(options?: {
         allowed: true,
         remainingCredits: Math.max(0, ent.cvCreditsRemaining - 1),
         userId: ent.user?.id ?? null,
+        orderId: guestOrder.id,
+        productType: guestOrder.productType,
+        guestAccessHash: guestOrder.checkoutNonceHash ?? ent.guestAccessHashes[0] ?? null,
       };
     }
   }
@@ -369,4 +570,75 @@ export async function consumeCvExportEntitlement(options?: {
     remainingCredits: 0,
     userId: ent.user?.id ?? null,
   };
+}
+
+/**
+ * Vérifie si le visiteur courant (connecté, invité navigateur ou porteur d'un reçu JWT)
+ * est légitimement autorisé à consulter/modifier/télécharger en PDF ce CvProfileRecord.
+ */
+export async function canViewerAccessCvProfile(
+  profile: CvProfileRecord,
+  options?: { receiptToken?: string | null; allowAdminBypass?: boolean }
+): Promise<{
+  allowed: boolean;
+  order: OrderRecord | null;
+  usedAdminBypass?: boolean;
+}> {
+  const ent = await resolveViewerEntitlements();
+
+  if (options?.allowAdminBypass === true && ent.isAdmin) {
+    const order = profile.orderId ? await getOrderById(profile.orderId).catch(() => null) : null;
+    return { allowed: true, order, usedAdminBypass: true };
+  }
+
+  if (!profile.isPaidExport) {
+    return { allowed: false, order: null };
+  }
+
+  const linkedOrder = profile.orderId
+    ? await getOrderById(profile.orderId).catch(() => null)
+    : null;
+  if (profile.orderId && linkedOrder && linkedOrder.status !== "paid") {
+    return { allowed: false, order: linkedOrder };
+  }
+
+  if (ent.user && profile.userId && profile.userId === ent.user.id) {
+    return { allowed: true, order: linkedOrder };
+  }
+
+  const matchesGuestOrder =
+    Boolean(profile.orderId && ent.guestPaidOrders.some((o) => o.id === profile.orderId));
+  const matchesGuestHash =
+    Boolean(
+      profile.guestAccessHash && ent.guestAccessHashes.includes(profile.guestAccessHash)
+    );
+  if (matchesGuestOrder || matchesGuestHash) {
+    return { allowed: true, order: linkedOrder };
+  }
+
+  if (options?.receiptToken) {
+    const receipt = await verifyReceiptAccessToken(options.receiptToken);
+    if (receipt?.referenceCode) {
+      const receiptOrder = await getOrderByReferenceCode(receipt.referenceCode).catch(
+        () => null
+      );
+      if (receiptOrder && receiptOrder.status === "paid") {
+        const nonceValid =
+          !receiptOrder.checkoutNonceHash ||
+          Boolean(
+            receipt.guestToken &&
+              hashGuestAccessToken(receipt.guestToken) === receiptOrder.checkoutNonceHash
+          );
+        const matchesCv =
+          receiptOrder.id === profile.orderId ||
+          receiptOrder.boundCvProfileId === profile.id ||
+          receipt.cvId === profile.id;
+        if (nonceValid && matchesCv) {
+          return { allowed: true, order: receiptOrder };
+        }
+      }
+    }
+  }
+
+  return { allowed: false, order: linkedOrder };
 }

@@ -259,13 +259,46 @@ export interface CvLanguageItem {
   level: string;
 }
 
+export interface CvDraftSnapshot {
+  standardCountry: CvCountryStandard;
+  mode?: CvMode;
+  templateId?: CvTemplateId;
+  accentColor?: CvAccentColorId;
+  targetPages?: CvPageCountTarget;
+  density?: CvDensityMode;
+  targetJobId?: string | null;
+  targetProgramSlug?: string | null;
+  cvLanguage?: CvLanguageCode;
+  autoOptimize?: boolean;
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  headline: string;
+  summary: string;
+  experiences: CvExperienceItem[];
+  education: CvEducationItem[];
+  skills: string[];
+  certifications?: string[];
+  languages: CvLanguageItem[];
+  programMeta?: CvProgramMeta;
+  showReferencesFooter?: boolean;
+}
+
 export interface CvProfileRecord {
   id: string;
   userId: string | null;
+  orderId?: string | null;
   title: string;
   standardCountry: CvCountryStandard;
+  mode?: CvMode;
+  templateId?: CvTemplateId;
+  accentColor?: CvAccentColorId;
+  cvLanguage?: CvLanguageCode;
+  targetPages?: CvPageCountTarget;
   targetJobId: string | null;
   targetJobTitle: string | null;
+  targetProgramSlug?: string | null;
   atsScore: number;
   fullName: string;
   email: string;
@@ -276,9 +309,17 @@ export interface CvProfileRecord {
   experiences: CvExperienceItem[];
   education: CvEducationItem[];
   skills: string[];
+  certifications?: string[];
   languages: CvLanguageItem[];
+  programMeta?: CvProgramMeta;
+  showReferencesFooter?: boolean;
   coverLetter: string;
   isPaidExport: boolean;
+  fingerprint?: string | null;
+  identitySignature?: string | null;
+  guestAccessHash?: string | null;
+  revisionsUsed?: number;
+  isLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -370,6 +411,9 @@ export interface OrderRecord {
   externalTransactionId?: string | null;
   externalReference?: string | null;
   checkoutUrl?: string | null;
+  checkoutNonceHash?: string | null;
+  boundCvProfileId?: string | null;
+  draftCvSnapshot?: CvDraftSnapshot | null;
   consumedCredits?: number;
   paidAt?: string | null;
   createdAt: string;

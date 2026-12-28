@@ -6,7 +6,7 @@ import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { getPaypalDisplayCharge } from "@/lib/currency";
+import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import type { PlatformPricingConfig } from "@/types/domain";
@@ -231,12 +231,13 @@ export function PricingCheckoutClient({
   const { locale } = useLocale();
   const isEn = locale === "en";
   const plans = useMemo(() => buildPlansForLocale(pricing, isEn), [pricing, isEn]);
-  const { currency, rates, formatTariff } = useCurrency();
+  const { currency, formatTariff } = useCurrency();
   const [selectedPlan, setSelectedPlan] = useState<CheckoutPlanId>(() =>
     plans.some((p) => p.id === "horizon_pass") ? "horizon_pass" : plans[0]?.id ?? "cv_pro"
   );
   const [email, setEmail] = useState(defaultEmail);
-  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "paypal">("mobile_money");
+  const [paymentMethod, setPaymentMethod] = useState<UnifiedPaymentMethod>("mobile_money");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
   const [pendingRef, setPendingRef] = useState<string | null>(null);
@@ -303,8 +304,24 @@ export function PricingCheckoutClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCheckout = async (e: React.FormEvent) => {
+  const openPaymentPopup = (planId?: CheckoutPlanId) => {
+    if (planId) {
+      setSelectedPlan(planId);
+    }
+    setErrorMsg(null);
+    setConfirmation(null);
+    setShowPaymentModal(true);
+  };
+
+  const handleCheckout = (e: React.FormEvent) => {
     e.preventDefault();
+    openPaymentPopup();
+  };
+
+  const executeCheckout = async (
+    chosenMethod: UnifiedPaymentMethod,
+    confirmedEmail: string
+  ) => {
     setLoading(true);
     setErrorMsg(null);
     setConfirmation(null);
@@ -316,9 +333,9 @@ export function PricingCheckoutClient({
         body: JSON.stringify({
           productType: selectedPlan,
           productRef: selectedPlan,
-          email,
+          email: confirmedEmail,
           currency,
-          paymentMethod,
+          paymentMethod: chosenMethod,
           returnPath: localizedHref("pricing", locale),
           locale,
         }),
@@ -329,6 +346,7 @@ export function PricingCheckoutClient({
         return;
       }
       if (json.success) {
+        setShowPaymentModal(false);
         setConfirmation({
           referenceCode: json.data.order.referenceCode,
           message: json.message,
@@ -339,18 +357,16 @@ export function PricingCheckoutClient({
             (isEn ? "Unable to complete checkout." : "Impossible de valider la commande.")
         );
       }
+    } catch {
+      setErrorMsg(
+        isEn ? "Connection error. Please try again." : "Erreur de connexion. Réessaie."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const activePlan = plans.find((p) => p.id === selectedPlan) || plans[0];
-  const activePaypalCharge = getPaypalDisplayCharge({
-    eur: activePlan.priceEur,
-    currency,
-    locale,
-    rates,
-  });
   const singlePlans = plans.filter((p) => p.group === "single");
   const packPlans = plans.filter((p) => p.group === "pack");
 
@@ -402,7 +418,9 @@ export function PricingCheckoutClient({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSelectedPlan(plan.id)}
+                    onClick={() =>
+                      isSelected ? openPaymentPopup(plan.id) : setSelectedPlan(plan.id)
+                    }
                     className={`mt-5 min-h-[48px] w-full rounded-xl px-4 py-2.5 text-sm font-bold transition ${
                       isSelected
                         ? "bg-[#0F2A4A] text-white"
@@ -411,8 +429,8 @@ export function PricingCheckoutClient({
                   >
                     {isSelected
                       ? isEn
-                        ? "✓ Selected"
-                        : "✓ Sélectionné"
+                        ? "✓ Selected · Pay now →"
+                        : "✓ Sélectionné · Payer →"
                       : isEn
                         ? "Choose one-time option"
                         : "Choisir à l'acte"}
@@ -472,7 +490,9 @@ export function PricingCheckoutClient({
 
               <button
                 type="button"
-                onClick={() => setSelectedPlan(plan.id)}
+                onClick={() =>
+                  isSelected ? openPaymentPopup(plan.id) : setSelectedPlan(plan.id)
+                }
                 className={`mt-6 min-h-[54px] w-full rounded-xl px-4 py-3 text-sm font-extrabold transition ${
                   isSelected
                     ? "bg-[#0D9488] text-white"
@@ -481,8 +501,8 @@ export function PricingCheckoutClient({
               >
                 {isSelected
                   ? isEn
-                    ? "Selected plan ✓"
-                    : "Formule sélectionnée ✓"
+                    ? "Selected · Pay now →"
+                    : "Sélectionné · Payer →"
                   : isEn
                     ? "Choose this plan"
                     : "Choisir cette formule"}
@@ -540,7 +560,7 @@ export function PricingCheckoutClient({
             </p>
           )}
 
-          {errorMsg && (
+          {errorMsg && !showPaymentModal && (
             <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">
               <p>{errorMsg}</p>
               {pendingRef && (
@@ -563,7 +583,6 @@ export function PricingCheckoutClient({
               <input
                 id="checkout-email"
                 type="email"
-                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={isEn ? "e.g. name@example.com" : "ex : nom@exemple.com"}
@@ -571,67 +590,34 @@ export function PricingCheckoutClient({
               />
             </div>
 
-            <div>
-              <p className="mb-2 text-sm font-bold text-[#0F2A4A]">
-                {isEn ? "Payment method" : "Moyen de paiement"}
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("mobile_money")}
-                  className={`min-h-[54px] rounded-xl border px-4 text-sm font-bold ${
-                    paymentMethod === "mobile_money"
-                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
-                      : "border-slate-300 bg-white text-slate-700"
-                  }`}
-                >
-                  Orange Money / MTN MoMo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("paypal")}
-                  className={`min-h-[54px] rounded-xl border px-4 text-sm font-bold ${
-                    paymentMethod === "paypal"
-                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
-                      : "border-slate-300 bg-white text-slate-700"
-                  }`}
-                >
-                  {isEn
-                    ? "PayPal / Bank Card (Visa, Mastercard)"
-                    : "PayPal / Carte Bancaire (Visa, Mastercard)"}
-                </button>
-              </div>
-              {paymentMethod === "paypal" && activePaypalCharge.isConvertedFromXaf && (
-                <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                  {isEn
-                    ? `PayPal / Bank Card is billed in euros: ${activePaypalCharge.formatted}.`
-                    : `Le paiement PayPal / Carte Bancaire est facturé en euros : ${activePaypalCharge.formatted}.`}
-                </p>
-              )}
-            </div>
-
             <button
               type="submit"
               disabled={loading}
               className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3.5 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
             >
-              {loading
-                ? isEn
-                  ? "Processing securely..."
-                  : "Traitement sécurisé..."
-                : (() => {
-                    const priceLabel =
-                      paymentMethod === "paypal"
-                        ? activePaypalCharge.formatted
-                        : formatTariff(activePlan.priceEur, activePlan.priceXaf);
-                    return isEn
-                      ? `Confirm and activate (${priceLabel})`
-                      : `Confirmer et activer (${priceLabel})`;
-                  })()}
+              {isEn
+                ? `Proceed to payment (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`
+                : `Payer et activer (${formatTariff(activePlan.priceEur, activePlan.priceXaf)})`}
             </button>
           </form>
         </div>
       </section>
+
+      <PaymentMethodModal
+        isOpen={showPaymentModal}
+        onClose={() => setShowPaymentModal(false)}
+        planTitle={activePlan.name}
+        planBadge={activePlan.badge}
+        priceEur={activePlan.priceEur}
+        priceXaf={activePlan.priceXaf}
+        email={email}
+        onEmailChange={setEmail}
+        selectedMethod={paymentMethod}
+        onSelectMethod={setPaymentMethod}
+        onConfirmPayment={executeCheckout}
+        loading={loading}
+        error={errorMsg}
+      />
     </div>
   );
 }

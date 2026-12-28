@@ -13,7 +13,7 @@ import {
   type LocalizedOpportunity,
 } from "@/lib/opportunities-ui";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { getPaypalDisplayCharge } from "@/lib/currency";
+import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
 import {
   getProgramPreparationConfig,
@@ -62,7 +62,7 @@ export function CostSimulatorClient({
 }: CostSimulatorClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, rates, formatEur, formatTariff } = useCurrency();
+  const { currency, formatEur, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
 
   const [localUnlockedSlugs, setLocalUnlockedSlugs] = useState<string[]>(unlockedSlugs);
@@ -71,7 +71,8 @@ export function CostSimulatorClient({
     "simulator_single" | "program_pack" | "monthly_pass"
   >("simulator_single");
   const [simEmail, setSimEmail] = useState<string>(defaultEmail);
-  const [simMethod, setSimMethod] = useState<"mobile_money" | "paypal">("mobile_money");
+  const [simMethod, setSimMethod] = useState<UnifiedPaymentMethod>("mobile_money");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
   const [simNotice, setSimNotice] = useState<string | null>(null);
 
@@ -246,8 +247,16 @@ export function CostSimulatorClient({
     };
   }, [isEn, selectedProgram.slug, simPlan]);
 
-  const handleSimulatorUnlock = async (e: React.FormEvent) => {
+  const handleSimulatorUnlock = (e: React.FormEvent) => {
     e.preventDefault();
+    setSimNotice(null);
+    setShowPaymentModal(true);
+  };
+
+  const executeSimulatorCheckout = async (
+    chosenMethod: UnifiedPaymentMethod,
+    confirmedEmail: string
+  ) => {
     setSimLoading(true);
     setSimNotice(null);
     try {
@@ -267,9 +276,9 @@ export function CostSimulatorClient({
         body: JSON.stringify({
           productType,
           productRef,
-          email: simEmail || "candidat@nichot.com",
+          email: confirmedEmail,
           currency,
-          paymentMethod: simMethod,
+          paymentMethod: chosenMethod,
           returnPath,
           locale,
         }),
@@ -280,6 +289,7 @@ export function CostSimulatorClient({
         return;
       }
       if (json.success) {
+        setShowPaymentModal(false);
         setLocalUnlockedSlugs((prev) =>
           Array.from(new Set([...prev, selectedProgram.slug]))
         );
@@ -297,6 +307,10 @@ export function CostSimulatorClient({
             (isEn ? "Checkout failed." : "Impossible de lancer le paiement.")
         );
       }
+    } catch {
+      setSimNotice(
+        isEn ? "Connection error. Please try again." : "Erreur de connexion. Réessaie."
+      );
     } finally {
       setSimLoading(false);
     }
@@ -628,7 +642,7 @@ export function CostSimulatorClient({
                 </div>
               </div>
 
-              {simNotice && (
+              {simNotice && !showPaymentModal && (
                 <p className="mt-3 rounded-xl bg-white/15 p-2.5 text-xs font-bold text-amber-200">
                   {simNotice}
                 </p>
@@ -674,85 +688,31 @@ export function CostSimulatorClient({
                   </button>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type="email"
-                    required
-                    value={simEmail}
-                    onChange={(e) => setSimEmail(e.target.value)}
-                    placeholder={isEn ? "Your email address" : "Ton adresse e-mail"}
-                    className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSimMethod("mobile_money")}
-                      className={`min-h-[46px] rounded-xl px-2 text-xs font-bold ${
-                        simMethod === "mobile_money"
-                          ? "bg-[#0D9488] text-white"
-                          : "bg-white/15 text-white"
-                      }`}
-                    >
-                      Mobile Money
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSimMethod("paypal")}
-                      className={`min-h-[46px] rounded-xl px-2 text-xs font-bold ${
-                        simMethod === "paypal"
-                          ? "bg-[#0D9488] text-white"
-                          : "bg-white/15 text-white"
-                      }`}
-                    >
-                      {isEn ? "PayPal / Card" : "PayPal / Carte"}
-                    </button>
-                  </div>
-                </div>
+                <input
+                  type="email"
+                  value={simEmail}
+                  onChange={(e) => setSimEmail(e.target.value)}
+                  placeholder={isEn ? "Your email address" : "Ton adresse e-mail"}
+                  className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
+                />
 
                 {(() => {
-                  const activeEur =
-                    simPlan === "simulator_single"
-                      ? simSingleTariff.eur
-                      : simPlan === "program_pack"
-                        ? pathwayPackTariff.eur
-                        : monthlyTariff.eur;
-                  const paypalCharge = getPaypalDisplayCharge({
-                    eur: activeEur,
-                    currency,
-                    locale,
-                    rates,
-                  });
                   const activeLabel =
-                    simMethod === "paypal"
-                      ? paypalCharge.formatted
-                      : simPlan === "simulator_single"
-                        ? simSingleLabel
-                        : simPlan === "program_pack"
-                          ? pathwayPackLabel
-                          : monthlyLabel;
+                    simPlan === "simulator_single"
+                      ? simSingleLabel
+                      : simPlan === "program_pack"
+                        ? pathwayPackLabel
+                        : monthlyLabel;
                   return (
-                    <>
-                      {simMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
-                        <p className="text-xs font-medium text-teal-100">
-                          {isEn
-                            ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
-                            : `PayPal / Carte facturé en euros : ${paypalCharge.formatted}.`}
-                        </p>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={simLoading}
-                        className="min-h-[52px] w-full rounded-xl bg-[#D97706] px-5 py-2.5 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
-                      >
-                        {simLoading
-                          ? isEn
-                            ? "Processing..."
-                            : "Validation en cours..."
-                          : isEn
-                            ? `Unlock full breakdown (${activeLabel})`
-                            : `Débloquer le détail (${activeLabel})`}
-                      </button>
-                    </>
+                    <button
+                      type="submit"
+                      disabled={simLoading}
+                      className="min-h-[52px] w-full rounded-xl bg-[#D97706] px-5 py-2.5 text-sm font-extrabold text-white shadow-md hover:bg-amber-700 disabled:opacity-60"
+                    >
+                      {isEn
+                        ? `Unlock full breakdown (${activeLabel}) →`
+                        : `Débloquer le détail (${activeLabel}) →`}
+                    </button>
                   );
                 })()}
               </form>
@@ -801,6 +761,40 @@ export function CostSimulatorClient({
           </p>
         </div>
       </section>
+
+      {(() => {
+        const activeTariff =
+          simPlan === "simulator_single"
+            ? simSingleTariff
+            : simPlan === "program_pack"
+              ? pathwayPackTariff
+              : monthlyTariff;
+        const planTitle =
+          simPlan === "simulator_single"
+            ? `${isEn ? "Cost breakdown" : "Budget détaillé"} · ${selectedProgram.name}`
+            : simPlan === "program_pack"
+              ? `${isEn ? "Pathway Pack" : "Pack Procédure"} · ${selectedProgram.name}`
+              : isEn
+                ? monthlyTariff.labelEn
+                : monthlyTariff.labelFr;
+        return (
+          <PaymentMethodModal
+            isOpen={showPaymentModal}
+            onClose={() => setShowPaymentModal(false)}
+            planTitle={planTitle}
+            planBadge={isEn ? activeTariff.badgeEn : activeTariff.badgeFr}
+            priceEur={activeTariff.eur}
+            priceXaf={activeTariff.xaf}
+            email={simEmail}
+            onEmailChange={setSimEmail}
+            selectedMethod={simMethod}
+            onSelectMethod={setSimMethod}
+            onConfirmPayment={executeSimulatorCheckout}
+            loading={simLoading}
+            error={simNotice}
+          />
+        );
+      })()}
     </div>
   );
 }

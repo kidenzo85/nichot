@@ -14,7 +14,7 @@ import {
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-28-v13";
+const BOOTSTRAP_VERSION = "2026-12-28-v14";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -339,10 +339,17 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
     CREATE TABLE IF NOT EXISTS cv_profiles (
       id TEXT PRIMARY KEY,
       user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      order_id TEXT,
       title TEXT NOT NULL,
       standard_country TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'free',
+      template_id TEXT NOT NULL DEFAULT 'canadien-ats',
+      accent_color TEXT NOT NULL DEFAULT 'navy',
+      cv_language TEXT NOT NULL DEFAULT 'fr',
+      target_pages INTEGER NOT NULL DEFAULT 1,
       target_job_id TEXT,
       target_job_title TEXT,
+      target_program_slug TEXT,
       ats_score INTEGER NOT NULL DEFAULT 75,
       full_name TEXT NOT NULL,
       email TEXT NOT NULL,
@@ -353,13 +360,39 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       experiences JSONB NOT NULL,
       education JSONB NOT NULL,
       skills JSONB NOT NULL,
+      certifications JSONB NOT NULL DEFAULT '[]'::jsonb,
       languages JSONB NOT NULL,
+      program_meta JSONB,
+      show_references_footer BOOLEAN NOT NULL DEFAULT TRUE,
       cover_letter TEXT NOT NULL,
       is_paid_export BOOLEAN NOT NULL DEFAULT FALSE,
+      fingerprint TEXT,
+      identity_signature TEXT,
+      guest_access_hash TEXT,
+      revisions_used INTEGER NOT NULL DEFAULT 0,
+      is_locked BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS order_id TEXT`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'free'`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS template_id TEXT NOT NULL DEFAULT 'canadien-ats'`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT 'navy'`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS cv_language TEXT NOT NULL DEFAULT 'fr'`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS target_pages INTEGER NOT NULL DEFAULT 1`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS target_program_slug TEXT`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS certifications JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS program_meta JSONB`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS show_references_footer BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS fingerprint TEXT`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS identity_signature TEXT`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS guest_access_hash TEXT`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS revisions_used INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE cv_profiles ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_cv_profiles_order_id ON cv_profiles (order_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_cv_profiles_guest_hash ON cv_profiles (guest_access_hash)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS procedure_progress (
@@ -390,6 +423,9 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       external_transaction_id TEXT,
       external_reference TEXT,
       checkout_url TEXT,
+      checkout_nonce_hash TEXT,
+      bound_cv_profile_id TEXT,
+      draft_cv_snapshot JSONB,
       consumed_credits INTEGER NOT NULL DEFAULT 0,
       paid_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -401,8 +437,12 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_transaction_id TEXT`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_reference TEXT`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_url TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_nonce_hash TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS bound_cv_profile_id TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS draft_cv_snapshot JSONB`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS consumed_credits INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_checkout_nonce_hash ON orders (checkout_nonce_hash)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sync_settings (

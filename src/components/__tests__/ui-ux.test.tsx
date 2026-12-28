@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import Link from "next/link";
 import { JobCard } from "@/components/job-card";
 import { JobApplyClient } from "@/components/job-apply-client";
@@ -20,6 +20,7 @@ import { CostSimulatorClient } from "@/components/cost-simulator-client";
 import { SiteFooter } from "@/components/site-footer";
 import { AdminPanelClient } from "@/components/admin-panel-client";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
+import { ProgramCopilotClient } from "@/components/program-copilot-client";
 import { cloneDefaultPlatformPricing } from "@/lib/pricing-defaults";
 import { OpportunitiesExplorerClient } from "@/components/opportunities-explorer-client";
 import { OpportunityChecklistClient } from "@/components/opportunity-checklist-client";
@@ -1866,8 +1867,14 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
   it("retire le filigrane après confirmation serveur puis le réapplique dès que l'utilisateur modifie un champ après un achat unitaire", async () => {
     const originalFetch = globalThis.fetch;
     const originalPrint = window.print;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
     const mockPrint = vi.fn();
+    let pdfDownloadCalls = 0;
     window.print = mockPrint;
+    URL.createObjectURL = vi.fn(() => "blob:mock-cv-pdf");
+    URL.revokeObjectURL = vi.fn();
+
     globalThis.fetch = vi.fn(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/v1/cv/generate")) {
@@ -1875,7 +1882,44 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
           JSON.stringify({
             success: true,
             data: {
-              profile: { isPaidExport: true },
+              cvProfileId: "cv-unit-1",
+              profile: {
+                id: "cv-unit-1",
+                userId: "user-1",
+                fullName: "Jean Kamga",
+                email: "jean.kamga@exemple.com",
+                phone: "+237690000001",
+                headline: "Ingénieur Civil",
+                summary: "Profil vérifié",
+                location: "Douala",
+                standardCountry: "cameroun",
+                targetCountry: "Canada",
+                targetJobTitle: "Conducteur de travaux",
+                skills: ["AutoCAD"],
+                languages: [{ name: "Français", level: "Courant" }],
+                experiences: [
+                  {
+                    role: "Chef chantier",
+                    company: "BTP Cameroun",
+                    location: "Douala",
+                    period: "2021 - 2026",
+                    achievements: ["Pilotage des chantiers BTP"],
+                  },
+                ],
+                education: [
+                  {
+                    degree: "Master Génie Civil",
+                    school: "ENSP Yaoundé",
+                    year: "2019",
+                  },
+                ],
+                generatedCoverLetter: "Lettre",
+                atsScore: 91,
+                isPaidExport: true,
+                fingerprint: "fp-unit-1",
+                createdAt: "2026-12-28T09:00:00.000Z",
+                updatedAt: "2026-12-28T09:00:00.000Z",
+              },
               remainingCredits: 0,
               hasAllAccessPass: false,
               analysis: { atsScore: 91 },
@@ -1884,6 +1928,13 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
+      }
+      if (url.includes("/api/v1/cv/pdf")) {
+        pdfDownloadCalls += 1;
+        return new Response(new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]), {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
       }
       return new Response(JSON.stringify({ success: true, data: {} }), {
         status: 200,
@@ -1919,14 +1970,25 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
 
       await waitFor(() => {
         expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
-        expect(mockPrint).toHaveBeenCalledTimes(1);
+        expect(pdfDownloadCalls).toBe(1);
       });
+      expect(mockPrint).not.toHaveBeenCalled();
       expect(
         container.querySelector(".cv-print-sheet")?.getAttribute("data-cv-sheet-locked")
       ).toBe("false");
       expect(
         container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
       ).toBeNull();
+
+      // Même un CV débloqué masque la feuille DOM sur beforeprint (l'export officiel passe par PDF serveur)
+      fireEvent(window, new Event("beforeprint"));
+      await waitFor(() => {
+        expect(container.querySelector(".cv-print-sheet")).toBeNull();
+      });
+      fireEvent(window, new Event("afterprint"));
+      await waitFor(() => {
+        expect(container.querySelector(".cv-print-sheet")).not.toBeNull();
+      });
 
       const emailInput = getByDisplayValue(/marie\.ndongo|jean\.kamga|@/i);
       fireEvent.change(emailInput, { target: { value: "autre.candidat@exemple.com" } });
@@ -1943,7 +2005,147 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
     } finally {
       globalThis.fetch = originalFetch;
       window.print = originalPrint;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
     }
+  });
+
+  it("restaure un CV visiteur débloqué après rechargement sans compte via initialSavedCvs", async () => {
+    const { computeCvUnlockFingerprint } = await import("@/lib/cv-fingerprint");
+    const experiences = [
+      {
+        role: "Infirmière",
+        company: "CHU Fann",
+        location: "Dakar",
+        period: "2020 - 2026",
+        achievements: ["Soins intensifs et triage d'urgence"],
+      },
+    ];
+    const education = [
+      {
+        degree: "Licence en sciences infirmières",
+        school: "UCAD Dakar",
+        year: "2019",
+      },
+    ];
+    const languages = [{ name: "Français", level: "Maternel" }];
+    const restoredFingerprint = computeCvUnlockFingerprint({
+      standardCountry: "canada",
+      mode: "free",
+      templateId: "epure-suisse",
+      targetJobId: null,
+      targetProgramSlug: null,
+      cvLanguage: "fr",
+      fullName: "Mariam Bâ",
+      email: "mariam.ba@exemple.com",
+      phone: "+221770001122",
+      location: "Dakar",
+      headline: "Infirmière diplômée d'État",
+      summary: "6 ans d'expérience hospitalière",
+      experiences,
+      education,
+      skills: ["Soins d'urgence"],
+      certifications: [],
+      languages,
+      programMeta: {},
+    });
+
+    const restoredCvs: React.ComponentProps<typeof CvStudioClient>["initialSavedCvs"] = [
+      {
+        id: "cv-guest-restored",
+        userId: null,
+        orderId: "ord-guest-1",
+        title: "CV Format CANADA",
+        fullName: "Mariam Bâ",
+        email: "mariam.ba@exemple.com",
+        phone: "+221770001122",
+        headline: "Infirmière diplômée d'État",
+        summary: "6 ans d'expérience hospitalière",
+        location: "Dakar",
+        mode: "free",
+        standardCountry: "canada",
+        targetJobId: null,
+        targetJobTitle: "Infirmière auxiliaire",
+        targetProgramSlug: null,
+        templateId: "epure-suisse",
+        accentColor: "navy",
+        cvLanguage: "fr",
+        targetPages: 1,
+        skills: ["Soins d'urgence"],
+        languages,
+        experiences,
+        education,
+        certifications: [],
+        programMeta: {},
+        showReferencesFooter: false,
+        coverLetter: "Lettre restaurée",
+        atsScore: 93,
+        isPaidExport: true,
+        fingerprint: restoredFingerprint,
+        revisionsUsed: 0,
+        isLocked: false,
+        createdAt: "2026-12-28T08:00:00.000Z",
+        updatedAt: "2026-12-28T08:00:00.000Z",
+      },
+    ];
+
+    const { container, getByText, getByDisplayValue } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="canada"
+        initialJobId={null}
+        initialAccess={{
+          canExportCv: true,
+          hasAllAccessPass: false,
+          cvCredits: 0,
+          isLoggedIn: false,
+        }}
+        initialSavedCvs={restoredCvs}
+        initialActiveCvId="cv-guest-restored"
+      />
+    );
+
+    await waitFor(() => {
+      expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+    });
+    expect(getByText(/Mes CV débloqués et sauvegardés \(1\)/i)).toBeTruthy();
+    expect(getByDisplayValue("Mariam Bâ")).toBeTruthy();
+    expect(
+      container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+    ).toBeNull();
+  });
+
+  it("permet au visiteur non authentifié d'ouvrir QuickAuthModal optionnellement sans perdre son brouillon", async () => {
+    const { getByRole, getByPlaceholderText, getByDisplayValue, getByText } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+        initialAccess={{
+          canExportCv: false,
+          hasAllAccessPass: false,
+          cvCredits: 0,
+          isLoggedIn: false,
+        }}
+      />
+    );
+
+    const nameInput = getByPlaceholderText("Ex : Brice Martial Foming");
+    fireEvent.change(nameInput, { target: { value: "Amadou Diallo" } });
+
+    const optionalAuthBtn = getByRole("button", {
+      name: /Me connecter \/ Créer un compte \(optionnel\)/i,
+    });
+    fireEvent.click(optionalAuthBtn);
+
+    await waitFor(() => {
+      expect(getByText(/Connexion à ton espace/i)).toBeTruthy();
+    });
+    expect(getByDisplayValue("Amadou Diallo")).toBeTruthy();
   });
 
   it("détecte la suppression manuelle du filigrane dans le DOM, masque la feuille et ouvre la barrière de paiement", async () => {
@@ -2086,5 +2288,214 @@ describe("Sécurité Studio CV : filigrane embarqué, empreinte par CV et anti-m
       getByRole("button", { name: /Générer & Télécharger mon CV PDF \(Étape finale\)/i })
     );
     expect(getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("Popup unifiée des moyens de paiement", () => {
+  it("ouvre la popup unique depuis Tarifs, sélectionne Carte Bancaire et envoie paymentMethod='card'", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { checkoutUrl: "#checkout-card-ok" },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const { getByRole, queryByRole } = render(
+      <PricingCheckoutClient pricing={cloneDefaultPlatformPricing()} />
+    );
+
+    expect(queryByRole("radiogroup")).not.toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /Payer et activer/i }));
+
+    const dialog = getByRole("dialog", { name: /Choisis ton moyen de paiement/i });
+    const radios = within(dialog);
+    const mobileMoneyRadio = radios.getByRole("radio", { name: /Mobile Money/i });
+    const cardRadio = radios.getByRole("radio", { name: /Carte Bancaire/i });
+    const paypalRadio = radios.getByRole("radio", { name: /PayPal/i });
+
+    expect(radios.getByRole("radiogroup", { name: /Moyens de paiement disponibles/i })).toBeInTheDocument();
+    expect(mobileMoneyRadio).toBeInTheDocument();
+    expect(cardRadio).toBeInTheDocument();
+    expect(paypalRadio).toBeInTheDocument();
+
+    fireEvent.click(cardRadio);
+    expect(cardRadio).toHaveAttribute("aria-checked", "true");
+    expect(mobileMoneyRadio).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.change(radios.getByPlaceholderText(/nom@exemple\.com/i), {
+      target: { value: "client@nichot.com" },
+    });
+    fireEvent.click(radios.getByRole("button", { name: /Poursuivre le paiement/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/v1/checkout");
+    const payload = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+    expect(payload.paymentMethod).toBe("card");
+    expect(payload.email).toBe("client@nichot.com");
+  });
+
+  it("enchaîne la modale de formule du Studio CV vers la popup de paiement avec retour possible", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { checkoutUrl: "#checkout-studio-ok" },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const { getByRole, queryByRole } = render(
+      <CvStudioClient
+        jobs={INITIAL_JOBS}
+        programs={INITIAL_PROGRAMS}
+        initialMode="free"
+        initialStandard="cameroun"
+        initialJobId={null}
+      />
+    );
+
+    fireEvent.click(
+      getByRole("button", { name: /Générer & Télécharger mon CV PDF \(Étape finale\)/i })
+    );
+
+    expect(
+      getByRole("dialog", { name: /Débloquer l'export PDF du CV/i })
+    ).toBeInTheDocument();
+    expect(queryByRole("radiogroup")).not.toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /Payer .* et télécharger mon CV/i }));
+
+    const paymentDialog = getByRole("dialog", { name: /Choisis ton moyen de paiement/i });
+    expect(
+      within(paymentDialog).getByRole("button", { name: /Changer de formule/i })
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(paymentDialog).getByRole("button", { name: /Changer de formule/i })
+    );
+    expect(
+      getByRole("dialog", { name: /Débloquer l'export PDF du CV/i })
+    ).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: /Payer .* et télécharger mon CV/i }));
+
+    const activePaymentDialog = getByRole("dialog", {
+      name: /Choisis ton moyen de paiement/i,
+    });
+    const scoped = within(activePaymentDialog);
+    fireEvent.change(scoped.getByPlaceholderText(/nom@exemple\.com/i), {
+      target: { value: "studio@nichot.com" },
+    });
+    fireEvent.click(scoped.getByRole("radio", { name: /PayPal/i }));
+    fireEvent.click(scoped.getByRole("button", { name: /Poursuivre le paiement/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/v1/checkout");
+    const payload = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+    expect(payload.paymentMethod).toBe("paypal");
+    expect(payload.email).toBe("studio@nichot.com");
+  });
+
+  it("présente la même popup à 3 moyens de paiement pour Simulateur, Emploi, Programme et Opportunité", () => {
+    const dubai =
+      INITIAL_OPPORTUNITIES.find((item) => item.slug.includes("dubai")) ??
+      INITIAL_OPPORTUNITIES[0];
+
+    const scenarios: Array<{
+      name: string;
+      renderScenario: () => ReturnType<typeof render>;
+      triggerRegex: RegExp;
+    }> = [
+      {
+        name: "CostSimulatorClient",
+        renderScenario: () =>
+          render(
+            <CostSimulatorClient
+              countries={INITIAL_COUNTRIES}
+              programs={INITIAL_PROGRAMS}
+              initialProgramSlug="canada-entree-express"
+              initialDepartureZone="afrique_centrale"
+            />
+          ),
+        triggerRegex: /Débloquer le détail/i,
+      },
+      {
+        name: "JobApplyClient",
+        renderScenario: () =>
+          render(
+            <JobApplyClient
+              job={INITIAL_JOBS[0]}
+              contactEmail={INITIAL_JOBS[0].contactEmail!}
+              initialUser={null}
+              savedCvs={[]}
+              canApplyDirect={false}
+            />
+          ),
+        triggerRegex: /Débloquer la candidature/i,
+      },
+      {
+        name: "ProgramCopilotClient",
+        renderScenario: () =>
+          render(
+            <ProgramCopilotClient
+              program={INITIAL_PROGRAMS[0]}
+              initialUnlocked={false}
+              initialCompletedSteps={[]}
+              isLoggedIn={false}
+            />
+          ),
+        triggerRegex: /Débloquer maintenant/i,
+      },
+      {
+        name: "OpportunityChecklistClient",
+        renderScenario: () =>
+          render(
+            <OpportunityChecklistClient
+              opportunitySlug={dubai.slug}
+              opportunityTitle={dubai.title}
+              steps={dubai.steps}
+              priceEur={12}
+              priceXaf={7500}
+            />
+          ),
+        triggerRegex: /Débloquer l'auto-suivi/i,
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const { getByRole, queryByRole } = scenario.renderScenario();
+      expect(queryByRole("radiogroup")).not.toBeInTheDocument();
+
+      fireEvent.click(getByRole("button", { name: scenario.triggerRegex }));
+
+      const dialog = getByRole("dialog", { name: /Choisis ton moyen de paiement/i });
+      const scoped = within(dialog);
+      const radioGroup = scoped.getByRole("radiogroup", {
+        name: /Moyens de paiement disponibles/i,
+      });
+      expect(within(radioGroup).getAllByRole("radio")).toHaveLength(3);
+      expect(scoped.getByRole("radio", { name: /Mobile Money/i })).toBeInTheDocument();
+      expect(scoped.getByRole("radio", { name: /Carte Bancaire/i })).toBeInTheDocument();
+      expect(scoped.getByRole("radio", { name: /PayPal/i })).toBeInTheDocument();
+      expect(
+        scoped.getByRole("button", { name: /Poursuivre le paiement/i })
+      ).toBeInTheDocument();
+
+      fireEvent.click(scoped.getByRole("button", { name: /^Fermer$/i }));
+      cleanup();
+    }
   });
 });

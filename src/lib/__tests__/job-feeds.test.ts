@@ -105,7 +105,7 @@ describe("Connecteurs multi-pays d'offres d'emploi", () => {
             <employer>Surrey and Sussex Healthcare NHS Trust</employer>
             <type>Permanent</type>
             <salary>£32073.00 to £39043.00</salary>
-            <postDate>2026-12-07T10:00:00Z</postDate>
+            <postDate>${new Date().toISOString()}</postDate>
             <url>https://beta.jobs.nhs.uk/candidate/jobadvert/C9326</url>
             <locations><location>Redhill, RH1 5RH</location></locations>
           </vacancyDetails>

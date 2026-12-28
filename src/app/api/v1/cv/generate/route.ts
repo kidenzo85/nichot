@@ -1,23 +1,36 @@
 import { z } from "zod";
 import {
+  bindOrderCvProfile,
+  getCvProfileById,
   getJobBySlugOrId,
   getProgramBySlug,
+  incrementCvProfileRevisionIfAllowed,
+  lockCvProfile,
   saveCvProfile,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { buildTailoredCv, type GeneratedCvOutput } from "@/lib/cv-engine";
-import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
+import {
+  CV_SINGLE_MAX_REVISIONS,
+  CV_SINGLE_REVISION_WINDOW_MS,
+  computeCvIdentitySignature,
+  computeCvUnlockFingerprint,
+} from "@/lib/cv-fingerprint";
 import {
   appendUnlockedCvFingerprintCookie,
+  canViewerAccessCvProfile,
   consumeCvExportEntitlement,
   getUnlockedCvFingerprintsFromCookie,
   resolveViewerEntitlements,
+  resolveViewerSavedCvs,
 } from "@/lib/entitlements";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type {
+  CvAccentColorId,
   CvCountryStandard,
   CvExperienceItem,
   CvLanguageCode,
+  CvPageCountTarget,
   CvProfileRecord,
   CvTemplateId,
 } from "@/types/domain";
@@ -62,6 +75,11 @@ const generateCvSchema = z.object({
       "creatif-impact",
     ])
     .optional(),
+  accentColor: z
+    .enum(["navy", "emerald", "royal", "burgundy", "slate"])
+    .optional(),
+  targetPages: z.union([z.literal(1), z.literal(2)]).optional(),
+  showReferencesFooter: z.boolean().optional(),
   targetJobId: z.string().nullable().optional(),
   targetProgramSlug: z.string().nullable().optional(),
   cvLanguage: z.enum(["fr", "en"]).optional(),
@@ -115,6 +133,8 @@ const generateCvSchema = z.object({
       weeklyHours: z.string().optional(),
     })
     .optional(),
+  cvProfileId: z.string().optional(),
+  receiptToken: z.string().optional(),
   saveAndUnlockExport: z.boolean().default(true),
   adminBypass: z.boolean().optional(),
 });
@@ -314,21 +334,164 @@ export async function POST(request: Request) {
         programMeta: parsed.data.programMeta,
       });
 
-      const alreadyUnlockedFps = await getUnlockedCvFingerprintsFromCookie();
+      const identitySignature = computeCvIdentitySignature({
+        standardCountry: parsed.data.standardCountry,
+        fullName: parsed.data.fullName,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+      });
+
       const allowAdminBypass = parsed.data.adminBypass === true;
+      const [alreadyUnlockedFps, viewer, savedState] = await Promise.all([
+        getUnlockedCvFingerprintsFromCookie(),
+        resolveViewerEntitlements().catch(() => null),
+        resolveViewerSavedCvs({ receiptToken: parsed.data.receiptToken }).catch(() => ({
+          cvs: [] as CvProfileRecord[],
+          receiptOrder: null,
+          receiptCvId: null,
+        })),
+      ]);
+
+      const requestedProfile = parsed.data.cvProfileId
+        ? await getCvProfileById(parsed.data.cvProfileId).catch(() => null)
+        : null;
+      const requestedAccess = requestedProfile
+        ? await canViewerAccessCvProfile(requestedProfile, {
+            receiptToken: parsed.data.receiptToken,
+            allowAdminBypass,
+          }).catch(() => ({ allowed: false, order: null, usedAdminBypass: false }))
+        : { allowed: false, order: null, usedAdminBypass: false };
+
+      const matchedExistingByFp =
+        (requestedAccess.allowed && requestedProfile?.fingerprint === unlockedFingerprint
+          ? requestedProfile
+          : null) ??
+        savedState.cvs.find((c) => c.fingerprint === unlockedFingerprint) ??
+        null;
+
+      if (matchedExistingByFp && !requestedAccess.usedAdminBypass) {
+        await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
+        const revisionsUsed = matchedExistingByFp.revisionsUsed ?? 0;
+        const isLocked = Boolean(matchedExistingByFp.isLocked);
+        return apiSuccess({
+          profile: matchedExistingByFp,
+          cvProfileId: matchedExistingByFp.id,
+          pdfDownloadUrl: `/api/v1/cv/pdf?cvId=${encodeURIComponent(matchedExistingByFp.id)}`,
+          analysis: {
+            atsScore: matchedExistingByFp.atsScore,
+            matchedKeywords: generated.matchedKeywords,
+            missingKeywords: generated.missingKeywords,
+            standardTips: generated.standardTips,
+            improvements: generated.improvements,
+            complianceChecks: generated.complianceChecks,
+            appliedTemplateId: matchedExistingByFp.templateId ?? generated.appliedTemplateId,
+            language: matchedExistingByFp.cvLanguage ?? generated.language,
+          },
+          remainingCredits: viewer?.cvCreditsRemaining ?? 0,
+          unlockedFingerprint,
+          usedAdminBypass: false,
+          revisionsUsed,
+          revisionsRemaining: isLocked ? 0 : Math.max(0, CV_SINGLE_MAX_REVISIONS - revisionsUsed),
+          isLocked,
+        });
+      }
+
+      if (
+        requestedProfile &&
+        requestedAccess.allowed &&
+        !requestedAccess.usedAdminBypass &&
+        !viewer?.hasAllAccessPass
+      ) {
+        const anchorIso = requestedAccess.order?.paidAt ?? requestedProfile.createdAt;
+        const withinWindow =
+          Date.now() - new Date(anchorIso).getTime() <= CV_SINGLE_REVISION_WINDOW_MS;
+        const sameIdentity =
+          !requestedProfile.identitySignature ||
+          requestedProfile.identitySignature === identitySignature;
+
+        if (sameIdentity && withinWindow && !requestedProfile.isLocked) {
+          const revised = await incrementCvProfileRevisionIfAllowed({
+            id: requestedProfile.id,
+            maxRevisions: CV_SINGLE_MAX_REVISIONS,
+            expectedIdentitySignature: identitySignature,
+            patch: {
+              title: targetJob
+                ? `CV ${parsed.data.standardCountry.toUpperCase()} · ${targetJob.title}`
+                : targetProgram
+                  ? `CV ${parsed.data.standardCountry.toUpperCase()} · ${targetProgram.name}`
+                  : `CV Format ${parsed.data.standardCountry.toUpperCase()}`,
+              mode: parsed.data.mode ?? "free",
+              templateId: generated.appliedTemplateId,
+              accentColor: (parsed.data.accentColor ?? "navy") as CvAccentColorId,
+              cvLanguage: generated.language,
+              targetPages: (parsed.data.targetPages ?? 1) as CvPageCountTarget,
+              targetJobId: targetJob?.id ?? null,
+              targetJobTitle: targetJob?.title ?? targetProgram?.name ?? null,
+              targetProgramSlug: targetProgram?.slug ?? null,
+              atsScore: generated.atsScore,
+              location: parsed.data.location,
+              headline: generated.optimizedHeadline,
+              summary: generated.optimizedSummary,
+              experiences: generated.optimizedExperiences,
+              education: parsed.data.education,
+              skills: generated.prioritizedSkills,
+              certifications: parsed.data.certifications ?? [],
+              languages: parsed.data.languages,
+              programMeta: parsed.data.programMeta,
+              showReferencesFooter: parsed.data.showReferencesFooter ?? true,
+              coverLetter: generated.coverLetter,
+              fingerprint: unlockedFingerprint,
+            },
+          });
+
+          if (revised) {
+            await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
+            const revisionsUsed = revised.revisionsUsed ?? 0;
+            return apiSuccess({
+              profile: revised,
+              cvProfileId: revised.id,
+              pdfDownloadUrl: `/api/v1/cv/pdf?cvId=${encodeURIComponent(revised.id)}`,
+              analysis: {
+                atsScore: revised.atsScore,
+                matchedKeywords: generated.matchedKeywords,
+                missingKeywords: generated.missingKeywords,
+                standardTips: generated.standardTips,
+                improvements: generated.improvements,
+                complianceChecks: generated.complianceChecks,
+                appliedTemplateId: revised.templateId ?? generated.appliedTemplateId,
+                language: revised.cvLanguage ?? generated.language,
+              },
+              remainingCredits: viewer?.cvCreditsRemaining ?? 0,
+              unlockedFingerprint,
+              usedAdminBypass: false,
+              revisionsUsed,
+              revisionsRemaining: revised.isLocked
+                ? 0
+                : Math.max(0, CV_SINGLE_MAX_REVISIONS - revisionsUsed),
+              isLocked: Boolean(revised.isLocked),
+            });
+          }
+        } else if (!withinWindow && !requestedProfile.isLocked) {
+          await lockCvProfile(requestedProfile.id).catch(() => undefined);
+        }
+      }
+
       let entitlement: {
         allowed: boolean;
         remainingCredits: number | null;
         userId: string | null;
         usedAdminBypass?: boolean;
+        orderId?: string | null;
+        productType?: string | null;
+        guestAccessHash?: string | null;
       };
 
       if (alreadyUnlockedFps.includes(unlockedFingerprint)) {
-        const viewer = await resolveViewerEntitlements().catch(() => null);
         entitlement = {
           allowed: true,
           remainingCredits: viewer?.cvCreditsRemaining ?? 0,
           userId: viewer?.user?.id ?? null,
+          guestAccessHash: viewer?.guestAccessHashes[0] ?? null,
         };
       } else {
         entitlement = await consumeCvExportEntitlement({ allowAdminBypass });
@@ -359,17 +522,25 @@ export async function POST(request: Request) {
       }
 
       const nowIso = new Date().toISOString();
+      const profileId = `cv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const profile: CvProfileRecord = {
-        id: `cv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: profileId,
         userId: entitlement.userId,
+        orderId: entitlement.orderId ?? null,
         title: targetJob
           ? `CV ${parsed.data.standardCountry.toUpperCase()} · ${targetJob.title}`
           : targetProgram
             ? `CV ${parsed.data.standardCountry.toUpperCase()} · ${targetProgram.name}`
             : `CV Format ${parsed.data.standardCountry.toUpperCase()}`,
         standardCountry: parsed.data.standardCountry,
+        mode: parsed.data.mode ?? "free",
+        templateId: generated.appliedTemplateId,
+        accentColor: (parsed.data.accentColor ?? "navy") as CvAccentColorId,
+        cvLanguage: generated.language,
+        targetPages: (parsed.data.targetPages ?? 1) as CvPageCountTarget,
         targetJobId: targetJob?.id ?? null,
         targetJobTitle: targetJob?.title ?? targetProgram?.name ?? null,
+        targetProgramSlug: targetProgram?.slug ?? null,
         atsScore: generated.atsScore,
         fullName: parsed.data.fullName,
         email: parsed.data.email,
@@ -380,15 +551,29 @@ export async function POST(request: Request) {
         experiences: generated.optimizedExperiences,
         education: parsed.data.education,
         skills: generated.prioritizedSkills,
+        certifications: parsed.data.certifications ?? [],
         languages: parsed.data.languages,
+        programMeta: parsed.data.programMeta,
+        showReferencesFooter: parsed.data.showReferencesFooter ?? true,
         coverLetter: generated.coverLetter,
         isPaidExport: true,
+        fingerprint: unlockedFingerprint,
+        identitySignature,
+        guestAccessHash: entitlement.guestAccessHash ?? null,
+        revisionsUsed: 0,
+        isLocked: false,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
 
-      if (entitlement.userId) {
+      if (!entitlement.usedAdminBypass) {
         await saveCvProfile(profile);
+        if (entitlement.orderId) {
+          await bindOrderCvProfile({
+            orderId: entitlement.orderId,
+            cvProfileId: profile.id,
+          });
+        }
       }
 
       await recordServerAnalyticsEvent({
@@ -406,6 +591,10 @@ export async function POST(request: Request) {
 
       return apiSuccess({
         profile,
+        cvProfileId: entitlement.usedAdminBypass ? null : profile.id,
+        pdfDownloadUrl: entitlement.usedAdminBypass
+          ? null
+          : `/api/v1/cv/pdf?cvId=${encodeURIComponent(profile.id)}`,
         analysis: {
           atsScore: generated.atsScore,
           matchedKeywords: generated.matchedKeywords,
@@ -419,6 +608,9 @@ export async function POST(request: Request) {
         remainingCredits: entitlement.remainingCredits,
         unlockedFingerprint: entitlement.usedAdminBypass ? null : unlockedFingerprint,
         usedAdminBypass: Boolean(entitlement.usedAdminBypass),
+        revisionsUsed: 0,
+        revisionsRemaining: CV_SINGLE_MAX_REVISIONS,
+        isLocked: false,
       });
     }
 

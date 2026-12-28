@@ -92,3 +92,29 @@ export function computeCvUnlockFingerprint(input: CvFingerprintInput): string {
   const h3 = fnv1aHex(`${serialized.length}:${serialized}`, 0x85ebca6b);
   return `cvfp_${h1}${h2}${h3}`;
 }
+
+export const CV_SINGLE_MAX_REVISIONS = 2;
+export const CV_SINGLE_REVISION_WINDOW_MS = 30 * 60_000;
+
+/**
+ * Empreinte d'identité stricte permettant d'autoriser une correction mineure
+ * sur un CV déjà payé (coquille) tout en bloquant l'export du CV d'une autre personne.
+ */
+export function computeCvIdentitySignature(input: {
+  standardCountry: string;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+}): string {
+  const canonical = {
+    standardCountry: String(input.standardCountry || "").trim().toLowerCase(),
+    fullName: (input.fullName || "").trim().replace(/\s+/g, " ").toLowerCase(),
+    email: (input.email || "").trim().toLowerCase(),
+    phone: (input.phone || "").replace(/[^\d+]/g, "").trim(),
+  };
+  const serialized = JSON.stringify(canonical);
+  const h1 = fnv1aHex(serialized, 0x811c9dc5);
+  const h2 = fnv1aHex(serialized.split("").reverse().join(""), 0x9e3779b9);
+  return `cvid_${h1}${h2}`;
+}
+

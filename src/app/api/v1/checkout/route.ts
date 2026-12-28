@@ -4,11 +4,17 @@ import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
 import {
   grantOrderEntitlements,
+  materializeOrderCvDraftIfNeeded,
   resolveProductQuote,
 } from "@/lib/checkout-fulfillment";
 import {
   appendGuestEntitlementCookie,
+  appendGuestTokenCookie,
   appendPendingCheckoutCookie,
+  appendUnlockedCvFingerprintCookie,
+  generateGuestAccessToken,
+  hashGuestAccessToken,
+  signReceiptAccessToken,
 } from "@/lib/entitlements";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import {
@@ -23,7 +29,108 @@ import {
   isPaymentSimulationAllowed,
 } from "@/lib/saspay";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
-import type { OrderRecord } from "@/types/domain";
+import type { CvDraftSnapshot, OrderRecord } from "@/types/domain";
+
+const cvDraftSnapshotSchema = z.object({
+  standardCountry: z.enum([
+    "canada",
+    "lituanie",
+    "france",
+    "cameroun",
+    "chine",
+    "russie",
+    "allemagne",
+    "usa",
+    "australie",
+    "royaume-uni",
+    "portugal",
+    "emirats",
+    "nouvelle-zelande",
+    "espagne",
+    "pays-bas",
+    "irlande",
+    "suisse",
+    "belgique",
+    "luxembourg",
+    "gabon",
+    "cote-divoire",
+    "senegal",
+  ]),
+  mode: z.enum(["free", "job", "program"]).optional(),
+  templateId: z
+    .enum([
+      "canadien-ats",
+      "usa-ats",
+      "uk-anz-standard",
+      "europass-ue",
+      "allemagne-lebenslauf",
+      "international-visa",
+      "moderne-colonne",
+      "executif-prestige",
+      "epure-suisse",
+      "creatif-impact",
+    ])
+    .optional(),
+  accentColor: z
+    .enum(["navy", "emerald", "royal", "burgundy", "slate"])
+    .optional(),
+  targetPages: z.union([z.literal(1), z.literal(2)]).optional(),
+  density: z.enum(["compact", "comfortable"]).optional(),
+  targetJobId: z.string().nullable().optional(),
+  targetProgramSlug: z.string().nullable().optional(),
+  cvLanguage: z.enum(["fr", "en"]).optional(),
+  autoOptimize: z.boolean().optional(),
+  fullName: z.string().min(1),
+  email: z.string().min(3),
+  phone: z.string().min(2),
+  location: z.string().min(1),
+  headline: z.string().min(1),
+  summary: z.string().min(1),
+  experiences: z
+    .array(
+      z.object({
+        role: z.string(),
+        company: z.string(),
+        location: z.string(),
+        period: z.string(),
+        achievements: z.array(z.string()),
+        weeklyHours: z.string().optional(),
+      })
+    )
+    .default([]),
+  education: z
+    .array(
+      z.object({
+        degree: z.string(),
+        school: z.string(),
+        year: z.string(),
+      })
+    )
+    .default([]),
+  skills: z.array(z.string()).default([]),
+  certifications: z.array(z.string()).optional(),
+  languages: z
+    .array(
+      z.object({
+        name: z.string(),
+        level: z.string(),
+      })
+    )
+    .default([]),
+  programMeta: z
+    .object({
+      nocCode: z.string().optional(),
+      languageTestScore: z.string().optional(),
+      diplomaEquivalence: z.string().optional(),
+      workAuthStatus: z.string().optional(),
+      nationality: z.string().optional(),
+      availability: z.string().optional(),
+      drivingLicense: z.string().optional(),
+      weeklyHours: z.string().optional(),
+    })
+    .optional(),
+  showReferencesFooter: z.boolean().optional(),
+});
 
 const checkoutSchema = z.object({
   productType: z.enum([
@@ -45,6 +152,7 @@ const checkoutSchema = z.object({
     .default("mobile_money"),
   returnPath: z.string().optional(),
   locale: z.enum(["fr", "en"]).optional(),
+  cvDraft: cvDraftSnapshotSchema.optional(),
 });
 
 function sanitizeReturnPath(raw?: string): string {
@@ -98,6 +206,9 @@ export async function POST(request: Request) {
     const checkoutLocale =
       parsed.data.locale ??
       (returnPath === "/en" || returnPath.startsWith("/en/") ? "en" : "fr");
+    const guestToken = generateGuestAccessToken();
+    const checkoutNonceHash = hashGuestAccessToken(guestToken);
+    const draftCvSnapshot: CvDraftSnapshot | null = parsed.data.cvDraft ?? null;
 
     const wantsPaypal =
       parsed.data.paymentMethod === "paypal" ||
@@ -144,17 +255,20 @@ export async function POST(request: Request) {
           amountEur: quote.amountEur,
           amountXaf: quote.amountXaf,
           currency: paypalQuote.currency,
-          paymentMethod: "paypal",
+          paymentMethod: parsed.data.paymentMethod === "card" ? "card" : "paypal",
           provider: "paypal",
           status: "pending",
           referenceCode,
           externalSessionId: paypalOrder.id,
           checkoutUrl: paypalOrder.approveUrl,
+          checkoutNonceHash,
+          draftCvSnapshot,
           createdAt: nowIso,
         };
 
         await createOrder(order);
         await appendPendingCheckoutCookie(order.referenceCode);
+        await appendGuestTokenCookie(guestToken);
 
         await recordServerAnalyticsEvent({
           request,
@@ -252,11 +366,14 @@ export async function POST(request: Request) {
           referenceCode,
           externalSessionId: saspaySession.id,
           checkoutUrl: saspaySession.checkoutUrl,
+          checkoutNonceHash,
+          draftCvSnapshot,
           createdAt: nowIso,
         };
 
         await createOrder(order);
         await appendPendingCheckoutCookie(order.referenceCode);
+        await appendGuestTokenCookie(guestToken);
 
         await recordServerAnalyticsEvent({
           request,
@@ -327,16 +444,30 @@ export async function POST(request: Request) {
       provider: "simulation",
       status: "paid",
       referenceCode,
+      checkoutNonceHash,
+      draftCvSnapshot,
       paidAt: nowIso,
       createdAt: nowIso,
     };
 
     await createOrder(order);
     await appendPendingCheckoutCookie(order.referenceCode);
+    await appendGuestTokenCookie(guestToken);
     const grantedToAccount = await grantOrderEntitlements(order);
     if (!grantedToAccount || !session) {
       await appendGuestEntitlementCookie(order.referenceCode);
     }
+    const boundCvProfile = await materializeOrderCvDraftIfNeeded(order);
+    if (boundCvProfile?.fingerprint) {
+      await appendUnlockedCvFingerprintCookie(boundCvProfile.fingerprint);
+    }
+    const receiptToken = boundCvProfile
+      ? await signReceiptAccessToken({
+          referenceCode: order.referenceCode,
+          guestToken,
+          cvId: boundCvProfile.id,
+        })
+      : null;
 
     await recordServerAnalyticsEvent({
       request,
@@ -373,6 +504,8 @@ export async function POST(request: Request) {
         unlocked: true,
         requiresLoginToSync: !session,
         provider: "simulation",
+        boundCvProfile,
+        receiptToken,
       },
       "Paiement confirmé ! Votre accès est activé.",
       201

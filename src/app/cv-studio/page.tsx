@@ -21,6 +21,8 @@ export default async function CvStudioPage({
     program?: string;
     profession?: string;
     mode?: string;
+    cvId?: string;
+    receipt?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -33,6 +35,8 @@ export default async function CvStudioPage({
       program={sp.program}
       profession={sp.profession}
       mode={sp.mode}
+      cvId={sp.cvId}
+      receipt={sp.receipt}
     />
   );
 }

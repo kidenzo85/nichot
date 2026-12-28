@@ -503,4 +503,59 @@ describe("Intégration Paiement PayPal & Carte (Orders v2, Devises, Verify, Webh
     const updatedUser = await getUserByEmail("candidat@nichot.com");
     expect(updatedUser?.cvCredits).toBe(initialCredits + 10);
   });
+
+  it("route paymentMethod='card' vers PayPal Orders v2 tout en conservant paymentMethod='card' sur la commande", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/oauth2/token")) {
+        return new Response(
+          JSON.stringify({ access_token: "pp-token-card", expires_in: 3600 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/v2/checkout/orders")) {
+        return new Response(
+          JSON.stringify({
+            id: "PP-CARD-ORDER-001",
+            status: "PAYER_ACTION_REQUIRED",
+            links: [
+              {
+                rel: "payer-action",
+                href: "https://www.sandbox.paypal.com/checkoutnow?token=PP-CARD-ORDER-001",
+              },
+            ],
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const checkoutRes = await checkoutPost(
+      new Request("https://www.nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "cv_pro",
+          productRef: "cv_pro",
+          email: "card.buyer@nichot.com",
+          currency: "XAF",
+          paymentMethod: "card",
+          returnPath: "/tarifs",
+          locale: "fr",
+        }),
+      })
+    );
+
+    expect(checkoutRes.status).toBe(201);
+    const checkoutJson = await checkoutRes.json();
+    expect(checkoutJson.data.provider).toBe("paypal");
+    expect(checkoutJson.data.order.paymentMethod).toBe("card");
+
+    const refCode = checkoutJson.data.order.referenceCode as string;
+    const savedOrder = await getOrderByReferenceCode(refCode);
+    expect(savedOrder?.paymentMethod).toBe("card");
+  });
 });

@@ -132,6 +132,7 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
       unlockedJobRefs: [],
       unlockedSimulatorSlugs: [],
       guestPaidOrders: [],
+      guestAccessHashes: [],
       canExportCv: true,
       canApplyDirect: true,
     });
@@ -186,6 +187,7 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
       unlockedJobRefs: [targetJob.slug],
       unlockedSimulatorSlugs: [],
       guestPaidOrders: [],
+      guestAccessHashes: [],
       canExportCv: false,
       canApplyDirect: false,
     });

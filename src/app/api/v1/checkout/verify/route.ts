@@ -1,15 +1,28 @@
 import {
+  getCvProfileByOrderId,
   getOrderByReferenceCode,
   transitionOrderStatus,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
-import { grantOrderEntitlements } from "@/lib/checkout-fulfillment";
+import {
+  grantOrderEntitlements,
+  materializeOrderCvDraftIfNeeded,
+} from "@/lib/checkout-fulfillment";
 import {
   appendGuestEntitlementCookie,
+  appendGuestTokenCookie,
+  appendUnlockedCvFingerprintCookie,
+  getGuestAccessHashesFromCookie,
   getGuestEntitlementRefsFromCookie,
+  getGuestTokensFromCookie,
   getPendingCheckoutRefsFromCookie,
+  hashGuestAccessToken,
+  signReceiptAccessToken,
+  verifyReceiptAccessToken,
 } from "@/lib/entitlements";
+import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import { sendGuestCvReceiptEmail } from "@/lib/mailer";
 import {
   capturePaypalOrder,
   getPaypalOrder,
@@ -22,39 +35,172 @@ import {
   mapSaspayStatusToOrderStatus,
 } from "@/lib/saspay";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
-import type { OrderRecord } from "@/types/domain";
+import type { CvProfileRecord, OrderRecord } from "@/types/domain";
 
 async function grantVerifiedBrowserCookieIfEligible(
   targetOrder: OrderRecord,
-  transitioned: boolean
-): Promise<void> {
-  const [session, pendingRefs, existingRefs] = await Promise.all([
+  transitioned: boolean,
+  fingerprintToUnlock?: string | null
+): Promise<boolean> {
+  const [session, pendingRefs, existingRefs, guestHashes] = await Promise.all([
     getCurrentSession().catch(() => null),
     getPendingCheckoutRefsFromCookie(),
     getGuestEntitlementRefsFromCookie(),
+    getGuestAccessHashesFromCookie(),
   ]);
 
+  const matchesGuestNonce = Boolean(
+    targetOrder.checkoutNonceHash && guestHashes.includes(targetOrder.checkoutNonceHash)
+  );
   const hasInitiatorCookie =
     pendingRefs.includes(targetOrder.referenceCode) ||
-    existingRefs.includes(targetOrder.referenceCode);
+    existingRefs.includes(targetOrder.referenceCode) ||
+    matchesGuestNonce;
 
   if (targetOrder.userId) {
-    if (!session && pendingRefs.includes(targetOrder.referenceCode)) {
+    const isOwnerSession = Boolean(session && session.userId === targetOrder.userId);
+    if (!session && (pendingRefs.includes(targetOrder.referenceCode) || matchesGuestNonce)) {
       await appendGuestEntitlementCookie(targetOrder.referenceCode);
+      if (fingerprintToUnlock) {
+        await appendUnlockedCvFingerprintCookie(fingerprintToUnlock);
+      }
+      return true;
     }
-    return;
+    if (isOwnerSession && fingerprintToUnlock) {
+      await appendUnlockedCvFingerprintCookie(fingerprintToUnlock);
+    }
+    return isOwnerSession;
   }
 
   if (hasInitiatorCookie || transitioned) {
     await appendGuestEntitlementCookie(targetOrder.referenceCode);
+    if (fingerprintToUnlock) {
+      await appendUnlockedCvFingerprintCookie(fingerprintToUnlock);
+    }
+    return true;
   }
+
+  return false;
+}
+
+async function finalizePaidVerifyResult(params: {
+  request: Request;
+  order: OrderRecord;
+  claimedToUser?: boolean;
+  transitioned: boolean;
+}) {
+  const { request, order, claimedToUser = false, transitioned } = params;
+  const boundCvProfile: CvProfileRecord | null =
+    (await materializeOrderCvDraftIfNeeded(order)) ??
+    (order.boundCvProfileId
+      ? await getCvProfileByOrderId(order.id).catch(() => null)
+      : null);
+
+  const cookieOrder =
+    claimedToUser && !order.userId ? { ...order, userId: "claimed" } : order;
+  const browserEligible = await grantVerifiedBrowserCookieIfEligible(
+    cookieOrder,
+    transitioned,
+    boundCvProfile?.fingerprint ?? null
+  );
+
+  let receiptToken: string | null = null;
+  if (browserEligible && boundCvProfile) {
+    const rawGuestTokens = await getGuestTokensFromCookie().catch(() => []);
+    const matchedGuestToken = order.checkoutNonceHash
+      ? rawGuestTokens.find((t) => hashGuestAccessToken(t) === order.checkoutNonceHash)
+      : rawGuestTokens[0];
+    if (matchedGuestToken || !order.checkoutNonceHash) {
+      receiptToken = await signReceiptAccessToken({
+        referenceCode: order.referenceCode,
+        guestToken: matchedGuestToken ?? null,
+        cvId: boundCvProfile.id,
+      }).catch(() => null);
+    }
+  }
+
+  if (transitioned && boundCvProfile && receiptToken) {
+    const reqOrigin = new URL(request.url).origin;
+    const baseUrl =
+      reqOrigin.includes("localhost") || reqOrigin.includes("127.0.0.1")
+        ? reqOrigin
+        : await resolveRequestSiteUrl().catch(() => reqOrigin);
+    const localePrefix = boundCvProfile.cvLanguage === "en" ? "/en" : "";
+    const recoveryUrl = `${baseUrl}${localePrefix}/cv-studio?receipt=${encodeURIComponent(
+      receiptToken
+    )}`;
+    const pdfDownloadUrl = `${baseUrl}/api/v1/cv/pdf?cvId=${encodeURIComponent(
+      boundCvProfile.id
+    )}&receipt=${encodeURIComponent(receiptToken)}`;
+    void sendGuestCvReceiptEmail({
+      to: order.email,
+      candidateName: boundCvProfile.fullName,
+      referenceCode: order.referenceCode,
+      resumeTitle: boundCvProfile.title,
+      recoveryUrl,
+      pdfDownloadUrl,
+      locale: boundCvProfile.cvLanguage ?? "fr",
+    });
+  }
+
+  return apiSuccess(
+    {
+      order,
+      status: "paid" as const,
+      unlocked: true,
+      browserUnlocked: browserEligible,
+      ...(browserEligible && boundCvProfile ? { boundCvProfile } : {}),
+      ...(browserEligible && receiptToken ? { receiptToken } : {}),
+    },
+    "Paiement confirmé ! Votre accès est activé."
+  );
 }
 
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const ref = url.searchParams.get("ref")?.trim() || "";
+    const receiptParam = url.searchParams.get("receipt")?.trim() || "";
     const isCancelledRedirect = url.searchParams.get("cancelled") === "1";
+
+    if (!ref && receiptParam) {
+      const parsedReceipt = await verifyReceiptAccessToken(receiptParam);
+      if (!parsedReceipt) {
+        return apiError("VALIDATION_ERROR", "Lien de reçu invalide ou expiré.", 400);
+      }
+      const order = await getOrderByReferenceCode(parsedReceipt.referenceCode);
+      if (!order || order.status !== "paid") {
+        return apiError("NOT_FOUND", "Commande introuvable ou non réglée.", 404);
+      }
+      const nonceOk =
+        !order.checkoutNonceHash ||
+        Boolean(
+          parsedReceipt.guestToken &&
+            hashGuestAccessToken(parsedReceipt.guestToken) === order.checkoutNonceHash
+        );
+      if (!nonceOk) {
+        return apiError("FORBIDDEN", "Reçu non autorisé.", 403);
+      }
+      if (parsedReceipt.guestToken) {
+        await appendGuestTokenCookie(parsedReceipt.guestToken);
+      }
+      await appendGuestEntitlementCookie(order.referenceCode);
+      const boundCvProfile = await getCvProfileByOrderId(order.id).catch(() => null);
+      if (boundCvProfile?.fingerprint) {
+        await appendUnlockedCvFingerprintCookie(boundCvProfile.fingerprint);
+      }
+      return apiSuccess(
+        {
+          order,
+          status: "paid" as const,
+          unlocked: true,
+          browserUnlocked: true,
+          ...(boundCvProfile ? { boundCvProfile } : {}),
+        },
+        "Reçu synchronisé sur ce navigateur."
+      );
+    }
+
     if (!ref) {
       return apiError("VALIDATION_ERROR", "Référence de commande manquante.", 400);
     }
@@ -65,11 +211,11 @@ export async function GET(request: Request) {
     }
 
     if (order.status === "paid") {
-      await grantVerifiedBrowserCookieIfEligible(order, false);
-      return apiSuccess(
-        { order, status: "paid", unlocked: true },
-        "Paiement confirmé ! Votre accès est activé."
-      );
+      return finalizePaidVerifyResult({
+        request,
+        order,
+        transitioned: false,
+      });
     }
 
     if (
@@ -114,18 +260,12 @@ export async function GET(request: Request) {
             });
           }
           const finalOrder = updated || order;
-          await grantVerifiedBrowserCookieIfEligible(
-            claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
-            transitioned
-          );
-          return apiSuccess(
-            {
-              order: finalOrder,
-              status: "paid",
-              unlocked: true,
-            },
-            "Paiement confirmé ! Votre accès est activé."
-          );
+          return finalizePaidVerifyResult({
+            request,
+            order: finalOrder,
+            claimedToUser,
+            transitioned,
+          });
         }
 
         if (mapped === "failed" || mapped === "cancelled") {
@@ -192,18 +332,12 @@ export async function GET(request: Request) {
             });
           }
           const finalOrder = updated || order;
-          await grantVerifiedBrowserCookieIfEligible(
-            claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
-            transitioned
-          );
-          return apiSuccess(
-            {
-              order: finalOrder,
-              status: "paid",
-              unlocked: true,
-            },
-            "Paiement confirmé ! Votre accès est activé."
-          );
+          return finalizePaidVerifyResult({
+            request,
+            order: finalOrder,
+            claimedToUser,
+            transitioned,
+          });
         }
       } else if (
         paypalOrder.status === "VOIDED" ||
@@ -282,18 +416,12 @@ export async function GET(request: Request) {
           });
         }
         const finalOrder = updated || order;
-        await grantVerifiedBrowserCookieIfEligible(
-          claimedToUser && !finalOrder.userId ? { ...finalOrder, userId: "claimed" } : finalOrder,
-          transitioned
-        );
-        return apiSuccess(
-          {
-            order: finalOrder,
-            status: "paid",
-            unlocked: true,
-          },
-          "Paiement confirmé ! Votre accès est activé."
-        );
+        return finalizePaidVerifyResult({
+          request,
+          order: finalOrder,
+          claimedToUser,
+          transitioned,
+        });
       }
 
       if (mapped === "failed" || mapped === "cancelled") {

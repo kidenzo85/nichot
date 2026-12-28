@@ -9,16 +9,17 @@ import {
   Camera,
   CheckCircle2,
   Copy,
+  Download,
   FileText,
   Globe2,
   Info,
   Lock,
   Maximize2,
   Plus,
-  Printer,
   RotateCcw,
   ShieldCheck,
   Trash2,
+  User,
   X,
 } from "lucide-react";
 import { trackClientEvent } from "@/lib/analytics-client";
@@ -33,6 +34,7 @@ import type {
   CvLanguageItem,
   CvMode,
   CvPageCountTarget,
+  CvProfileRecord,
   CvProgramMeta,
   CvTemplateId,
   ImmigrationProgramRecord,
@@ -54,11 +56,15 @@ import {
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
-import { getPaypalDisplayCharge } from "@/lib/currency";
+import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
+import { QuickAuthModal } from "./quick-auth-modal";
 import { localizedHref } from "@/lib/i18n/routes";
 import { TemplateThumbnail } from "@/components/cv-templates/template-thumbnail";
 import { CvSheetRenderer } from "@/components/cv-templates/cv-sheet-renderer";
-import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
+import {
+  CV_SINGLE_MAX_REVISIONS,
+  computeCvUnlockFingerprint,
+} from "@/lib/cv-fingerprint";
 import type { CvPaginationStats } from "@/lib/cv-layout";
 
 interface CvStudioUserSeed {
@@ -90,10 +96,14 @@ interface CvStudioClientProps {
   initialProfession?: string | null;
   initialUser?: CvStudioUserSeed | null;
   initialAccess?: CvAccessSeed;
+  initialSavedCvs?: CvProfileRecord[];
+  initialActiveCvId?: string | null;
+  initialReceiptToken?: string | null;
   pricing?: PlatformPricingConfig;
 }
 
 const CV_DRAFT_STORAGE_KEY = "nichot-cv-draft-v1";
+const CV_ACTIVE_ID_STORAGE_KEY = "nichot-cv-active-id-v1";
 
 const ACCENT_KEYS: CvAccentColorId[] = ["navy", "emerald", "royal", "burgundy", "slate"];
 
@@ -197,11 +207,14 @@ export function CvStudioClient({
     isAdmin: false,
     unlockedFingerprints: [],
   },
+  initialSavedCvs = [],
+  initialActiveCvId = null,
+  initialReceiptToken = null,
   pricing = DEFAULT_PLATFORM_PRICING,
 }: CvStudioClientProps) {
   const { locale } = useLocale();
   const isEn = locale === "en";
-  const { currency, rates, formatTariff } = useCurrency();
+  const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
   const cvSingleTariff = safePricing.products.cv_single;
   const cvProTariff = safePricing.products.cv_pro;
@@ -213,14 +226,32 @@ export function CvStudioClient({
   const horizonLabel = formatTariff(horizonTariff.eur, horizonTariff.xaf);
   const specsMap = useMemo(() => getCvStandardSpecs(locale), [locale]);
 
-  const safeInitialStandard = resolveCountryStandard(initialStandard);
+  const initialRestoredCv = useMemo(() => {
+    if (initialSavedCvs.length === 0) return null;
+    if (initialActiveCvId) {
+      const exact = initialSavedCvs.find((c) => c.id === initialActiveCvId);
+      if (exact) return exact;
+    }
+    if (initialReceiptToken || (!initialJobId && !initialProgramSlug)) {
+      return initialSavedCvs[0] ?? null;
+    }
+    return null;
+  }, [initialSavedCvs, initialActiveCvId, initialReceiptToken, initialJobId, initialProgramSlug]);
+
+  const safeInitialStandard = resolveCountryStandard(
+    initialRestoredCv?.standardCountry ?? initialStandard
+  );
   const initialSpec = specsMap[safeInitialStandard];
 
   const resolvedInitialMode: CvMode =
-    initialMode ?? (initialProgramSlug ? "program" : initialJobId ? "job" : "free");
+    initialRestoredCv?.mode ??
+    initialMode ??
+    (initialProgramSlug ? "program" : initialJobId ? "job" : "free");
 
   const initialProgramRecord =
-    programs.find((p) => p.slug === initialProgramSlug) ??
+    programs.find(
+      (p) => p.slug === (initialRestoredCv?.targetProgramSlug ?? initialProgramSlug)
+    ) ??
     programs.find((p) => p.countrySlug === safeInitialStandard) ??
     null;
 
@@ -237,51 +268,91 @@ export function CvStudioClient({
   const [mode, setMode] = useState<CvMode>(resolvedInitialMode);
   const [standardCountry, setStandardCountry] =
     useState<CvCountryStandard>(safeInitialStandard);
-  const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId || "");
+  const [selectedJobId, setSelectedJobId] = useState<string>(
+    initialRestoredCv?.targetJobId || initialJobId || ""
+  );
   const [jobSearch, setJobSearch] = useState<string>("");
   const [selectedProgramSlug, setSelectedProgramSlug] = useState<string>(
-    initialProgramRecord?.slug || initialProgramSlug || ""
+    initialRestoredCv?.targetProgramSlug ||
+      initialProgramRecord?.slug ||
+      initialProgramSlug ||
+      ""
   );
 
   const [templateId, setTemplateId] = useState<CvTemplateId>(
-    initialTemplateCtx.recommendedTemplateId
+    initialRestoredCv?.templateId ?? initialTemplateCtx.recommendedTemplateId
   );
-  const [accentColor, setAccentColor] = useState<CvAccentColorId>("navy");
-  const [targetPages, setTargetPages] = useState<CvPageCountTarget>(1);
-  const [density, setDensity] = useState<CvDensityMode>("compact");
+  const [accentColor, setAccentColor] = useState<CvAccentColorId>(
+    initialRestoredCv?.accentColor ?? "navy"
+  );
+  const [targetPages, setTargetPages] = useState<CvPageCountTarget>(
+    initialRestoredCv?.targetPages ?? 1
+  );
+  const [density, setDensity] = useState<CvDensityMode>(
+    initialRestoredCv?.targetPages === 2 ? "comfortable" : "compact"
+  );
   const [layoutStats, setLayoutStats] = useState<CvPaginationStats | null>(null);
   const [cvLanguage, setCvLanguage] = useState<CvLanguageCode>(
-    isEn
-      ? "en"
-      : resolvedInitialMode === "program" &&
-          initialProgramRecord &&
-          CV_PROGRAM_SPECS[initialProgramRecord.slug]
-        ? CV_PROGRAM_SPECS[initialProgramRecord.slug].recommendedLanguage
-        : initialSpec.defaultLanguage
+    initialRestoredCv?.cvLanguage ??
+      (isEn
+        ? "en"
+        : resolvedInitialMode === "program" &&
+            initialProgramRecord &&
+            CV_PROGRAM_SPECS[initialProgramRecord.slug]
+          ? CV_PROGRAM_SPECS[initialProgramRecord.slug].recommendedLanguage
+          : initialSpec.defaultLanguage)
   );
   const [autoOptimize, setAutoOptimize] = useState<boolean>(true);
   const [compareRaw, setCompareRaw] = useState<boolean>(false);
 
-  const [fullName, setFullName] = useState(initialUser?.fullName || starter.fullName);
-  const [email, setEmail] = useState(initialUser?.email || starter.email);
-  const [phone, setPhone] = useState(starter.phone);
-  const [location, setLocation] = useState(starter.location);
+  const [fullName, setFullName] = useState(
+    initialRestoredCv
+      ? initialRestoredCv.fullName
+      : initialUser?.fullName || starter.fullName
+  );
+  const [email, setEmail] = useState(
+    initialRestoredCv ? initialRestoredCv.email : initialUser?.email || starter.email
+  );
+  const [phone, setPhone] = useState(
+    initialRestoredCv ? initialRestoredCv.phone ?? "" : starter.phone
+  );
+  const [location, setLocation] = useState(
+    initialRestoredCv ? initialRestoredCv.location ?? "" : starter.location
+  );
   const [headline, setHeadline] = useState(
-    initialProfession?.trim() || initialUser?.profession || starter.headline
+    initialRestoredCv
+      ? initialRestoredCv.headline ?? ""
+      : initialProfession?.trim() || initialUser?.profession || starter.headline
   );
-  const [summary, setSummary] = useState(starter.summary);
-  const [skillsText, setSkillsText] = useState(starter.skillsText);
-  const [certificationsText, setCertificationsText] = useState(starter.certificationsText);
-  const [experiences, setExperiences] = useState<CvExperienceItem[]>(starter.experiences);
-  const [education, setEducation] = useState<CvEducationItem[]>(starter.education);
+  const [summary, setSummary] = useState(
+    initialRestoredCv ? initialRestoredCv.summary ?? "" : starter.summary
+  );
+  const [skillsText, setSkillsText] = useState(
+    initialRestoredCv ? (initialRestoredCv.skills ?? []).join(", ") : starter.skillsText
+  );
+  const [certificationsText, setCertificationsText] = useState(
+    initialRestoredCv
+      ? (initialRestoredCv.certifications ?? []).join(", ")
+      : starter.certificationsText
+  );
+  const [experiences, setExperiences] = useState<CvExperienceItem[]>(
+    initialRestoredCv ? initialRestoredCv.experiences ?? [] : starter.experiences
+  );
+  const [education, setEducation] = useState<CvEducationItem[]>(
+    initialRestoredCv ? initialRestoredCv.education ?? [] : starter.education
+  );
   const [languages, setLanguages] = useState<CvLanguageItem[]>(
-    initialSpec.defaultLanguagePresets
+    initialRestoredCv
+      ? initialRestoredCv.languages ?? []
+      : initialSpec.defaultLanguagePresets
   );
-  const [programMeta, setProgramMeta] = useState<CvProgramMeta>(starter.programMeta);
+  const [programMeta, setProgramMeta] = useState<CvProgramMeta>(
+    initialRestoredCv ? initialRestoredCv.programMeta ?? {} : starter.programMeta
+  );
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [showReferencesFooter, setShowReferencesFooter] = useState<boolean>(
-    initialSpec.showReferencesFooter
+    initialRestoredCv?.showReferencesFooter ?? initialSpec.showReferencesFooter
   );
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -291,23 +362,40 @@ export function CvStudioClient({
   const [showSuggestionsDrawer, setShowSuggestionsDrawer] = useState(false);
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
 
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(initialAccess.isLoggedIn);
+  const [accountEmail, setAccountEmail] = useState<string>(initialUser?.email || "");
+  const [savedCvs, setSavedCvs] = useState<CvProfileRecord[]>(initialSavedCvs);
+  const [activePaidCvId, setActivePaidCvId] = useState<string | null>(
+    initialRestoredCv?.id ?? null
+  );
+  const [receiptToken, setReceiptToken] = useState<string | null>(initialReceiptToken);
+  const [showQuickAuthModal, setShowQuickAuthModal] = useState(false);
+  const [quickAuthReason, setQuickAuthReason] = useState<string | null>(null);
+
   const [creditsRemaining, setCreditsRemaining] = useState<number>(initialAccess.cvCredits);
   const [hasAllAccessPass, setHasAllAccessPass] = useState<boolean>(
     initialAccess.hasAllAccessPass
   );
-  const [unlockedFingerprints, setUnlockedFingerprints] = useState<string[]>(
-    initialAccess.unlockedFingerprints ?? []
-  );
+  const [unlockedFingerprints, setUnlockedFingerprints] = useState<string[]>(() => {
+    const initialSet = new Set(initialAccess.unlockedFingerprints ?? []);
+    for (const cv of initialSavedCvs) {
+      if (cv.isPaidExport && cv.fingerprint) initialSet.add(cv.fingerprint);
+    }
+    return Array.from(initialSet);
+  });
   const [tamperLocked, setTamperLocked] = useState<boolean>(false);
   const [adminUnlockOverride, setAdminUnlockOverride] = useState<boolean>(false);
   const [visitorTestMode, setVisitorTestMode] = useState<boolean>(false);
   const [isPrintAttemptLocked, setIsPrintAttemptLocked] = useState<boolean>(false);
   const [showPaywallModal, setShowPaywallModal] = useState(false);
+  const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
   const [payPlan, setPayPlan] = useState<
     "cv_single" | "cv_pro" | "monthly_pass" | "horizon_pass"
   >("cv_single");
-  const [payEmail, setPayEmail] = useState(initialUser?.email || "");
-  const [payMethod, setPayMethod] = useState<"mobile_money" | "paypal">("mobile_money");
+  const [payEmail, setPayEmail] = useState(
+    initialRestoredCv?.email || initialUser?.email || ""
+  );
+  const [payMethod, setPayMethod] = useState<UnifiedPaymentMethod>("mobile_money");
   const [payLoading, setPayLoading] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [verifyingPaymentRef, setVerifyingPaymentRef] = useState<string | null>(null);
@@ -792,6 +880,9 @@ export function CvStudioClient({
       standardCountry: CvCountryStandard;
       mode: CvMode;
       templateId: CvTemplateId;
+      accentColor: CvAccentColorId;
+      targetPages: CvPageCountTarget;
+      showReferencesFooter: boolean;
       selectedJobId: string;
       selectedProgramSlug: string;
       cvLanguage: CvLanguageCode;
@@ -817,6 +908,10 @@ export function CvStudioClient({
       standardCountry: overrideFields?.standardCountry ?? standardCountry,
       mode: activeMode,
       templateId: overrideFields?.templateId ?? activeTemplateId,
+      accentColor: overrideFields?.accentColor ?? accentColor,
+      targetPages: overrideFields?.targetPages ?? targetPages,
+      showReferencesFooter:
+        overrideFields?.showReferencesFooter ?? showReferencesFooter,
       targetJobId: activeMode === "job" ? jobIdVal || null : null,
       targetProgramSlug: activeMode === "program" ? progSlugVal || null : null,
       cvLanguage: overrideFields?.cvLanguage ?? cvLanguage,
@@ -833,11 +928,173 @@ export function CvStudioClient({
       certifications: overrideFields?.certifications ?? certifications,
       languages: overrideFields?.languages ?? languages,
       programMeta: overrideFields?.programMeta ?? programMeta,
+      cvProfileId: activePaidCvId || undefined,
+      receiptToken: receiptToken || undefined,
       saveAndUnlockExport,
       adminBypass: Boolean(
         initialAccess.isAdmin && adminUnlockOverride && !visitorTestMode
       ),
     };
+  };
+
+  const applyProfileToForm = useCallback((cv: CvProfileRecord) => {
+    setMode(cv.mode ?? "free");
+    setStandardCountry(resolveCountryStandard(cv.standardCountry));
+    setSelectedJobId(cv.targetJobId || "");
+    setSelectedProgramSlug(cv.targetProgramSlug || "");
+    if (cv.templateId) setTemplateId(cv.templateId);
+    if (cv.accentColor) setAccentColor(cv.accentColor);
+    const pages: CvPageCountTarget = cv.targetPages === 2 ? 2 : 1;
+    setTargetPages(pages);
+    setDensity(pages === 2 ? "comfortable" : "compact");
+    if (cv.cvLanguage) setCvLanguage(cv.cvLanguage);
+    setFullName(cv.fullName);
+    setEmail(cv.email);
+    setPhone(cv.phone);
+    setLocation(cv.location);
+    setHeadline(cv.headline);
+    setSummary(cv.summary);
+    setSkillsText(cv.skills.join(", "));
+    setCertificationsText((cv.certifications ?? []).join(", "));
+    setExperiences(cv.experiences);
+    setEducation(cv.education);
+    setLanguages(cv.languages);
+    if (cv.programMeta) setProgramMeta(cv.programMeta);
+    if (typeof cv.showReferencesFooter === "boolean") {
+      setShowReferencesFooter(cv.showReferencesFooter);
+    }
+    setActivePaidCvId(cv.id);
+    if (!payEmail && cv.email) {
+      setPayEmail(cv.email);
+    }
+    if (cv.isPaidExport) {
+      const fp =
+        cv.fingerprint ||
+        computeCvUnlockFingerprint({
+          standardCountry: cv.standardCountry,
+          mode: cv.mode,
+          templateId: cv.templateId,
+          targetJobId: cv.targetJobId,
+          targetProgramSlug: cv.targetProgramSlug,
+          cvLanguage: cv.cvLanguage,
+          fullName: cv.fullName,
+          email: cv.email,
+          phone: cv.phone,
+          location: cv.location,
+          headline: cv.headline,
+          summary: cv.summary,
+          experiences: cv.experiences,
+          education: cv.education,
+          skills: cv.skills,
+          certifications: cv.certifications,
+          languages: cv.languages,
+          programMeta: cv.programMeta,
+        });
+      setUnlockedFingerprints((prev) => (prev.includes(fp) ? prev : [...prev, fp]));
+    }
+    setSavedCvs((prev) => {
+      const idx = prev.findIndex((item) => item.id === cv.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = cv;
+        return copy;
+      }
+      return [cv, ...prev];
+    });
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CV_ACTIVE_ID_STORAGE_KEY, cv.id);
+      } catch {
+        // Ignore storage error
+      }
+    }
+  }, [payEmail]);
+
+  const downloadOfficialPdf = async (opts: {
+    cvId?: string | null;
+    adminDraft?: ReturnType<typeof buildGeneratePayload>;
+  }): Promise<boolean> => {
+    const isAdminDownload = Boolean(
+      initialAccess.isAdmin && adminUnlockOverride && !visitorTestMode
+    );
+    if (!isAdminDownload && !opts.cvId) {
+      return false;
+    }
+
+    setSavingToServer(true);
+    try {
+      const res = await fetch("/api/v1/cv/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isAdminDownload
+            ? {
+                adminBypass: true,
+                includeCoverLetter: true,
+                adminDraft: opts.adminDraft ?? buildGeneratePayload(false),
+              }
+            : {
+                cvId: opts.cvId,
+                receiptToken: receiptToken || undefined,
+                includeCoverLetter: true,
+              }
+        ),
+      });
+
+      if (res.status === 402 || res.status === 403) {
+        setCreditsRemaining(0);
+        setHasAllAccessPass(false);
+        setShowPaywallModal(true);
+        return false;
+      }
+      if (!res.ok) {
+        setSavedNotice(
+          isEn
+            ? "Unable to generate PDF right now."
+            : "Impossible de générer le PDF pour le moment."
+        );
+        return false;
+      }
+
+      const blob = await res.blob();
+      const safeName = `${(fullName || "cv").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
+      if (typeof window !== "undefined" && typeof URL.createObjectURL === "function") {
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = safeName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => {
+          if (typeof URL.revokeObjectURL === "function") {
+            URL.revokeObjectURL(objectUrl);
+          }
+        }, 1500);
+      }
+      trackClientEvent("cv_exported", {
+        category: "cv",
+        metadata: {
+          standardCountry,
+          templateId: activeTemplateId,
+        },
+      });
+      setSavedNotice(
+        isEn
+          ? "Official watermark-free PDF downloaded successfully."
+          : "Ton CV PDF officiel sans filigrane vient d'être téléchargé."
+      );
+      return true;
+    } catch {
+      setSavedNotice(
+        isEn
+          ? "Connection error during PDF download."
+          : "Erreur de connexion pendant le téléchargement du PDF."
+      );
+      return false;
+    } finally {
+      setSavingToServer(false);
+    }
   };
 
   const handleTargetPagesChange = (pages: CvPageCountTarget) => {
@@ -883,7 +1140,7 @@ export function CvStudioClient({
 
   const executePaidExport = async (
     payloadOverride?: ReturnType<typeof buildGeneratePayload>,
-    triggerPrint = true
+    triggerDownload = true
   ) => {
     setSavedNotice(null);
     setSavingToServer(true);
@@ -924,7 +1181,10 @@ export function CvStudioClient({
         if (!payEmail && email) {
           setPayEmail(email);
         }
-        setPayError(null);
+        setPayError(
+          payload?.error?.message ||
+            null
+        );
         setShowPaywallModal(true);
         return false;
       }
@@ -934,6 +1194,12 @@ export function CvStudioClient({
           payload.data.unlockedFingerprint.length > 0
             ? payload.data.unlockedFingerprint
             : targetFingerprint;
+        const returnedProfile = payload.data?.profile as CvProfileRecord | undefined;
+        const resolvedCvId =
+          typeof payload.data?.cvProfileId === "string" && payload.data.cvProfileId.length > 0
+            ? payload.data.cvProfileId
+            : returnedProfile?.id ?? null;
+
         flushSync(() => {
           setTamperLocked(false);
           setVisitorTestMode(false);
@@ -942,6 +1208,20 @@ export function CvStudioClient({
             setUnlockedFingerprints((prev) =>
               prev.includes(resolvedFp) ? prev : [...prev, resolvedFp]
             );
+            if (resolvedCvId) {
+              setActivePaidCvId(resolvedCvId);
+            }
+            if (returnedProfile && returnedProfile.isPaidExport) {
+              setSavedCvs((prev) => {
+                const idx = prev.findIndex((c) => c.id === returnedProfile.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = returnedProfile;
+                  return next;
+                }
+                return [returnedProfile, ...prev];
+              });
+            }
           }
           if (typeof payload.data?.remainingCredits === "number") {
             setCreditsRemaining(payload.data.remainingCredits);
@@ -950,16 +1230,27 @@ export function CvStudioClient({
             setHasAllAccessPass(payload.data.hasAllAccessPass);
           }
         });
+        if (!payload.data?.usedAdminBypass && resolvedCvId && typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(CV_ACTIVE_ID_STORAGE_KEY, resolvedCvId);
+          } catch {
+            // Ignore storage error
+          }
+        }
         if (typeof document !== "undefined") {
           document.body.setAttribute("data-cv-export-locked", "false");
         }
-        setSavedNotice(
-          isEn
-            ? `Resume generated and unlocked (ATS Score: ${payload.data.analysis.atsScore}%). Your PDF download is ready.`
-            : `CV généré et débloqué (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux l'enregistrer en PDF sans filigrane.`
-        );
-        if (triggerPrint && typeof window !== "undefined") {
-          window.setTimeout(() => window.print(), 120);
+        if (triggerDownload) {
+          await downloadOfficialPdf({
+            cvId: resolvedCvId,
+            adminDraft: payload.data?.usedAdminBypass ? requestPayload : undefined,
+          });
+        } else {
+          setSavedNotice(
+            isEn
+              ? `Resume generated and saved (ATS Score: ${payload.data.analysis.atsScore}%). Ready to download cleanly.`
+              : `CV généré, débloqué et sauvegardé (Score ATS : ${payload.data.analysis.atsScore} %). Tu peux le télécharger en PDF sans filigrane.`
+          );
         }
         return true;
       }
@@ -985,9 +1276,12 @@ export function CvStudioClient({
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
     const paymentCancelled = params.get("payment_cancelled");
-    if (paymentRef || paymentCancelled) {
+    const receiptParam = params.get("receipt");
+
+    if (paymentRef || paymentCancelled || receiptParam) {
       params.delete("payment_ref");
       params.delete("payment_cancelled");
+      params.delete("receipt");
       const cleanedQuery = params.toString();
       const cleanedUrl = `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`;
       try {
@@ -996,7 +1290,35 @@ export function CvStudioClient({
         // Ignore history errors in restricted environments
       }
     }
-    if (!paymentRef) return;
+
+    if (receiptParam && !paymentRef) {
+      void fetch(`/api/v1/checkout/verify?receipt=${encodeURIComponent(receiptParam)}`)
+        .then((res) => res.json())
+        .then((json) => {
+          setReceiptToken(receiptParam);
+          if (json?.success && json?.data?.boundCvProfile) {
+            applyProfileToForm(json.data.boundCvProfile as CvProfileRecord);
+            setSavedNotice(
+              isEn
+                ? "Paid resume restored from your receipt link and saved on this browser."
+                : "Ton CV payé a été restauré depuis ton lien de reçu et enregistré sur ce navigateur."
+            );
+          }
+        })
+        .catch(() => undefined);
+      return;
+    }
+
+    if (!paymentRef) {
+      if (initialRestoredCv?.id) {
+        try {
+          window.localStorage.setItem(CV_ACTIVE_ID_STORAGE_KEY, initialRestoredCv.id);
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return;
+    }
 
     let active = true;
     const timer = window.setTimeout(() => {
@@ -1084,6 +1406,9 @@ export function CvStudioClient({
                 ? d.selectedProgramSlug
                 : selectedProgramSlug,
             templateId: (d.templateId as CvTemplateId) || activeTemplateId,
+            accentColor: (d.accentColor as CvAccentColorId) || accentColor,
+            targetPages:
+              d.targetPages === 1 || d.targetPages === 2 ? d.targetPages : targetPages,
             cvLanguage: (d.cvLanguage as CvLanguageCode) || cvLanguage,
             autoOptimize:
               typeof d.autoOptimize === "boolean" ? d.autoOptimize : autoOptimize,
@@ -1125,11 +1450,18 @@ export function CvStudioClient({
           );
           return;
         }
-        if (result.status === "paid" && result.unlocked) {
-          try {
-            window.localStorage.removeItem(CV_DRAFT_STORAGE_KEY);
-          } catch {
-            // Ignore
+        if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
+          if (result.receiptToken) {
+            setReceiptToken(result.receiptToken);
+          }
+          if (result.boundCvProfile) {
+            applyProfileToForm(result.boundCvProfile);
+            setSavedNotice(
+              isEn
+                ? "Payment confirmed and resume saved cleanly on this device. Click Download PDF anytime."
+                : "Paiement confirmé ! Ton CV débloqué est enregistré sur ce navigateur (conservera tes données après rafraîchissement)."
+            );
+            return;
           }
           await executePaidExport(restoredOverride, false);
         } else if (result.status === "paid") {
@@ -1196,19 +1528,23 @@ export function CvStudioClient({
   }, [isCurrentCvUnlocked, handleWatermarkTamper]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || isCurrentCvUnlocked) {
+    if (typeof window === "undefined") {
       return;
     }
 
+    // Bloque systématiquement l'impression DOM (Ctrl+P / Menu Imprimer) même après déblocage
+    // pour empêcher toute modification DOM dans les outils développeur avant impression.
     const lockPrintOutput = () => {
       flushSync(() => {
         setIsPrintAttemptLocked(true);
       });
-      if (!payEmail && email) {
-        setPayEmail(email);
+      if (!isCurrentCvUnlocked) {
+        if (!payEmail && email) {
+          setPayEmail(email);
+        }
+        setPayError(null);
+        setShowPaywallModal(true);
       }
-      setPayError(null);
-      setShowPaywallModal(true);
     };
 
     const unlockPrintOutput = () => {
@@ -1220,11 +1556,19 @@ export function CvStudioClient({
       if ((event.ctrlKey || event.metaKey) && (lowerKey === "p" || lowerKey === "s")) {
         event.preventDefault();
         event.stopPropagation();
-        if (!payEmail && email) {
-          setPayEmail(email);
+        if (!isCurrentCvUnlocked) {
+          if (!payEmail && email) {
+            setPayEmail(email);
+          }
+          setPayError(null);
+          setShowPaywallModal(true);
+        } else if (lowerKey === "p") {
+          setSavedNotice(
+            isEn
+              ? "Direct browser print is disabled for security. Use the official PDF download button."
+              : "L'impression directe du navigateur est désactivée par sécurité. Utilise le bouton Télécharger en PDF officiel."
+          );
         }
-        setPayError(null);
-        setShowPaywallModal(true);
       }
     };
 
@@ -1255,25 +1599,50 @@ export function CvStudioClient({
         printMediaQuery.removeEventListener("change", handleMediaChange);
       }
     };
-  }, [isCurrentCvUnlocked, payEmail, email]);
+  }, [isCurrentCvUnlocked, payEmail, email, isEn]);
+
+  const activeSavedProfile = useMemo(
+    () => (activePaidCvId ? savedCvs.find((c) => c.id === activePaidCvId) ?? null : null),
+    [activePaidCvId, savedCvs]
+  );
+
+  const canAttemptMinorRevision = useMemo(() => {
+    if (!activeSavedProfile || !activeSavedProfile.isPaidExport || activeSavedProfile.isLocked) {
+      return false;
+    }
+    if ((activeSavedProfile.revisionsUsed ?? 0) >= CV_SINGLE_MAX_REVISIONS) {
+      return false;
+    }
+    const norm = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+    const normPhone = (v: string) => v.replace(/[^\d+]/g, "").trim();
+    return (
+      norm(fullName) === norm(activeSavedProfile.fullName) &&
+      norm(email) === norm(activeSavedProfile.email) &&
+      normPhone(phone) === normPhone(activeSavedProfile.phone) &&
+      standardCountry === activeSavedProfile.standardCountry
+    );
+  }, [activeSavedProfile, fullName, email, phone, standardCountry]);
 
   const handleFinalGenerateAndExport = async () => {
     if (isCurrentCvUnlocked) {
-      if (typeof document !== "undefined") {
-        document.body.setAttribute("data-cv-export-locked", "false");
+      if (initialAccess.isAdmin && adminUnlockOverride && !visitorTestMode) {
+        await downloadOfficialPdf({
+          adminDraft: buildGeneratePayload(false),
+        });
+        return;
       }
-      trackClientEvent("cv_exported", {
-        category: "cv",
-        metadata: {
-          standardCountry,
-          templateId,
-        },
-      });
-      window.print();
+      if (activePaidCvId && activeSavedProfile?.fingerprint === currentFingerprint) {
+        await downloadOfficialPdf({ cvId: activePaidCvId });
+        return;
+      }
+      await executePaidExport(undefined, true);
       return;
     }
 
-    if (visitorTestMode || (!hasAllAccessPass && creditsRemaining <= 0)) {
+    if (
+      visitorTestMode ||
+      (!hasAllAccessPass && creditsRemaining <= 0 && !canAttemptMinorRevision)
+    ) {
       if (!payEmail && email) {
         setPayEmail(email);
       }
@@ -1285,20 +1654,23 @@ export function CvStudioClient({
     await executePaidExport(undefined, true);
   };
 
-  const handlePaywallCheckout = async (e: React.FormEvent) => {
+  const handleOpenPaymentMethodPopup = (e: React.FormEvent) => {
     e.preventDefault();
+    setPayError(null);
+    const targetEmail = (payEmail || email || "").trim();
+    if (targetEmail && !payEmail) {
+      setPayEmail(targetEmail);
+    }
+    setShowPaywallModal(false);
+    setShowPaymentMethodModal(true);
+  };
+
+  const executePaywallCheckout = async (
+    chosenMethod: UnifiedPaymentMethod,
+    confirmedEmail: string
+  ) => {
     setPayLoading(true);
     setPayError(null);
-
-    const targetEmail = (payEmail || email || "").trim();
-    if (!targetEmail) {
-      setPayError(
-        isEn ? "Please enter your email address." : "Entre ton adresse e-mail pour recevoir l'accès."
-      );
-      setPayLoading(false);
-      return;
-    }
-
     persistDraftForCheckout();
 
     try {
@@ -1310,6 +1682,7 @@ export function CvStudioClient({
         query.set("program", selectedProgramSlug);
       }
       const returnPath = `${basePath}?${query.toString()}`;
+      const draftPayload = buildGeneratePayload(false);
 
       const res = await fetch("/api/v1/checkout", {
         method: "POST",
@@ -1317,11 +1690,36 @@ export function CvStudioClient({
         body: JSON.stringify({
           productType: payPlan,
           productRef: payPlan,
-          email: targetEmail,
+          email: confirmedEmail,
           currency,
-          paymentMethod: payMethod,
+          paymentMethod: chosenMethod,
           returnPath,
           locale,
+          cvDraft: {
+            standardCountry: draftPayload.standardCountry,
+            mode: draftPayload.mode,
+            templateId: draftPayload.templateId,
+            accentColor,
+            targetPages,
+            density,
+            targetJobId: draftPayload.targetJobId,
+            targetProgramSlug: draftPayload.targetProgramSlug,
+            cvLanguage: draftPayload.cvLanguage,
+            autoOptimize: draftPayload.autoOptimize,
+            fullName: draftPayload.fullName,
+            email: draftPayload.email,
+            phone: draftPayload.phone,
+            location: draftPayload.location,
+            headline: draftPayload.headline,
+            summary: draftPayload.summary,
+            experiences: draftPayload.experiences,
+            education: draftPayload.education,
+            skills: draftPayload.skills,
+            certifications: draftPayload.certifications,
+            languages: draftPayload.languages,
+            programMeta: draftPayload.programMeta,
+            showReferencesFooter,
+          },
         }),
       });
       const json = await res.json();
@@ -1334,7 +1732,11 @@ export function CvStudioClient({
         json.data?.unlocked === true &&
         json.data?.order?.status === "paid"
       ) {
+        setShowPaymentMethodModal(false);
         setShowPaywallModal(false);
+        if (json.data?.receiptToken) {
+          setReceiptToken(String(json.data.receiptToken));
+        }
         if (payPlan === "monthly_pass" || payPlan === "horizon_pass") {
           setHasAllAccessPass(true);
           setCreditsRemaining(
@@ -1346,10 +1748,17 @@ export function CvStudioClient({
           );
         } else if (payPlan === "cv_pro") {
           setCreditsRemaining((prev) => prev + cvProTariff.creditsGranted);
-        } else {
+        } else if (!json.data?.boundCvProfile) {
           setCreditsRemaining((prev) => prev + cvSingleTariff.creditsGranted);
         }
-        await executePaidExport(undefined, true);
+
+        if (json.data?.boundCvProfile) {
+          const boundCv = json.data.boundCvProfile as CvProfileRecord;
+          applyProfileToForm(boundCv);
+          await downloadOfficialPdf({ cvId: boundCv.id });
+        } else {
+          await executePaidExport(undefined, true);
+        }
       } else if (json.success) {
         setPayError(
           isEn
@@ -1454,6 +1863,7 @@ export function CvStudioClient({
                   setVisitorTestMode(false);
                   setAdminUnlockOverride(true);
                   setShowPaywallModal(false);
+                  setShowPaymentMethodModal(false);
                 }}
                 className="rounded-xl bg-[#0F2A4A] px-3 py-1.5 font-bold text-white hover:bg-[#1E3A5F]"
               >
@@ -1462,6 +1872,88 @@ export function CvStudioClient({
                   : "Activer déblocage Admin (sans paiement)"}
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Barre de praticité : accès sans compte (sauvegardé localement + serveur) ou connexion optionnelle */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 text-slate-700">
+          <User className="h-4 w-4 shrink-0 text-[#0D9488]" aria-hidden="true" />
+          {isLoggedIn ? (
+            <span className="font-bold text-[#0F2A4A]">
+              {isEn
+                ? `Signed in (${accountEmail || email}) · Resumes & credits synced across devices`
+                : `Connecté (${accountEmail || email}) · CV et crédits synchronisés sur tous tes appareils`}
+            </span>
+          ) : (
+            <span>
+              {isEn
+                ? "No account required: unlocked resumes remain saved in this browser across reloads."
+                : "Achat sans compte activé : tes CV débloqués restent enregistrés sur ce navigateur après rafraîchissement."}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!isLoggedIn && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickAuthReason(null);
+                setShowQuickAuthModal(true);
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#0F2A4A]/20 bg-[#FAF9F6] px-3 py-1.5 font-extrabold text-[#0F2A4A] hover:bg-slate-100"
+            >
+              <User className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {isEn
+                  ? "Sign in / Create account (optional)"
+                  : "Me connecter / Créer un compte (optionnel)"}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {savedCvs.length > 0 && (
+        <div className="no-print space-y-2 rounded-2xl border border-teal-200 bg-teal-50/50 px-4 py-3 text-xs">
+          <p className="font-extrabold text-[#0F2A4A]">
+            {isEn
+              ? `My unlocked & saved resumes (${savedCvs.length})`
+              : `Mes CV débloqués et sauvegardés (${savedCvs.length})`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {savedCvs.map((cv) => {
+              const isSelected = activePaidCvId === cv.id;
+              return (
+                <div
+                  key={cv.id}
+                  className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-1.5 ${
+                    isSelected
+                      ? "border-[#0D9488] bg-white shadow-2xs"
+                      : "border-slate-200 bg-white/80"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => applyProfileToForm(cv)}
+                    className="font-bold text-[#0F2A4A] hover:text-[#0D9488]"
+                  >
+                    {cv.fullName || (isEn ? "Saved CV" : "CV enregistré")}
+                    {cv.standardCountry ? ` · ${cv.standardCountry.toUpperCase()}` : ""}
+                    {isSelected ? (isEn ? " (active)" : " (actif)") : ""}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void downloadOfficialPdf({ cvId: cv.id })}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9488] px-2.5 py-1 font-extrabold text-white hover:bg-[#0F766E]"
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    <span>PDF</span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -2511,7 +3003,7 @@ export function CvStudioClient({
               className="inline-flex min-h-[58px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D9488] px-5 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#0F766E] disabled:opacity-60"
             >
               {isCurrentCvUnlocked ? (
-                <Printer className="h-5 w-5" aria-hidden="true" />
+                <Download className="h-5 w-5" aria-hidden="true" />
               ) : (
                 <Lock className="h-5 w-5" aria-hidden="true" />
               )}
@@ -2524,13 +3016,17 @@ export function CvStudioClient({
                     ? isEn
                       ? "Save as clean PDF"
                       : "Télécharger en PDF (Sans filigrane)"
-                    : !visitorTestMode && (hasAllAccessPass || creditsRemaining > 0)
+                    : !visitorTestMode && canAttemptMinorRevision
                       ? isEn
-                        ? "Generate my PDF Resume & Letter"
-                        : "Générer mon CV PDF & Lettre"
-                      : isEn
-                        ? "Generate & Unlock PDF Resume (Final step)"
-                        : "Générer & Télécharger mon CV PDF (Étape finale)"}
+                        ? "Apply typo fix & download PDF"
+                        : "Enregistrer la retouche & Télécharger PDF"
+                      : !visitorTestMode && (hasAllAccessPass || creditsRemaining > 0)
+                        ? isEn
+                          ? "Generate my PDF Resume & Letter"
+                          : "Générer mon CV PDF & Lettre"
+                        : isEn
+                          ? "Generate & Unlock PDF Resume (Final step)"
+                          : "Générer & Télécharger mon CV PDF (Étape finale)"}
               </span>
             </button>
           </div>
@@ -2544,9 +3040,30 @@ export function CvStudioClient({
           )}
 
           {savedNotice && (
-            <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
-              {savedNotice}
-            </p>
+            <div className="space-y-2 rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
+              <p>{savedNotice}</p>
+              {!isLoggedIn && isCurrentCvUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickAuthReason(
+                      isEn
+                        ? "Create a password or sign in to access this unlocked resume from any phone or computer."
+                        : "Crée un mot de passe ou connecte-toi pour retrouver ce CV débloqué depuis n'importe quel appareil."
+                    );
+                    setShowQuickAuthModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F2A4A] hover:bg-emerald-100"
+                >
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {isEn
+                      ? "Save to an account (optional)"
+                      : "Créer un compte / Me connecter pour tout synchroniser"}
+                  </span>
+                </button>
+              )}
+            </div>
           )}
         </section>
 
@@ -2755,7 +3272,7 @@ export function CvStudioClient({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
               >
                 {isCurrentCvUnlocked ? (
-                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
                   <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
@@ -2791,13 +3308,11 @@ export function CvStudioClient({
               isCurrentCvUnlocked ? "" : "cv-print-locked select-none"
             }`}
           >
-            {!isCurrentCvUnlocked && (
-              <p className="cv-print-locked-notice">
-                {isEn
-                  ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
-                  : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
-              </p>
-            )}
+            <p className="cv-print-locked-notice">
+              {isEn
+                ? "Browser printing is disabled for security. Use the Download Official PDF button inside Nichot Resume Studio."
+                : "L'impression directe du navigateur est désactivée par sécurité. Utilise le bouton Télécharger en PDF officiel dans le Studio CV Nichot."}
+            </p>
             {tamperLocked && !isCurrentCvUnlocked && (
               <div className="no-print flex flex-col items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center">
                 <p className="text-sm font-bold text-amber-950">
@@ -2823,7 +3338,7 @@ export function CvStudioClient({
                 </div>
               </div>
             )}
-            {(isCurrentCvUnlocked || (!isPrintAttemptLocked && !tamperLocked)) && (
+            {!isPrintAttemptLocked && (isCurrentCvUnlocked || !tamperLocked) && (
               <CvSheetRenderer
                 templateId={activeTemplateId}
                 standardCountry={standardCountry}
@@ -2964,7 +3479,7 @@ export function CvStudioClient({
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 py-2 text-xs font-extrabold text-white"
                 >
                   {isCurrentCvUnlocked ? (
-                    <Printer className="h-4 w-4" aria-hidden="true" />
+                    <Download className="h-4 w-4" aria-hidden="true" />
                   ) : (
                     <Lock className="h-4 w-4" aria-hidden="true" />
                   )}
@@ -3007,13 +3522,11 @@ export function CvStudioClient({
                 isCurrentCvUnlocked ? "" : "cv-print-locked select-none"
               }`}
             >
-              {!isCurrentCvUnlocked && (
-                <p className="cv-print-locked-notice">
-                  {isEn
-                    ? "Please complete the final generation step inside Nichot Resume Studio to export your clean PDF."
-                    : "Finalise la génération et le paiement dans le Studio CV Nichot pour imprimer ou enregistrer ton CV PDF sans filigrane."}
-                </p>
-              )}
+              <p className="cv-print-locked-notice">
+                {isEn
+                  ? "Browser printing is disabled for security. Use the Download Official PDF button inside Nichot Resume Studio."
+                  : "L'impression directe du navigateur est désactivée par sécurité. Utilise le bouton Télécharger en PDF officiel dans le Studio CV Nichot."}
+              </p>
               {tamperLocked && !isCurrentCvUnlocked && (
                 <div className="no-print flex flex-col items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center">
                   <p className="text-sm font-bold text-amber-950">
@@ -3039,7 +3552,7 @@ export function CvStudioClient({
                   </div>
                 </div>
               )}
-              {(isCurrentCvUnlocked || (!isPrintAttemptLocked && !tamperLocked)) && (
+              {!isPrintAttemptLocked && (isCurrentCvUnlocked || !tamperLocked) && (
                 <CvSheetRenderer
                   templateId={activeTemplateId}
                   standardCountry={standardCountry}
@@ -3112,7 +3625,7 @@ export function CvStudioClient({
               </button>
             </div>
 
-            <form onSubmit={handlePaywallCheckout} className="mt-5 space-y-4">
+            <form onSubmit={handleOpenPaymentMethodPopup} className="mt-5 space-y-4">
               <div className="grid gap-3">
                 <button
                   type="button"
@@ -3195,7 +3708,6 @@ export function CvStudioClient({
                 <input
                   id="cv-paywall-email"
                   type="email"
-                  required
                   value={payEmail}
                   onChange={(e) => setPayEmail(e.target.value)}
                   placeholder={isEn ? "e.g. name@example.com" : "ex : nom@exemple.com"}
@@ -3203,92 +3715,162 @@ export function CvStudioClient({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPayMethod("mobile_money")}
-                  className={`min-h-[52px] rounded-xl border px-3 text-xs font-bold ${
-                    payMethod === "mobile_money"
-                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
-                      : "border-slate-300 bg-white text-slate-700"
-                  }`}
-                >
-                  Orange Money / MTN MoMo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMethod("paypal")}
-                  className={`min-h-[52px] rounded-xl border px-3 text-xs font-bold ${
-                    payMethod === "paypal"
-                      ? "border-[#0D9488] bg-teal-50 text-[#0F766E]"
-                      : "border-slate-300 bg-white text-slate-700"
-                  }`}
-                >
-                  {isEn ? "PayPal / Card (Visa, MC)" : "PayPal / Carte (Visa, MC)"}
-                </button>
-              </div>
-
               {(() => {
-                const activeEur =
-                  payPlan === "cv_single"
-                    ? cvSingleTariff.eur
-                    : payPlan === "cv_pro"
-                      ? cvProTariff.eur
-                      : payPlan === "monthly_pass"
-                        ? monthlyTariff.eur
-                        : horizonTariff.eur;
-                const paypalCharge = getPaypalDisplayCharge({
-                  eur: activeEur,
-                  currency,
-                  locale,
-                  rates,
-                });
                 const chosenLabel =
-                  payMethod === "paypal"
-                    ? paypalCharge.formatted
-                    : payPlan === "cv_single"
-                      ? cvSingleLabel
-                      : payPlan === "cv_pro"
-                        ? cvProLabel
-                        : payPlan === "monthly_pass"
-                          ? monthlyLabel
-                          : horizonLabel;
+                  payPlan === "cv_single"
+                    ? cvSingleLabel
+                    : payPlan === "cv_pro"
+                      ? cvProLabel
+                      : payPlan === "monthly_pass"
+                        ? monthlyLabel
+                        : horizonLabel;
                 return (
-                  <>
-                    {payMethod === "paypal" && paypalCharge.isConvertedFromXaf && (
-                      <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                        {isEn
-                          ? `PayPal / Card is billed in euros: ${paypalCharge.formatted}.`
-                          : `PayPal / Carte Bancaire est facturé en euros : ${paypalCharge.formatted}.`}
-                      </p>
-                    )}
-
-                    {payError && (
-                      <p className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-800">
-                        {payError}
-                      </p>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={payLoading}
-                      className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
-                    >
-                      {payLoading
-                        ? isEn
-                          ? "Redirecting to payment..."
-                          : "Ouverture du paiement sécurisé..."
-                        : isEn
-                          ? `Pay ${chosenLabel} & download PDF`
-                          : `Payer ${chosenLabel} et télécharger mon CV`}
-                    </button>
-                  </>
+                  <button
+                    type="submit"
+                    disabled={payLoading}
+                    className="min-h-[58px] w-full rounded-xl bg-[#D97706] px-6 py-3 text-base font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    {isEn
+                      ? `Pay ${chosenLabel} & download PDF →`
+                      : `Payer ${chosenLabel} et télécharger mon CV →`}
+                  </button>
                 );
               })()}
+
+              {!isLoggedIn && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs text-slate-600">
+                  <span>
+                    {isEn
+                      ? "Already have a Nichot account or want to access your CVs anywhere?"
+                      : "Tu as déjà un compte ou veux retrouver tes CV partout ?"}{" "}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAuthReason(
+                        isEn
+                          ? "Sign in or create an account to use your existing credits and sync your unlocked CVs across all devices."
+                          : "Connecte-toi ou crée un compte pour utiliser tes crédits et retrouver tes CV débloqués sur tous tes appareils."
+                      );
+                      setShowPaywallModal(false);
+                      setShowQuickAuthModal(true);
+                    }}
+                    className="font-bold text-[#0F2A4A] underline underline-offset-2 hover:text-amber-700"
+                  >
+                    {isEn ? "Sign in / Create account" : "Me connecter / Créer un compte"}
+                  </button>
+                </div>
+              )}
             </form>
           </div>
         </div>
       )}
+
+      {(() => {
+        const activeTariff =
+          payPlan === "cv_single"
+            ? cvSingleTariff
+            : payPlan === "cv_pro"
+              ? cvProTariff
+              : payPlan === "monthly_pass"
+                ? monthlyTariff
+                : horizonTariff;
+        return (
+          <PaymentMethodModal
+            isOpen={showPaymentMethodModal}
+            onClose={() => setShowPaymentMethodModal(false)}
+            onBackToPlans={() => {
+              setShowPaymentMethodModal(false);
+              setShowPaywallModal(true);
+            }}
+            backLabel={isEn ? "Change formula" : "Changer de formule"}
+            planTitle={isEn ? activeTariff.labelEn : activeTariff.labelFr}
+            planBadge={isEn ? activeTariff.badgeEn : activeTariff.badgeFr}
+            priceEur={activeTariff.eur}
+            priceXaf={activeTariff.xaf}
+            email={payEmail || email}
+            onEmailChange={setPayEmail}
+            selectedMethod={payMethod}
+            onSelectMethod={setPayMethod}
+            onConfirmPayment={executePaywallCheckout}
+            loading={payLoading}
+            error={payError}
+          />
+        );
+      })()}
+
+      <QuickAuthModal
+        isOpen={showQuickAuthModal}
+        onClose={() => {
+          setShowQuickAuthModal(false);
+          setQuickAuthReason(null);
+        }}
+        defaultEmail={payEmail || email}
+        defaultFullName={fullName}
+        reasonBanner={quickAuthReason}
+        onAuthenticated={async (authenticatedUser) => {
+          setIsLoggedIn(true);
+          setAccountEmail(authenticatedUser.email);
+          setQuickAuthReason(null);
+          setShowPaywallModal(false);
+          if (typeof authenticatedUser.cvCredits === "number") {
+            setCreditsRemaining(authenticatedUser.cvCredits);
+          }
+          if (typeof authenticatedUser.hasAllAccessPass === "boolean") {
+            setHasAllAccessPass(authenticatedUser.hasAllAccessPass);
+          }
+          setSavedNotice(
+            isEn
+              ? "Signed in cleanly. Your draft stayed intact and your account access is synced."
+              : "Connecté avec succès. Ton brouillon est conservé et ton espace est synchronisé."
+          );
+          try {
+            const meRes = await fetch("/api/v1/auth/me", { cache: "no-store" });
+            if (meRes.ok) {
+              const meJson = (await meRes.json()) as {
+                success?: boolean;
+                data?: {
+                  user?: {
+                    email?: string;
+                    cvCredits?: number;
+                    hasAllAccessPass?: boolean;
+                  };
+                  cvProfiles?: CvProfileRecord[];
+                };
+              };
+              const nextUser = meJson.data?.user;
+              if (nextUser) {
+                if (nextUser.email) setAccountEmail(nextUser.email);
+                if (typeof nextUser.cvCredits === "number") {
+                  setCreditsRemaining(nextUser.cvCredits);
+                }
+                if (typeof nextUser.hasAllAccessPass === "boolean") {
+                  setHasAllAccessPass(nextUser.hasAllAccessPass);
+                }
+              }
+              const profiles = meJson.data?.cvProfiles;
+              if (Array.isArray(profiles)) {
+                setSavedCvs(profiles);
+                const hashes = profiles
+                  .filter(
+                    (p) =>
+                      p.isPaidExport &&
+                      typeof p.fingerprint === "string" &&
+                      p.fingerprint.length > 0
+                  )
+                  .map((p) => p.fingerprint as string);
+                if (hashes.length > 0) {
+                  setUnlockedFingerprints((prev) =>
+                    Array.from(new Set([...prev, ...hashes]))
+                  );
+                }
+              }
+            }
+          } catch {
+            // Keep optimistic auth summary state if /api/v1/auth/me refresh fails.
+          }
+        }}
+      />
     </div>
   );
 }

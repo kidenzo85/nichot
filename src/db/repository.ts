@@ -1422,17 +1422,59 @@ export async function decrementUserCvCredits(
   return mapNeonUserRow(rows[0]);
 }
 
+function mapCvProfileRow(r: typeof cvProfiles.$inferSelect): CvProfileRecord {
+  return {
+    ...r,
+    orderId: r.orderId ?? null,
+    standardCountry: r.standardCountry as CvProfileRecord["standardCountry"],
+    mode: (r.mode as CvProfileRecord["mode"]) ?? "free",
+    templateId: (r.templateId as CvProfileRecord["templateId"]) ?? "canadien-ats",
+    accentColor: (r.accentColor as CvProfileRecord["accentColor"]) ?? "navy",
+    cvLanguage: (r.cvLanguage as CvProfileRecord["cvLanguage"]) ?? "fr",
+    targetPages: r.targetPages === 2 ? 2 : 1,
+    targetProgramSlug: r.targetProgramSlug ?? null,
+    certifications: Array.isArray(r.certifications) ? r.certifications : [],
+    programMeta: r.programMeta ?? undefined,
+    showReferencesFooter: r.showReferencesFooter ?? true,
+    fingerprint: r.fingerprint ?? null,
+    identitySignature: r.identitySignature ?? null,
+    guestAccessHash: r.guestAccessHash ?? null,
+    revisionsUsed: r.revisionsUsed ?? 0,
+    isLocked: r.isLocked ?? false,
+    createdAt: toIso(r.createdAt),
+    updatedAt: toIso(r.updatedAt),
+  };
+}
+
 export async function saveCvProfile(profile: CvProfileRecord): Promise<CvProfileRecord> {
+  const normalized: CvProfileRecord = {
+    ...profile,
+    orderId: profile.orderId ?? null,
+    mode: profile.mode ?? "free",
+    templateId: profile.templateId ?? "canadien-ats",
+    accentColor: profile.accentColor ?? "navy",
+    cvLanguage: profile.cvLanguage ?? "fr",
+    targetPages: profile.targetPages === 2 ? 2 : 1,
+    targetProgramSlug: profile.targetProgramSlug ?? null,
+    certifications: profile.certifications ?? [],
+    showReferencesFooter: profile.showReferencesFooter ?? true,
+    fingerprint: profile.fingerprint ?? null,
+    identitySignature: profile.identitySignature ?? null,
+    guestAccessHash: profile.guestAccessHash ?? null,
+    revisionsUsed: profile.revisionsUsed ?? 0,
+    isLocked: profile.isLocked ?? false,
+  };
+
   if (!isNeonConfigured()) {
     const snap = readLocalSnapshot();
-    const idx = snap.cvProfiles.findIndex((c) => c.id === profile.id);
+    const idx = snap.cvProfiles.findIndex((c) => c.id === normalized.id);
     if (idx >= 0) {
-      snap.cvProfiles[idx] = profile;
+      snap.cvProfiles[idx] = normalized;
     } else {
-      snap.cvProfiles.unshift(profile);
+      snap.cvProfiles.unshift(normalized);
     }
     writeLocalSnapshot(snap);
-    return profile;
+    return normalized;
   }
 
   await ensureNeonBootstrap();
@@ -1440,34 +1482,83 @@ export async function saveCvProfile(profile: CvProfileRecord): Promise<CvProfile
   await db
     .insert(cvProfiles)
     .values({
-      ...profile,
-      createdAt: new Date(profile.createdAt),
-      updatedAt: new Date(profile.updatedAt),
+      ...normalized,
+      createdAt: new Date(normalized.createdAt),
+      updatedAt: new Date(normalized.updatedAt),
     })
     .onConflictDoUpdate({
       target: cvProfiles.id,
       set: {
-        title: profile.title,
-        standardCountry: profile.standardCountry,
-        targetJobId: profile.targetJobId,
-        targetJobTitle: profile.targetJobTitle,
-        atsScore: profile.atsScore,
-        fullName: profile.fullName,
-        email: profile.email,
-        phone: profile.phone,
-        location: profile.location,
-        headline: profile.headline,
-        summary: profile.summary,
-        experiences: profile.experiences,
-        education: profile.education,
-        skills: profile.skills,
-        languages: profile.languages,
-        coverLetter: profile.coverLetter,
-        isPaidExport: profile.isPaidExport,
-        updatedAt: new Date(profile.updatedAt),
+        userId: normalized.userId,
+        orderId: normalized.orderId ?? null,
+        title: normalized.title,
+        standardCountry: normalized.standardCountry,
+        mode: normalized.mode ?? "free",
+        templateId: normalized.templateId ?? "canadien-ats",
+        accentColor: normalized.accentColor ?? "navy",
+        cvLanguage: normalized.cvLanguage ?? "fr",
+        targetPages: normalized.targetPages ?? 1,
+        targetJobId: normalized.targetJobId,
+        targetJobTitle: normalized.targetJobTitle,
+        targetProgramSlug: normalized.targetProgramSlug ?? null,
+        atsScore: normalized.atsScore,
+        fullName: normalized.fullName,
+        email: normalized.email,
+        phone: normalized.phone,
+        location: normalized.location,
+        headline: normalized.headline,
+        summary: normalized.summary,
+        experiences: normalized.experiences,
+        education: normalized.education,
+        skills: normalized.skills,
+        certifications: normalized.certifications ?? [],
+        languages: normalized.languages,
+        programMeta: normalized.programMeta ?? null,
+        showReferencesFooter: normalized.showReferencesFooter ?? true,
+        coverLetter: normalized.coverLetter,
+        isPaidExport: normalized.isPaidExport,
+        fingerprint: normalized.fingerprint ?? null,
+        identitySignature: normalized.identitySignature ?? null,
+        guestAccessHash: normalized.guestAccessHash ?? null,
+        revisionsUsed: normalized.revisionsUsed ?? 0,
+        isLocked: normalized.isLocked ?? false,
+        updatedAt: new Date(normalized.updatedAt),
       },
     });
-  return profile;
+  return normalized;
+}
+
+export async function getCvProfileById(id: string): Promise<CvProfileRecord | null> {
+  const cleanId = id.trim();
+  if (!cleanId) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().cvProfiles.find((c) => c.id === cleanId) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(cvProfiles)
+    .where(eq(cvProfiles.id, cleanId))
+    .limit(1);
+  return rows[0] ? mapCvProfileRow(rows[0]) : null;
+}
+
+export async function getCvProfileByOrderId(orderId: string): Promise<CvProfileRecord | null> {
+  const cleanId = orderId.trim();
+  if (!cleanId) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().cvProfiles.find((c) => c.orderId === cleanId) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(cvProfiles)
+    .where(eq(cvProfiles.orderId, cleanId))
+    .orderBy(desc(cvProfiles.updatedAt))
+    .limit(1);
+  return rows[0] ? mapCvProfileRow(rows[0]) : null;
 }
 
 export async function listCvProfilesByUser(userId: string): Promise<CvProfileRecord[]> {
@@ -1481,12 +1572,198 @@ export async function listCvProfilesByUser(userId: string): Promise<CvProfileRec
     .from(cvProfiles)
     .where(eq(cvProfiles.userId, userId))
     .orderBy(desc(cvProfiles.updatedAt));
-  return rows.map((r) => ({
-    ...r,
-    standardCountry: r.standardCountry as CvProfileRecord["standardCountry"],
-    createdAt: toIso(r.createdAt),
-    updatedAt: toIso(r.updatedAt),
-  }));
+  return rows.map(mapCvProfileRow);
+}
+
+export async function listCvProfilesByOrderIds(
+  orderIds: string[]
+): Promise<CvProfileRecord[]> {
+  const cleanIds = Array.from(new Set(orderIds.map((id) => id.trim()).filter(Boolean)));
+  if (cleanIds.length === 0) return [];
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().cvProfiles.filter(
+      (c) => Boolean(c.orderId && cleanIds.includes(c.orderId))
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(cvProfiles)
+    .where(inArray(cvProfiles.orderId, cleanIds))
+    .orderBy(desc(cvProfiles.updatedAt));
+  return rows.map(mapCvProfileRow);
+}
+
+export async function listCvProfilesByGuestHashes(
+  hashes: string[]
+): Promise<CvProfileRecord[]> {
+  const cleanHashes = Array.from(new Set(hashes.map((h) => h.trim()).filter(Boolean)));
+  if (cleanHashes.length === 0) return [];
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().cvProfiles.filter(
+      (c) => Boolean(c.guestAccessHash && cleanHashes.includes(c.guestAccessHash))
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(cvProfiles)
+    .where(inArray(cvProfiles.guestAccessHash, cleanHashes))
+    .orderBy(desc(cvProfiles.updatedAt));
+  return rows.map(mapCvProfileRow);
+}
+
+export async function incrementCvProfileRevisionIfAllowed(params: {
+  id: string;
+  maxRevisions: number;
+  expectedIdentitySignature: string;
+  patch: Partial<CvProfileRecord>;
+}): Promise<CvProfileRecord | null> {
+  const nowIso = new Date().toISOString();
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.cvProfiles.findIndex((c) => c.id === params.id);
+    if (idx < 0) return null;
+    const existing = snap.cvProfiles[idx];
+    if (existing.isLocked) return null;
+    const used = existing.revisionsUsed ?? 0;
+    if (used >= params.maxRevisions) return null;
+    if (
+      existing.identitySignature &&
+      existing.identitySignature !== params.expectedIdentitySignature
+    ) {
+      return null;
+    }
+    const nextUsed = used + 1;
+    const updated: CvProfileRecord = {
+      ...existing,
+      ...params.patch,
+      revisionsUsed: nextUsed,
+      isLocked: nextUsed >= params.maxRevisions,
+      updatedAt: nowIso,
+    };
+    snap.cvProfiles[idx] = updated;
+    writeLocalSnapshot(snap);
+    return updated;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const setFields: Partial<typeof cvProfiles.$inferInsert> = {
+    updatedAt: new Date(nowIso),
+  };
+  if (params.patch.title !== undefined) setFields.title = params.patch.title;
+  if (params.patch.mode !== undefined) setFields.mode = params.patch.mode;
+  if (params.patch.templateId !== undefined) setFields.templateId = params.patch.templateId;
+  if (params.patch.accentColor !== undefined) setFields.accentColor = params.patch.accentColor;
+  if (params.patch.cvLanguage !== undefined) setFields.cvLanguage = params.patch.cvLanguage;
+  if (params.patch.targetPages !== undefined) setFields.targetPages = params.patch.targetPages;
+  if (params.patch.targetJobId !== undefined) setFields.targetJobId = params.patch.targetJobId;
+  if (params.patch.targetJobTitle !== undefined) setFields.targetJobTitle = params.patch.targetJobTitle;
+  if (params.patch.targetProgramSlug !== undefined) setFields.targetProgramSlug = params.patch.targetProgramSlug;
+  if (params.patch.atsScore !== undefined) setFields.atsScore = params.patch.atsScore;
+  if (params.patch.location !== undefined) setFields.location = params.patch.location;
+  if (params.patch.headline !== undefined) setFields.headline = params.patch.headline;
+  if (params.patch.summary !== undefined) setFields.summary = params.patch.summary;
+  if (params.patch.experiences !== undefined) setFields.experiences = params.patch.experiences;
+  if (params.patch.education !== undefined) setFields.education = params.patch.education;
+  if (params.patch.skills !== undefined) setFields.skills = params.patch.skills;
+  if (params.patch.certifications !== undefined) setFields.certifications = params.patch.certifications;
+  if (params.patch.languages !== undefined) setFields.languages = params.patch.languages;
+  if (params.patch.programMeta !== undefined) setFields.programMeta = params.patch.programMeta;
+  if (params.patch.showReferencesFooter !== undefined) {
+    setFields.showReferencesFooter = params.patch.showReferencesFooter;
+  }
+  if (params.patch.coverLetter !== undefined) setFields.coverLetter = params.patch.coverLetter;
+  if (params.patch.fingerprint !== undefined) setFields.fingerprint = params.patch.fingerprint;
+
+  const rows = await db
+    .update(cvProfiles)
+    .set({
+      ...setFields,
+      revisionsUsed: sql`${cvProfiles.revisionsUsed} + 1`,
+      isLocked: sql`CASE WHEN ${cvProfiles.revisionsUsed} + 1 >= ${params.maxRevisions} THEN TRUE ELSE ${cvProfiles.isLocked} END`,
+    })
+    .where(
+      and(
+        eq(cvProfiles.id, params.id),
+        eq(cvProfiles.isLocked, false),
+        sql`${cvProfiles.revisionsUsed} < ${params.maxRevisions}`,
+        or(
+          isNull(cvProfiles.identitySignature),
+          eq(cvProfiles.identitySignature, params.expectedIdentitySignature)
+        )
+      )
+    )
+    .returning();
+
+  return rows[0] ? mapCvProfileRow(rows[0]) : null;
+}
+
+export async function lockCvProfile(id: string): Promise<void> {
+  const cleanId = id.trim();
+  if (!cleanId) return;
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.cvProfiles.findIndex((c) => c.id === cleanId);
+    if (idx >= 0) {
+      snap.cvProfiles[idx] = { ...snap.cvProfiles[idx], isLocked: true };
+      writeLocalSnapshot(snap);
+    }
+    return;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  await db.update(cvProfiles).set({ isLocked: true }).where(eq(cvProfiles.id, cleanId));
+}
+
+export async function claimGuestCvProfilesForUser(params: {
+  userId: string;
+  orderIds: string[];
+  guestHashes: string[];
+}): Promise<number> {
+  const cleanOrderIds = Array.from(
+    new Set(params.orderIds.map((v) => v.trim()).filter(Boolean))
+  );
+  const cleanHashes = Array.from(
+    new Set(params.guestHashes.map((v) => v.trim()).filter(Boolean))
+  );
+  if (cleanOrderIds.length === 0 && cleanHashes.length === 0) return 0;
+
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    let count = 0;
+    snap.cvProfiles = snap.cvProfiles.map((c) => {
+      if (c.userId) return c;
+      const matchOrder = c.orderId && cleanOrderIds.includes(c.orderId);
+      const matchHash = c.guestAccessHash && cleanHashes.includes(c.guestAccessHash);
+      if (matchOrder || matchHash) {
+        count += 1;
+        return { ...c, userId: params.userId };
+      }
+      return c;
+    });
+    if (count > 0) writeLocalSnapshot(snap);
+    return count;
+  }
+
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const conditions = [];
+  if (cleanOrderIds.length > 0) {
+    conditions.push(inArray(cvProfiles.orderId, cleanOrderIds));
+  }
+  if (cleanHashes.length > 0) {
+    conditions.push(inArray(cvProfiles.guestAccessHash, cleanHashes));
+  }
+  const rows = await db
+    .update(cvProfiles)
+    .set({ userId: params.userId })
+    .where(and(isNull(cvProfiles.userId), or(...conditions)))
+    .returning();
+  return rows.length;
 }
 
 export async function getProcedureProgress(
@@ -1570,6 +1847,9 @@ function mapOrderRow(r: typeof orders.$inferSelect): OrderRecord {
     externalTransactionId: r.externalTransactionId ?? null,
     externalReference: r.externalReference ?? null,
     checkoutUrl: r.checkoutUrl ?? null,
+    checkoutNonceHash: r.checkoutNonceHash ?? null,
+    boundCvProfileId: r.boundCvProfileId ?? null,
+    draftCvSnapshot: r.draftCvSnapshot ?? null,
     consumedCredits: r.consumedCredits ?? 0,
     paidAt: r.paidAt ? toIso(r.paidAt) : null,
     createdAt: toIso(r.createdAt),
@@ -1625,6 +1905,18 @@ export async function listPendingOrders(limit = 25): Promise<OrderRecord[]> {
     .limit(limit);
 
   return rows.map(mapOrderRow);
+}
+
+export async function getOrderById(orderId: string): Promise<OrderRecord | null> {
+  const cleanId = orderId.trim();
+  if (!cleanId) return null;
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.find((o) => o.id === cleanId) ?? null;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db.select().from(orders).where(eq(orders.id, cleanId)).limit(1);
+  return rows[0] ? mapOrderRow(rows[0]) : null;
 }
 
 export async function getOrderByReferenceCode(
@@ -1689,6 +1981,9 @@ export async function createOrder(order: OrderRecord): Promise<OrderRecord> {
     externalTransactionId: order.externalTransactionId ?? null,
     externalReference: order.externalReference ?? null,
     checkoutUrl: order.checkoutUrl ?? null,
+    checkoutNonceHash: order.checkoutNonceHash ?? null,
+    boundCvProfileId: order.boundCvProfileId ?? null,
+    draftCvSnapshot: order.draftCvSnapshot ?? null,
     consumedCredits: order.consumedCredits ?? 0,
     paidAt: order.paidAt ?? null,
   };
@@ -1811,6 +2106,33 @@ export async function listPaidOrdersByReferenceCodes(
   return rows.map(mapOrderRow);
 }
 
+export async function listPaidOrdersByCheckoutNonceHashes(
+  hashes: string[]
+): Promise<OrderRecord[]> {
+  const cleanHashes = Array.from(new Set(hashes.map((h) => h.trim()).filter(Boolean)));
+  if (cleanHashes.length === 0) return [];
+  if (!isNeonConfigured()) {
+    return readLocalSnapshot().orders.filter(
+      (o) =>
+        o.status === "paid" &&
+        Boolean(o.checkoutNonceHash && cleanHashes.includes(o.checkoutNonceHash))
+    );
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "paid"),
+        inArray(orders.checkoutNonceHash, cleanHashes)
+      )
+    )
+    .orderBy(desc(orders.createdAt));
+  return rows.map(mapOrderRow);
+}
+
 export async function listUnclaimedPaidOrdersByEmail(
   email: string
 ): Promise<OrderRecord[]> {
@@ -1858,6 +2180,38 @@ export async function markOrderClaimedByUser(
     .update(orders)
     .set({ userId })
     .where(and(eq(orders.id, orderId), isNull(orders.userId)))
+    .returning();
+  return rows.length > 0;
+}
+
+export async function bindOrderCvProfile(params: {
+  orderId: string;
+  cvProfileId: string;
+}): Promise<boolean> {
+  if (!isNeonConfigured()) {
+    const snap = readLocalSnapshot();
+    const idx = snap.orders.findIndex((o) => o.id === params.orderId);
+    if (idx < 0) return false;
+    const current = snap.orders[idx].boundCvProfileId;
+    if (current && current !== params.cvProfileId) return false;
+    snap.orders[idx] = { ...snap.orders[idx], boundCvProfileId: params.cvProfileId };
+    writeLocalSnapshot(snap);
+    return true;
+  }
+  await ensureNeonBootstrap();
+  const db = getNeonDb();
+  const rows = await db
+    .update(orders)
+    .set({ boundCvProfileId: params.cvProfileId })
+    .where(
+      and(
+        eq(orders.id, params.orderId),
+        or(
+          isNull(orders.boundCvProfileId),
+          eq(orders.boundCvProfileId, params.cvProfileId)
+        )
+      )
+    )
     .returning();
   return rows.length > 0;
 }

@@ -945,7 +945,7 @@ export function AccountPortalClient({
               initialCvs.map((cv) => (
                 <div
                   key={cv.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-[#FAF9F6] p-3 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#FAF9F6] p-3 text-xs"
                 >
                   <div>
                     <p className="font-bold text-[#0F2A4A]">{cv.title}</p>
@@ -954,14 +954,26 @@ export function AccountPortalClient({
                       {isEn ? "ATS Score" : "Score ATS"} {cv.atsScore} %
                     </p>
                   </div>
-                  <Link
-                    href={`${localizedHref("cvStudio", locale)}?standard=${cv.standardCountry}${
-                      cv.targetJobId ? `&jobId=${cv.targetJobId}` : ""
-                    }`}
-                    className="font-bold text-[#1D4ED8] hover:underline"
-                  >
-                    {isEn ? "Open" : "Ouvrir"}
-                  </Link>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {cv.isPaidExport && (
+                      <a
+                        href={`/api/v1/cv/pdf?cvId=${encodeURIComponent(cv.id)}`}
+                        className="rounded-lg bg-[#0D9488] px-2.5 py-1.5 font-bold text-white hover:bg-[#0F766E]"
+                      >
+                        PDF
+                      </a>
+                    )}
+                    <Link
+                      href={`${localizedHref("cvStudio", locale)}?cvId=${encodeURIComponent(
+                        cv.id
+                      )}&standard=${cv.standardCountry}${
+                        cv.targetJobId ? `&jobId=${cv.targetJobId}` : ""
+                      }`}
+                      className="font-bold text-[#1D4ED8] hover:underline"
+                    >
+                      {isEn ? "Open" : "Ouvrir"}
+                    </Link>
+                  </div>
                 </div>
               ))
             )}

@@ -1,18 +1,33 @@
 import {
+  bindOrderCvProfile,
+  claimGuestCvProfilesForUser,
+  decrementUserCvCredits,
+  getCvProfileByOrderId,
   getJobBySlugOrId,
   getOpportunityBySlug,
+  getOrderById,
   getPlatformPricingConfig,
   getProgramBySlug,
   getUserByEmail,
   getUserById,
+  incrementOrderConsumedCredits,
+  listPaidOrdersByCheckoutNonceHashes,
+  listPaidOrdersByReferenceCodes,
   listUnclaimedPaidOrdersByEmail,
   markOrderClaimedByUser,
+  saveCvProfile,
   updateUserProfile,
 } from "@/db/repository";
 import { convertFromEur } from "@/lib/currency";
+import { buildTailoredCv } from "@/lib/cv-engine";
+import {
+  computeCvIdentitySignature,
+  computeCvUnlockFingerprint,
+} from "@/lib/cv-fingerprint";
 import { DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
 import type {
   CurrencyCode,
+  CvProfileRecord,
   OrderRecord,
   PlatformPricingConfig,
   UserRecord,
@@ -269,25 +284,211 @@ export async function grantOrderEntitlements(order: OrderRecord): Promise<boolea
   return true;
 }
 
+const CV_ORDER_PRODUCTS = new Set<OrderRecord["productType"]>([
+  "cv_single",
+  "cv_pro",
+  "monthly_pass",
+  "horizon_pass",
+]);
+
 /**
- * Rattache automatiquement les achats payés en mode invité (même adresse e-mail)
- * lorsqu'un utilisateur confirme son e-mail ou se connecte.
+ * Matérialise et verrouille côté serveur le brouillon de CV joint à une commande payée
+ * afin que le visiteur retrouve immédiatement son CV même après F5 ou hors session.
  */
-export async function claimPaidOrdersForUser(
-  user: UserRecord
-): Promise<UserRecord> {
-  const unclaimed = await listUnclaimedPaidOrdersByEmail(user.email);
-  if (unclaimed.length === 0) return user;
+export async function materializeOrderCvDraftIfNeeded(
+  orderInput: OrderRecord
+): Promise<CvProfileRecord | null> {
+  const freshOrder = (await getOrderById(orderInput.id).catch(() => null)) ?? orderInput;
+  if (
+    freshOrder.status !== "paid" ||
+    !freshOrder.draftCvSnapshot ||
+    !CV_ORDER_PRODUCTS.has(freshOrder.productType)
+  ) {
+    return null;
+  }
+
+  const existing = await getCvProfileByOrderId(freshOrder.id).catch(() => null);
+  if (existing) {
+    if (!freshOrder.boundCvProfileId) {
+      await bindOrderCvProfile({ orderId: freshOrder.id, cvProfileId: existing.id });
+    }
+    return existing;
+  }
 
   const pricing = await getPlatformPricingConfig().catch(() => null);
+  const maxCredits = getGrantedCreditsForProduct(freshOrder.productType, pricing);
+  const isPass =
+    freshOrder.productType === "monthly_pass" ||
+    freshOrder.productType === "horizon_pass";
+
+  if (!isPass && maxCredits > 0) {
+    const consumedOrder = await incrementOrderConsumedCredits(freshOrder.id, maxCredits);
+    if (!consumedOrder) {
+      return await getCvProfileByOrderId(freshOrder.id).catch(() => null);
+    }
+    if (freshOrder.userId) {
+      await decrementUserCvCredits(freshOrder.userId).catch(() => null);
+    }
+  }
+
+  const draft = freshOrder.draftCvSnapshot;
+  const [targetJob, targetProgram] = await Promise.all([
+    draft.targetJobId ? getJobBySlugOrId(draft.targetJobId).catch(() => null) : Promise.resolve(null),
+    draft.targetProgramSlug
+      ? getProgramBySlug(draft.targetProgramSlug).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const generated = buildTailoredCv({
+    standardCountry: draft.standardCountry,
+    mode: draft.mode,
+    templateId: draft.templateId,
+    cvLanguage: draft.cvLanguage,
+    autoOptimize: draft.autoOptimize,
+    fullName: draft.fullName,
+    email: draft.email,
+    phone: draft.phone,
+    location: draft.location,
+    headline: draft.headline,
+    summary: draft.summary,
+    experiences: draft.experiences,
+    education: draft.education,
+    skills: draft.skills,
+    certifications: draft.certifications,
+    languages: draft.languages,
+    programMeta: draft.programMeta,
+    targetJob,
+    targetProgram,
+  });
+
+  const fingerprint = computeCvUnlockFingerprint({
+    standardCountry: draft.standardCountry,
+    mode: draft.mode,
+    templateId: generated.appliedTemplateId,
+    targetJobId: draft.targetJobId,
+    targetProgramSlug: draft.targetProgramSlug,
+    cvLanguage: generated.language,
+    fullName: draft.fullName,
+    email: draft.email,
+    phone: draft.phone,
+    location: draft.location,
+    headline: draft.headline,
+    summary: draft.summary,
+    experiences: draft.experiences,
+    education: draft.education,
+    skills: draft.skills,
+    certifications: draft.certifications,
+    languages: draft.languages,
+    programMeta: draft.programMeta,
+  });
+
+  const identitySignature = computeCvIdentitySignature({
+    standardCountry: draft.standardCountry,
+    fullName: draft.fullName,
+    email: draft.email,
+    phone: draft.phone,
+  });
+
+  const nowIso = new Date().toISOString();
+  const profile: CvProfileRecord = {
+    id: `cv-ord-${freshOrder.id}`,
+    userId: freshOrder.userId ?? null,
+    orderId: freshOrder.id,
+    title: targetJob
+      ? `CV ${draft.standardCountry.toUpperCase()} · ${targetJob.title}`
+      : targetProgram
+        ? `CV ${draft.standardCountry.toUpperCase()} · ${targetProgram.name}`
+        : `CV Format ${draft.standardCountry.toUpperCase()}`,
+    standardCountry: draft.standardCountry,
+    mode: draft.mode ?? "free",
+    templateId: generated.appliedTemplateId,
+    accentColor: draft.accentColor ?? "navy",
+    cvLanguage: generated.language,
+    targetPages: draft.targetPages ?? 1,
+    targetJobId: targetJob?.id ?? draft.targetJobId ?? null,
+    targetJobTitle: targetJob?.title ?? targetProgram?.name ?? null,
+    targetProgramSlug: targetProgram?.slug ?? draft.targetProgramSlug ?? null,
+    atsScore: generated.atsScore,
+    fullName: draft.fullName,
+    email: draft.email,
+    phone: draft.phone,
+    location: draft.location,
+    headline: generated.optimizedHeadline,
+    summary: generated.optimizedSummary,
+    experiences: generated.optimizedExperiences,
+    education: draft.education,
+    skills: generated.prioritizedSkills,
+    certifications: draft.certifications ?? [],
+    languages: draft.languages,
+    programMeta: draft.programMeta,
+    showReferencesFooter: draft.showReferencesFooter ?? true,
+    coverLetter: generated.coverLetter,
+    isPaidExport: true,
+    fingerprint,
+    identitySignature,
+    guestAccessHash: freshOrder.checkoutNonceHash ?? null,
+    revisionsUsed: 0,
+    isLocked: false,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await saveCvProfile(profile);
+  await bindOrderCvProfile({ orderId: freshOrder.id, cvProfileId: profile.id });
+  return profile;
+}
+
+/**
+ * Rattache automatiquement les achats et CV payés en mode invité
+ * (par adresse e-mail ou jetons de ce navigateur) lorsqu'un utilisateur confirme
+ * son e-mail ou se connecte.
+ */
+export async function claimPaidOrdersForUser(
+  user: UserRecord,
+  browserContext?: { refs?: string[]; guestHashes?: string[] }
+): Promise<UserRecord> {
+  const browserRefs = browserContext?.refs ?? [];
+  const browserHashes = browserContext?.guestHashes ?? [];
+
+  const [emailUnclaimed, refOrders, hashOrders] = await Promise.all([
+    listUnclaimedPaidOrdersByEmail(user.email),
+    browserRefs.length > 0
+      ? listPaidOrdersByReferenceCodes(browserRefs).catch(() => [])
+      : Promise.resolve([]),
+    browserHashes.length > 0
+      ? listPaidOrdersByCheckoutNonceHashes(browserHashes).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  const unclaimedMap = new Map<string, OrderRecord>();
+  for (const o of [...emailUnclaimed, ...refOrders, ...hashOrders]) {
+    if (!o.userId && o.status === "paid") {
+      unclaimedMap.set(o.id, o);
+    }
+  }
+
+  const unclaimed = Array.from(unclaimedMap.values());
+  const pricing = await getPlatformPricingConfig().catch(() => null);
   let current = user;
+  const claimedOrderIds: string[] = [];
+
   for (const order of unclaimed) {
     const claimed = await markOrderClaimedByUser(order.id, current.id);
     if (!claimed) continue;
+    claimedOrderIds.push(order.id);
     const updated = await applyOrderToUser(current, order, pricing);
     if (updated) {
       current = updated;
     }
   }
+
+  if (claimedOrderIds.length > 0 || browserHashes.length > 0) {
+    await claimGuestCvProfilesForUser({
+      userId: current.id,
+      orderIds: claimedOrderIds,
+      guestHashes: browserHashes,
+    }).catch(() => 0);
+  }
+
   return current;
 }

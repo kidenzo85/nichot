@@ -6,7 +6,10 @@ import {
   transitionOrderStatus,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { grantOrderEntitlements } from "@/lib/checkout-fulfillment";
+import {
+  grantOrderEntitlements,
+  materializeOrderCvDraftIfNeeded,
+} from "@/lib/checkout-fulfillment";
 import {
   getSaspayApiKey,
   getSaspayCheckoutSessionStatus,
@@ -174,6 +177,7 @@ export async function POST(request: Request) {
 
       if (transitioned && updated) {
         await grantOrderEntitlements(updated);
+        await materializeOrderCvDraftIfNeeded(updated);
         await recordServerAnalyticsEvent({
           request,
           eventName: "checkout_paid",
