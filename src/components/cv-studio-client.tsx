@@ -42,6 +42,7 @@ import type {
   PlatformPricingConfig,
 } from "@/types/domain";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import {
   ALL_COUNTRY_STANDARDS,
   buildTailoredCv,
@@ -82,6 +83,7 @@ interface CvAccessSeed {
   cvCredits: number;
   isLoggedIn: boolean;
   isAdmin?: boolean;
+  cvExportFree?: boolean;
   unlockedFingerprints?: string[];
 }
 
@@ -229,6 +231,7 @@ export function CvStudioClient({
     cvCredits: 0,
     isLoggedIn: false,
     isAdmin: false,
+    cvExportFree: false,
     unlockedFingerprints: [],
   },
   initialSavedCvs = [],
@@ -240,6 +243,9 @@ export function CvStudioClient({
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const isCvExportFree =
+    Boolean(initialAccess.cvExportFree) ||
+    isPremiumActionFree(safePricing, "cv_export");
   const cvSingleTariff = safePricing.products.cv_single;
   const cvProTariff = safePricing.products.cv_pro;
   const monthlyTariff = safePricing.products.monthly_pass;
@@ -556,11 +562,14 @@ export function CvStudioClient({
   );
 
   const hasRealUnlock =
-    hasAllAccessPass || unlockedFingerprints.includes(currentFingerprint);
+    isCvExportFree ||
+    hasAllAccessPass ||
+    unlockedFingerprints.includes(currentFingerprint);
 
   const hasValidEntitlementForCurrentCv =
-    !visitorTestMode &&
-    ((Boolean(initialAccess.isAdmin) && adminUnlockOverride) || hasRealUnlock);
+    isCvExportFree ||
+    (!visitorTestMode &&
+      ((Boolean(initialAccess.isAdmin) && adminUnlockOverride) || hasRealUnlock));
 
   const isCurrentCvUnlocked = !tamperLocked && hasValidEntitlementForCurrentCv;
 
@@ -3267,21 +3276,25 @@ export function CvStudioClient({
           <div className="space-y-2.5 border-t border-slate-100 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
               <span>
-                {isCurrentCvUnlocked
+                {isCvExportFree
                   ? isEn
-                    ? "PDF export & cover letter unlocked"
-                    : "Export PDF & lettre débloqués"
-                  : !visitorTestMode && hasAllAccessPass
+                    ? "Free clean PDF export & cover letter enabled"
+                    : "Export PDF propre & lettre de motivation gratuits"
+                  : isCurrentCvUnlocked
                     ? isEn
-                      ? "Horizon All-Access Pass active"
-                      : "Pass Horizon Tout-Accès actif"
-                    : !visitorTestMode && creditsRemaining > 0
+                      ? "PDF export & cover letter unlocked"
+                      : "Export PDF & lettre débloqués"
+                    : !visitorTestMode && hasAllAccessPass
                       ? isEn
-                        ? `${creditsRemaining} resume credit(s) available`
-                        : `${creditsRemaining} crédit(s) CV disponible(s)`
-                      : isEn
-                        ? "Final step: unlock clean PDF & cover letter"
-                        : "Étape finale : débloque ton CV PDF sans filigrane & ta lettre"}
+                        ? "Horizon All-Access Pass active"
+                        : "Pass Horizon Tout-Accès actif"
+                      : !visitorTestMode && creditsRemaining > 0
+                        ? isEn
+                          ? `${creditsRemaining} resume credit(s) available`
+                          : `${creditsRemaining} crédit(s) CV disponible(s)`
+                        : isEn
+                          ? "Final step: unlock clean PDF & cover letter"
+                          : "Étape finale : débloque ton CV PDF sans filigrane & ta lettre"}
               </span>
             </div>
 
@@ -3301,21 +3314,25 @@ export function CvStudioClient({
                   ? isEn
                     ? "Generating your resume..."
                     : "Génération du CV en cours..."
-                  : isCurrentCvUnlocked
+                  : isCvExportFree
                     ? isEn
-                      ? "Save as clean PDF"
-                      : "Télécharger en PDF (Sans filigrane)"
-                    : !visitorTestMode && canAttemptMinorRevision
+                      ? "Download my CV for free"
+                      : "Télécharger mon CV gratuitement"
+                    : isCurrentCvUnlocked
                       ? isEn
-                        ? "Apply typo fix & download PDF"
-                        : "Enregistrer la retouche & Télécharger PDF"
-                      : !visitorTestMode && (hasAllAccessPass || creditsRemaining > 0)
+                        ? "Save as clean PDF"
+                        : "Télécharger en PDF (Sans filigrane)"
+                      : !visitorTestMode && canAttemptMinorRevision
                         ? isEn
-                          ? "Generate my PDF Resume & Letter"
-                          : "Générer mon CV PDF & Lettre"
-                        : isEn
-                          ? "Generate & Unlock PDF Resume (Final step)"
-                          : "Générer & Télécharger mon CV PDF (Étape finale)"}
+                          ? "Apply typo fix & download PDF"
+                          : "Enregistrer la retouche & Télécharger PDF"
+                        : !visitorTestMode && (hasAllAccessPass || creditsRemaining > 0)
+                          ? isEn
+                            ? "Generate my PDF Resume & Letter"
+                            : "Générer mon CV PDF & Lettre"
+                          : isEn
+                            ? "Generate & Unlock PDF Resume (Final step)"
+                            : "Générer & Télécharger mon CV PDF (Étape finale)"}
               </span>
             </button>
           </div>

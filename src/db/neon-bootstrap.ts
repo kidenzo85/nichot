@@ -15,7 +15,7 @@ import {
   resolveJobExpiresAt,
 } from "@/lib/job-program-matcher";
 
-const BOOTSTRAP_VERSION = "2026-12-28-v15";
+const BOOTSTRAP_VERSION = "2026-12-31-v16";
 let bootstrappedUrl: string | null = null;
 let bootstrapInFlight: Promise<void> | null = null;
 
@@ -523,18 +523,21 @@ export async function ensureNeonBootstrap(force = false): Promise<void> {
       id TEXT PRIMARY KEY,
       products JSONB NOT NULL,
       exchange_rates JSONB NOT NULL,
+      premium_actions JSONB NOT NULL DEFAULT '{}'::jsonb,
       updated_by TEXT,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE pricing_settings ADD COLUMN IF NOT EXISTS premium_actions JSONB NOT NULL DEFAULT '{}'::jsonb`;
 
   const defaultPricing = cloneDefaultPlatformPricing();
   await sql`
-    INSERT INTO pricing_settings (id, products, exchange_rates, updated_by)
+    INSERT INTO pricing_settings (id, products, exchange_rates, premium_actions, updated_by)
     VALUES (
       'default',
       ${JSON.stringify(defaultPricing.products)}::jsonb,
       ${JSON.stringify(defaultPricing.exchangeRates)}::jsonb,
+      ${JSON.stringify(defaultPricing.premiumActions)}::jsonb,
       NULL
     )
     ON CONFLICT (id) DO NOTHING

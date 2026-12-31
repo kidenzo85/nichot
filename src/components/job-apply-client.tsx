@@ -10,6 +10,7 @@ import { trackClientEvent } from "@/lib/analytics-client";
 import { formatJobExpirationBadge, isJobExpired } from "@/lib/job-program-matcher";
 import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import type {
@@ -39,6 +40,7 @@ export function JobApplyClient({
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const jobApplyFree = isPremiumActionFree(safePricing, "job_apply");
   const singleApplyTariff = safePricing.products.job_apply_single;
   const cvProTariff = safePricing.products.cv_pro;
   const monthlyTariff = safePricing.products.monthly_pass;
@@ -48,7 +50,9 @@ export function JobApplyClient({
   const jobExpired = !job.isActive || isJobExpired(job.expiresAt);
   const expiryBadge = formatJobExpirationBadge(job.expiresAt, locale);
 
-  const [directUnlocked, setDirectUnlocked] = useState(canApplyDirect);
+  const [directUnlocked, setDirectUnlocked] = useState(
+    canApplyDirect || jobApplyFree
+  );
   const [unlockEmail, setUnlockEmail] = useState(initialUser?.email || "");
   const [unlockPlan, setUnlockPlan] = useState<
     "job_apply_single" | "cv_pro" | "monthly_pass"

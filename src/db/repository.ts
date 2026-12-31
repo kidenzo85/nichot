@@ -91,6 +91,8 @@ import type {
   OpportunityRecord,
   OrderRecord,
   PlatformPricingConfig,
+  PremiumActionKey,
+  PremiumActionsConfig,
   ProcedureProgressRecord,
   ProductTariffConfig,
   SupportSettingsRecord,
@@ -99,6 +101,7 @@ import type {
   TariffProductKey,
   UserRecord,
 } from "@/types/domain";
+import { PREMIUM_ACTION_KEYS } from "@/lib/premium-actions";
 
 export const CACHE_TAGS = {
   countries: "nichot-countries",
@@ -3073,6 +3076,7 @@ export async function getPlatformPricingConfig(
       id: row.id,
       products: row.products,
       exchangeRates: row.exchangeRates,
+      premiumActions: row.premiumActions,
       updatedBy: row.updatedBy ?? null,
       updatedAt: toIso(row.updatedAt),
     });
@@ -3087,7 +3091,7 @@ export async function getPlatformPricingConfig(
     () =>
       withDataCache(
         fetchPricing,
-        ["pricing-settings-v2"],
+        ["pricing-settings-v3"],
         [CACHE_TAGS.pricing],
         3600,
         600
@@ -3100,6 +3104,7 @@ export async function getPlatformPricingConfig(
 export async function updatePlatformPricingConfig(params: {
   products?: Partial<Record<TariffProductKey, Partial<ProductTariffConfig>>>;
   exchangeRates?: Partial<ExchangeRatesConfig>;
+  premiumActions?: Partial<Record<PremiumActionKey, boolean>>;
   updatedBy?: string | null;
 }): Promise<PlatformPricingConfig> {
   const current = await getPlatformPricingConfig({ bypassCache: true });
@@ -3129,6 +3134,28 @@ export async function updatePlatformPricingConfig(params: {
     },
   };
 
+  const mergedPremiumActions: PremiumActionsConfig = {
+    cv_export: { ...current.premiumActions.cv_export },
+    job_apply: { ...current.premiumActions.job_apply },
+    simulator_breakdown: { ...current.premiumActions.simulator_breakdown },
+    program_guides: { ...current.premiumActions.program_guides },
+    opportunity_guides: { ...current.premiumActions.opportunity_guides },
+  };
+  if (params.premiumActions) {
+    for (const key of PREMIUM_ACTION_KEYS) {
+      const nextVal = params.premiumActions[key];
+      if (typeof nextVal !== "boolean") continue;
+      if (nextVal !== current.premiumActions[key].isPremium) {
+        mergedPremiumActions[key] = {
+          key,
+          isPremium: nextVal,
+          updatedAt: nowIso,
+          updatedBy: params.updatedBy ?? null,
+        };
+      }
+    }
+  }
+
   const next = normalizePricingConfig({
     id: "default",
     products: mergedProducts,
@@ -3137,6 +3164,7 @@ export async function updatePlatformPricingConfig(params: {
       ...(params.exchangeRates ?? {}),
       EUR: 1,
     },
+    premiumActions: mergedPremiumActions,
     updatedBy: params.updatedBy ?? current.updatedBy ?? null,
     updatedAt: nowIso,
   });
@@ -3156,6 +3184,7 @@ export async function updatePlatformPricingConfig(params: {
       id: "default",
       products: next.products,
       exchangeRates: next.exchangeRates,
+      premiumActions: next.premiumActions,
       updatedBy: next.updatedBy ?? null,
       updatedAt: new Date(nowIso),
     })
@@ -3164,6 +3193,7 @@ export async function updatePlatformPricingConfig(params: {
       set: {
         products: next.products,
         exchangeRates: next.exchangeRates,
+        premiumActions: next.premiumActions,
         updatedBy: next.updatedBy ?? null,
         updatedAt: new Date(nowIso),
       },

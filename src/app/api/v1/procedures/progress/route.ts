@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  getPlatformPricingConfig,
   getProcedureProgress,
   getProgramBySlug,
   saveProcedureProgress,
@@ -9,6 +10,7 @@ import {
   hasProgramOrOpportunityAccess,
   resolveViewerEntitlements,
 } from "@/lib/entitlements";
+import { isGuideFreeForViewer } from "@/lib/premium-actions";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +22,16 @@ export async function GET(request: Request) {
     return apiError("MISSING_PARAM", "Paramètre programSlug requis.", 400);
   }
 
-  const [entitlements, program] = await Promise.all([
+  const [entitlements, program, pricing] = await Promise.all([
     resolveViewerEntitlements(),
     getProgramBySlug(programSlug),
+    getPlatformPricingConfig().catch(() => null),
   ]);
-  const isFreeGuide = program ? program.isPaidGuide === false : false;
-  const unlocked = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, programSlug);
+  const isFreeGuide = program
+    ? isGuideFreeForViewer(program, "program", pricing)
+    : Boolean(entitlements.freeActions.program_guides);
+  const unlocked =
+    isFreeGuide || hasProgramOrOpportunityAccess(entitlements, programSlug, "program");
   const progress = entitlements.user
     ? await getProcedureProgress(entitlements.user.id, programSlug)
     : null;
@@ -44,7 +50,10 @@ const progressSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const entitlements = await resolveViewerEntitlements();
+  const [entitlements, pricing] = await Promise.all([
+    resolveViewerEntitlements(),
+    getPlatformPricingConfig().catch(() => null),
+  ]);
 
   try {
     const body = await request.json();
@@ -58,8 +67,9 @@ export async function POST(request: Request) {
       return apiError("NOT_FOUND", "Programme introuvable.", 404);
     }
 
-    const isFreeGuide = program.isPaidGuide === false;
-    const hasAccess = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, program.slug);
+    const isFreeGuide = isGuideFreeForViewer(program, "program", pricing);
+    const hasAccess =
+      isFreeGuide || hasProgramOrOpportunityAccess(entitlements, program.slug, "program");
     if (!hasAccess) {
       if (!entitlements.user) {
         return apiError(

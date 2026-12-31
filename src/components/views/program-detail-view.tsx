@@ -9,6 +9,7 @@ import {
   listJobs,
 } from "@/db/repository";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { isGuideFreeForViewer } from "@/lib/premium-actions";
 import {
   hasProgramOrOpportunityAccess,
   resolveViewerEntitlements,
@@ -49,11 +50,11 @@ export async function ProgramDetailView({
   const program = localizeProgram(rawProgram, locale);
   const matchingJobs = localizeJobs(rawProgramJobs, locale).slice(0, 6);
 
-  let initialUnlocked = !program.isPaidGuide || (program.guidePriceEur === 0 && program.guidePriceXaf === 0);
+  let initialUnlocked = isGuideFreeForViewer(program, "program", pricing);
   let initialCompletedSteps: number[] = [];
 
   if (entitlements) {
-    if (hasProgramOrOpportunityAccess(entitlements, program.slug)) {
+    if (hasProgramOrOpportunityAccess(entitlements, program.slug, "program")) {
       initialUnlocked = true;
     }
     if (entitlements.user && initialUnlocked) {

@@ -1,4 +1,9 @@
 import { DEFAULT_EUR_TO_RATES, convertFromEur } from "@/lib/currency";
+import {
+  cloneDefaultPremiumActions,
+  isProductRedundantForFreeActions,
+  normalizePremiumActions,
+} from "@/lib/premium-actions";
 import type {
   ExchangeRatesConfig,
   PlatformPricingConfig,
@@ -157,6 +162,7 @@ export const DEFAULT_PLATFORM_PRICING: PlatformPricingConfig = {
   id: "default",
   products: DEFAULT_PRODUCT_TARIFFS,
   exchangeRates: { ...DEFAULT_EUR_TO_RATES },
+  premiumActions: cloneDefaultPremiumActions(),
   updatedBy: null,
   updatedAt: "2026-12-17T00:00:00.000Z",
 };
@@ -176,6 +182,7 @@ export function cloneDefaultPlatformPricing(): PlatformPricingConfig {
       opportunity_pack: { ...DEFAULT_PRODUCT_TARIFFS.opportunity_pack },
     },
     exchangeRates: { ...DEFAULT_EUR_TO_RATES },
+    premiumActions: cloneDefaultPremiumActions(),
     updatedBy: null,
     updatedAt: DEFAULT_PLATFORM_PRICING.updatedAt,
   };
@@ -186,6 +193,7 @@ export function normalizePricingConfig(
     id: string;
     products: Partial<Record<TariffProductKey, Partial<ProductTariffConfig>>>;
     exchangeRates: Partial<ExchangeRatesConfig>;
+    premiumActions: unknown;
     updatedBy: string | null;
     updatedAt: string;
   }> | null
@@ -277,6 +285,7 @@ export function normalizePricingConfig(
         : base.exchangeRates.USD,
   };
 
+  base.premiumActions = normalizePremiumActions(raw.premiumActions);
   base.updatedBy = raw.updatedBy ?? null;
   base.updatedAt = raw.updatedAt ?? base.updatedAt;
   return base;
@@ -296,7 +305,9 @@ export function getStartingPriceEur(pricing: PlatformPricingConfig): {
     pricing.products.program_pack,
     pricing.products.horizon_pass,
     pricing.products.expert_review,
-  ].filter((p) => p.enabled && p.eur > 0);
+  ].filter(
+    (p) => p.enabled && p.eur > 0 && isProductRedundantForFreeActions(pricing, p.key) === null
+  );
 
   if (candidates.length === 0) {
     return { eur: pricing.products.cv_pro.eur, xaf: pricing.products.cv_pro.xaf };

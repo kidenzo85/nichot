@@ -16,6 +16,7 @@ import type {
   CvProgramMeta,
   ExchangeRatesConfig,
   FaqItem,
+  PremiumActionsConfig,
   ProductTariffConfig,
   ProgramStep,
   TariffProductKey,
@@ -251,6 +252,10 @@ export const pricingSettings = pgTable("pricing_settings", {
   id: text("id").primaryKey(),
   products: jsonb("products").$type<Record<TariffProductKey, ProductTariffConfig>>().notNull(),
   exchangeRates: jsonb("exchange_rates").$type<ExchangeRatesConfig>().notNull(),
+  premiumActions: jsonb("premium_actions")
+    .$type<Partial<PremiumActionsConfig>>()
+    .notNull()
+    .default({}),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -1,9 +1,15 @@
+import { CheckCircle2 } from "lucide-react";
 import { getPlatformPricingConfig } from "@/db/repository";
 import { getCurrentSession } from "@/lib/auth";
 import type { Locale } from "@/lib/i18n/config";
 import { localizedHref } from "@/lib/i18n/routes";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import {
+  PREMIUM_ACTION_META,
+  getFreePremiumActions,
+  isProductRedundantForFreeActions,
+} from "@/lib/premium-actions";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { PricingCheckoutClient } from "@/components/pricing-checkout-client";
 import { JsonLd } from "@/components/json-ld";
@@ -16,6 +22,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
     resolveRequestSiteUrl(),
   ]);
   const pageUrl = `${siteUrl}${localizedHref("pricing", locale)}`;
+  const freeActions = getFreePremiumActions(pricing);
 
   const cvSingle = pricing.products.cv_single;
   const cv = pricing.products.cv_pro;
@@ -30,7 +37,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
       : "";
 
   const offerItems = [
-    cvSingle.enabled
+    cvSingle.enabled && !isProductRedundantForFreeActions(pricing, "cv_single")
       ? {
           "@type": "Offer",
           name: isEn ? cvSingle.labelEn : cvSingle.labelFr,
@@ -40,7 +47,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
           url: pageUrl,
         }
       : null,
-    cv.enabled
+    cv.enabled && !isProductRedundantForFreeActions(pricing, "cv_pro")
       ? {
           "@type": "Offer",
           name: isEn ? cv.labelEn : cv.labelFr,
@@ -136,6 +143,45 @@ export async function PricingView({ locale }: { locale: Locale }) {
             : "La consultation des offres d'emploi, les résumés pays, le blog et le test d'éligibilité restent 100 % gratuits. Passe au niveau supérieur quand tu es prêt à déposer ton dossier."}
         </p>
       </header>
+
+      {freeActions.length > 0 && (
+        <section
+          aria-label={
+            isEn ? "Currently free on Nichot" : "Actuellement gratuit sur Nichot"
+          }
+          className="rounded-3xl border border-emerald-200 bg-emerald-50/80 p-6 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-emerald-900">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <h2 className="font-display text-xl font-extrabold">
+              {isEn ? "Currently free on Nichot" : "Actuellement gratuit sur Nichot"}
+            </h2>
+          </div>
+          <p className="mt-1.5 text-sm text-emerald-950/80">
+            {isEn
+              ? "No payment is required right now for the features listed below."
+              : "Aucun paiement n'est requis en ce moment pour les fonctionnalités ci-dessous."}
+          </p>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {freeActions.map((key) => {
+              const meta = PREMIUM_ACTION_META[key];
+              return (
+                <li
+                  key={key}
+                  className="rounded-2xl border border-emerald-200 bg-white p-4"
+                >
+                  <p className="text-sm font-extrabold text-[#0F2A4A]">
+                    {isEn ? meta.labelEn : meta.labelFr}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {isEn ? meta.descriptionEn : meta.descriptionFr}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <PricingCheckoutClient
         defaultEmail={session?.email || ""}

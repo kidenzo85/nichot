@@ -16,6 +16,12 @@ import {
   computeSuggestedXaf,
   normalizePricingConfig,
 } from "@/lib/pricing-defaults";
+import {
+  PREMIUM_ACTION_KEYS,
+  getFreePremiumActions,
+  isPremiumActionFree,
+} from "@/lib/premium-actions";
+import { AdminPremiumActionsManager } from "./admin-premium-actions-manager";
 import { useLocale } from "./locale-provider";
 import type {
   ExchangeRatesConfig,
@@ -66,7 +72,7 @@ const PRODUCT_ORDER: TariffProductKey[] = [
   "opportunity_pack",
 ];
 
-type SubSection = "packs" | "rates" | "programs" | "opportunities";
+type SubSection = "access" | "packs" | "rates" | "programs" | "opportunities";
 
 export function AdminPricingManager({
   initialPricing,
@@ -403,6 +409,8 @@ export function AdminPricingManager({
 
   const paidProgramsCount = programs.filter((p) => p.isPaidGuide).length;
   const paidOppsCount = opportunities.filter((o) => o.isPaidGuide).length;
+  const freeActionsCount = getFreePremiumActions(pricing).length;
+  const paidActionsCount = PREMIUM_ACTION_KEYS.length - freeActionsCount;
 
   return (
     <div className="space-y-6">
@@ -473,7 +481,31 @@ export function AdminPricingManager({
         </div>
 
         {/* Sub-navigation pills */}
-        <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <button
+            type="button"
+            data-testid="pricing-tab-access"
+            onClick={() => setSubSection("access")}
+            className={`flex min-h-[54px] flex-col items-start justify-center rounded-2xl border px-4 py-2.5 text-left transition ${
+              subSection === "access"
+                ? "border-[#0F2A4A] bg-[#0F2A4A] text-white"
+                : "border-slate-200 bg-[#FAF9F6] text-[#0F2A4A] hover:border-slate-300"
+            }`}
+          >
+            <span className="text-xs font-extrabold uppercase opacity-80">
+              {isEn ? "Premium Access" : "Accès Premium"}
+            </span>
+            <span className="text-sm font-bold">
+              {freeActionsCount > 0
+                ? isEn
+                  ? `${paidActionsCount}/${PREMIUM_ACTION_KEYS.length} paid (${freeActionsCount} free)`
+                  : `${paidActionsCount}/${PREMIUM_ACTION_KEYS.length} payantes (${freeActionsCount} grat.)`
+                : isEn
+                  ? `${paidActionsCount}/${PREMIUM_ACTION_KEYS.length} paid actions`
+                  : `${paidActionsCount}/${PREMIUM_ACTION_KEYS.length} actions payantes`}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => setSubSection("packs")}
@@ -557,6 +589,14 @@ export function AdminPricingManager({
           </div>
         )}
       </section>
+
+      {/* Sub-section 0: Premium Action Access Toggle */}
+      {subSection === "access" && (
+        <AdminPremiumActionsManager
+          pricing={pricing}
+          onPricingUpdated={(next) => setPricing(normalizePricingConfig(next))}
+        />
+      )}
 
       {/* Sub-section 1: Global Packs */}
       {subSection === "packs" && (
@@ -1220,6 +1260,22 @@ export function AdminPricingManager({
       {/* Sub-section 4: Opportunities */}
       {subSection === "opportunities" && (
         <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+          {isPremiumActionFree(pricing, "opportunity_guides") && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                aria-hidden="true"
+              />
+              <p className="font-semibold">
+                {isEn
+                  ? "All opportunity packs are currently free globally (this overrides the individual opportunity settings below until switched back to premium in the Premium Access tab)."
+                  : "Tous les packs opportunités sont actuellement gratuits globalement (ce réglage prioritaire remplace les paramètres individuels ci-dessous jusqu'au retour en mode premium dans l'onglet Accès Premium)."}
+              </p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="font-display text-xl font-extrabold text-[#0F2A4A]">

@@ -135,6 +135,13 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
       guestAccessHashes: [],
       canExportCv: true,
       canApplyDirect: true,
+      freeActions: {
+        cv_export: false,
+        job_apply: false,
+        simulator_breakdown: false,
+        program_guides: false,
+        opportunity_guides: false,
+      },
     });
 
     const spamRes = await applyJobPost(
@@ -190,6 +197,13 @@ describe("Candidature directe sur offre & routage des réponses par e-mail", () 
       guestAccessHashes: [],
       canExportCv: false,
       canApplyDirect: false,
+      freeActions: {
+        cv_export: false,
+        job_apply: false,
+        simulator_breakdown: false,
+        program_guides: false,
+        opportunity_guides: false,
+      },
     });
 
     const otherJobRes = await applyJobPost(

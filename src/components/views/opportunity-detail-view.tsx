@@ -16,6 +16,7 @@ import {
   getProcedureProgress,
 } from "@/db/repository";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { isGuideFreeForViewer } from "@/lib/premium-actions";
 import {
   hasProgramOrOpportunityAccess,
   resolveViewerEntitlements,
@@ -63,9 +64,18 @@ export async function OpportunityDetailView({
     typeof rawOpp.guidePriceXaf === "number" ? rawOpp.guidePriceXaf : oppTariff.xaf;
 
   const initialUnlocked =
-    !isPaidGuide ||
-    (oppPriceEur === 0 && oppPriceXaf === 0) ||
-    (entitlements ? hasProgramOrOpportunityAccess(entitlements, opp.slug) : false);
+    isGuideFreeForViewer(
+      {
+        isPaidGuide,
+        guidePriceEur: oppPriceEur,
+        guidePriceXaf: oppPriceXaf,
+      },
+      "opportunity",
+      pricing
+    ) ||
+    (entitlements
+      ? hasProgramOrOpportunityAccess(entitlements, opp.slug, "opportunity")
+      : false);
   const progress =
     initialUnlocked && entitlements?.user
       ? await getProcedureProgress(entitlements.user.id, opp.slug)

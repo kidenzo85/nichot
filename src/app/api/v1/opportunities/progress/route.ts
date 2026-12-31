@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   getOpportunityBySlug,
+  getPlatformPricingConfig,
   getProcedureProgress,
   saveProcedureProgress,
 } from "@/db/repository";
@@ -9,6 +10,7 @@ import {
   hasProgramOrOpportunityAccess,
   resolveViewerEntitlements,
 } from "@/lib/entitlements";
+import { isGuideFreeForViewer } from "@/lib/premium-actions";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +22,17 @@ export async function GET(request: Request) {
     return apiError("MISSING_PARAM", "Paramètre opportunitySlug requis.", 400);
   }
 
-  const [entitlements, opportunity] = await Promise.all([
+  const [entitlements, opportunity, pricing] = await Promise.all([
     resolveViewerEntitlements(),
     getOpportunityBySlug(opportunitySlug),
+    getPlatformPricingConfig().catch(() => null),
   ]);
-  const isFreeGuide = opportunity ? opportunity.isPaidGuide === false : false;
-  const unlocked = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, opportunitySlug);
+  const isFreeGuide = opportunity
+    ? isGuideFreeForViewer(opportunity, "opportunity", pricing)
+    : Boolean(entitlements.freeActions.opportunity_guides);
+  const unlocked =
+    isFreeGuide ||
+    hasProgramOrOpportunityAccess(entitlements, opportunitySlug, "opportunity");
   const progress = entitlements.user
     ? await getProcedureProgress(entitlements.user.id, opportunitySlug)
     : null;
@@ -44,7 +51,10 @@ const oppProgressSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const entitlements = await resolveViewerEntitlements();
+  const [entitlements, pricing] = await Promise.all([
+    resolveViewerEntitlements(),
+    getPlatformPricingConfig().catch(() => null),
+  ]);
 
   try {
     const body = await request.json();
@@ -58,8 +68,10 @@ export async function POST(request: Request) {
       return apiError("NOT_FOUND", "Opportunité introuvable.", 404);
     }
 
-    const isFreeGuide = opportunity.isPaidGuide === false;
-    const hasAccess = isFreeGuide || hasProgramOrOpportunityAccess(entitlements, opportunity.slug);
+    const isFreeGuide = isGuideFreeForViewer(opportunity, "opportunity", pricing);
+    const hasAccess =
+      isFreeGuide ||
+      hasProgramOrOpportunityAccess(entitlements, opportunity.slug, "opportunity");
     if (!hasAccess) {
       return apiError(
         entitlements.user ? "FORBIDDEN" : "PAYMENT_REQUIRED",

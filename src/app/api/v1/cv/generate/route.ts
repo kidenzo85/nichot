@@ -388,6 +388,8 @@ export async function POST(request: Request) {
         );
       };
 
+      const cvExportFree = Boolean(viewer?.freeActions.cv_export);
+
       const matchedExistingByFp =
         (requestedAccess.allowed && requestedProfile && matchesSavedProfileFp(requestedProfile)
           ? requestedProfile
@@ -395,7 +397,7 @@ export async function POST(request: Request) {
         savedState.cvs.find(matchesSavedProfileFp) ??
         null;
 
-      if (matchedExistingByFp && !requestedAccess.usedAdminBypass) {
+      if (matchedExistingByFp && !requestedAccess.usedAdminBypass && !cvExportFree) {
         await appendUnlockedCvFingerprintCookie(unlockedFingerprint);
         const revisionsUsed = matchedExistingByFp.revisionsUsed ?? 0;
         const isLocked = Boolean(matchedExistingByFp.isLocked);
@@ -426,7 +428,8 @@ export async function POST(request: Request) {
         requestedProfile &&
         requestedAccess.allowed &&
         !requestedAccess.usedAdminBypass &&
-        !viewer?.hasAllAccessPass
+        !viewer?.hasAllAccessPass &&
+        !cvExportFree
       ) {
         const anchorIso = requestedAccess.order?.paidAt ?? requestedProfile.createdAt;
         const withinWindow =
@@ -507,12 +510,13 @@ export async function POST(request: Request) {
         remainingCredits: number | null;
         userId: string | null;
         usedAdminBypass?: boolean;
+        usedFreeAction?: boolean;
         orderId?: string | null;
         productType?: string | null;
         guestAccessHash?: string | null;
       };
 
-      if (alreadyUnlockedFps.includes(unlockedFingerprint)) {
+      if (!cvExportFree && alreadyUnlockedFps.includes(unlockedFingerprint)) {
         entitlement = {
           allowed: true,
           remainingCredits: viewer?.cvCreditsRemaining ?? 0,
@@ -612,6 +616,7 @@ export async function POST(request: Request) {
           mode: parsed.data.mode || "free",
           atsScore: generated.atsScore,
           isPaidExport: true,
+          ...(entitlement.usedFreeAction ? { freeAction: true } : {}),
         },
       });
 
@@ -634,6 +639,7 @@ export async function POST(request: Request) {
         remainingCredits: entitlement.remainingCredits,
         unlockedFingerprint: entitlement.usedAdminBypass ? null : unlockedFingerprint,
         usedAdminBypass: Boolean(entitlement.usedAdminBypass),
+        usedFreeAction: Boolean(entitlement.usedFreeAction),
         revisionsUsed: 0,
         revisionsRemaining: CV_SINGLE_MAX_REVISIONS,
         isLocked: false,

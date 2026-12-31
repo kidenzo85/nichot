@@ -5,6 +5,7 @@ import { CheckCircle2, Copy, Lock, Unlock } from "lucide-react";
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import type { PlatformPricingConfig, ProgramStep } from "@/types/domain";
@@ -40,6 +41,7 @@ export function OpportunityChecklistClient({
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const opportunityGuidesFree = isPremiumActionFree(safePricing, "opportunity_guides");
   const priceLabel = formatTariff(priceEur, priceXaf);
   const monthlyLabel = formatTariff(
     safePricing.products.monthly_pass.eur,
@@ -50,9 +52,10 @@ export function OpportunityChecklistClient({
     safePricing.products.horizon_pass.xaf
   );
 
-  const [unlocked, setUnlocked] = useState(initialUnlocked);
+  const effectiveInitialUnlocked = initialUnlocked || opportunityGuidesFree;
+  const [unlocked, setUnlocked] = useState(effectiveInitialUnlocked);
   const [completedSteps, setCompletedSteps] = useState<number[]>(
-    initialUnlocked ? initialCompletedSteps : []
+    effectiveInitialUnlocked ? initialCompletedSteps : []
   );
   const [savingStep, setSavingStep] = useState(false);
   const [copiedStep, setCopiedStep] = useState<number | null>(null);

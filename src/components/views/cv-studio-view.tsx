@@ -5,6 +5,7 @@ import {
   listPrograms,
 } from "@/db/repository";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { resolveCountryStandard } from "@/lib/cv-standards";
 import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
@@ -132,6 +133,7 @@ export async function CvStudioView({
     cvCredits: entitlements?.cvCreditsRemaining ?? 0,
     isLoggedIn: Boolean(userRecord),
     isAdmin: Boolean(entitlements?.isAdmin),
+    cvExportFree: isPremiumActionFree(pricing, "cv_export"),
     unlockedFingerprints: mergedFingerprints,
   };
 

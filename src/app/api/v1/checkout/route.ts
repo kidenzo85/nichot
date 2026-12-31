@@ -3,6 +3,7 @@ import { createOrder, getUserById } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
 import {
+  getFreeActionBlockingProduct,
   grantOrderEntitlements,
   materializeOrderCvDraftIfNeeded,
   resolveProductQuote,
@@ -198,6 +199,19 @@ export async function POST(request: Request) {
         "Vérifiez les informations de paiement.",
         400,
         parsed.error.flatten().fieldErrors
+      );
+    }
+
+    const blockingFreeAction = await getFreeActionBlockingProduct({
+      productType: parsed.data.productType,
+      productRef: parsed.data.productRef,
+    });
+    if (blockingFreeAction) {
+      return apiError(
+        "ACTION_FREE",
+        "Cette action est actuellement gratuite sur Nichot : aucun paiement n'est nécessaire.",
+        409,
+        { freeAction: blockingFreeAction }
       );
     }
 

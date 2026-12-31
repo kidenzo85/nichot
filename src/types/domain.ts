@@ -386,10 +386,27 @@ export interface ProductTariffConfig {
 
 export type ExchangeRatesConfig = Record<CurrencyCode, number>;
 
+export type PremiumActionKey =
+  | "cv_export"
+  | "job_apply"
+  | "simulator_breakdown"
+  | "program_guides"
+  | "opportunity_guides";
+
+export interface PremiumActionSetting {
+  key: PremiumActionKey;
+  isPremium: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export type PremiumActionsConfig = Record<PremiumActionKey, PremiumActionSetting>;
+
 export interface PlatformPricingConfig {
   id: string;
   products: Record<TariffProductKey, ProductTariffConfig>;
   exchangeRates: ExchangeRatesConfig;
+  premiumActions: PremiumActionsConfig;
   updatedBy?: string | null;
   updatedAt: string;
 }

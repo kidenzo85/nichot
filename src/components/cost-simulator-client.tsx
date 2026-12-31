@@ -15,6 +15,7 @@ import {
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import {
   getProgramPreparationConfig,
   simulateImmigrationCost,
@@ -183,7 +184,9 @@ export function CostSimulatorClient({
     return () => window.clearTimeout(timer);
   }, [selectedProgram.slug, familyType, departureZone]);
 
+  const simulatorFree = isPremiumActionFree(safePricing, "simulator_breakdown");
   const isTargetUnlocked =
+    simulatorFree ||
     localAllAccess ||
     localUnlockedSlugs.includes(selectedProgram.slug) ||
     localUnlockedSlugs.includes("general");
@@ -604,9 +607,17 @@ export function CostSimulatorClient({
 
         {/* Détail ligne par ligne */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h3 className="font-display text-xl font-extrabold text-[#0F2A4A]">
-            {isEn ? "Line-by-line breakdown" : "Détail poste par poste"}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-xl font-extrabold text-[#0F2A4A]">
+              {isEn ? "Line-by-line breakdown" : "Détail poste par poste"}
+            </h3>
+            {simulatorFree && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {isEn ? "Full breakdown free" : "Détail complet gratuit"}
+              </span>
+            )}
+          </div>
           <div className="mt-4 divide-y divide-slate-100">
             {visibleLineItems.map((item) => (
               <div

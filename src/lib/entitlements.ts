@@ -17,10 +17,12 @@ import {
 } from "@/db/repository";
 import { getCurrentSession, isAdminRole } from "@/lib/auth";
 import { getGrantedCreditsForProduct } from "@/lib/checkout-fulfillment";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import type {
   CvProfileRecord,
   OrderRecord,
   PlatformPricingConfig,
+  PremiumActionKey,
   UserRecord,
 } from "@/types/domain";
 
@@ -41,6 +43,7 @@ export interface ViewerEntitlements {
   guestAccessHashes: string[];
   canExportCv: boolean;
   canApplyDirect: boolean;
+  freeActions: Record<PremiumActionKey, boolean>;
 }
 
 function getEntitlementJwtSecret(): Uint8Array {
@@ -329,8 +332,18 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     ])
   );
 
-  const canExportCv = hasAllAccessPass || cvCreditsRemaining > 0;
+  const freeActions: Record<PremiumActionKey, boolean> = {
+    cv_export: isPremiumActionFree(pricing, "cv_export"),
+    job_apply: isPremiumActionFree(pricing, "job_apply"),
+    simulator_breakdown: isPremiumActionFree(pricing, "simulator_breakdown"),
+    program_guides: isPremiumActionFree(pricing, "program_guides"),
+    opportunity_guides: isPremiumActionFree(pricing, "opportunity_guides"),
+  };
+
+  const canExportCv =
+    freeActions.cv_export || hasAllAccessPass || cvCreditsRemaining > 0;
   const canApplyDirect =
+    freeActions.job_apply ||
     isAdmin ||
     hasAllAccessPass ||
     cvCreditsRemaining > 0 ||
@@ -348,6 +361,7 @@ export async function resolveViewerEntitlements(): Promise<ViewerEntitlements> {
     guestAccessHashes,
     canExportCv,
     canApplyDirect,
+    freeActions,
   };
 }
 
@@ -427,8 +441,15 @@ export async function resolveViewerSavedCvs(options?: {
 
 export function hasProgramOrOpportunityAccess(
   entitlements: ViewerEntitlements,
-  slug: string
+  slug: string,
+  kind?: "program" | "opportunity"
 ): boolean {
+  if (kind === "program" && entitlements.freeActions?.program_guides) {
+    return true;
+  }
+  if (kind === "opportunity" && entitlements.freeActions?.opportunity_guides) {
+    return true;
+  }
   return (
     entitlements.isAdmin ||
     entitlements.hasAllAccessPass ||
@@ -440,6 +461,7 @@ export function hasJobApplyAccess(
   entitlements: ViewerEntitlements,
   ...jobRefs: (string | undefined | null)[]
 ): boolean {
+  if (entitlements.freeActions?.job_apply) return true;
   if (entitlements.canApplyDirect) return true;
   if (entitlements.unlockedJobRefs.includes("general")) return true;
   return jobRefs.some(
@@ -452,11 +474,26 @@ export function hasSimulatorAccess(
   slug: string
 ): boolean {
   return (
+    Boolean(entitlements.freeActions?.simulator_breakdown) ||
     entitlements.isAdmin ||
     entitlements.hasAllAccessPass ||
     entitlements.unlockedSimulatorSlugs.includes(slug) ||
     entitlements.unlockedSimulatorSlugs.includes("general")
   );
+}
+
+export async function ensureViewerGuestAccessHash(
+  ent: ViewerEntitlements
+): Promise<string | null> {
+  if (ent.user) {
+    return ent.guestAccessHashes[0] ?? null;
+  }
+  if (ent.guestAccessHashes.length > 0) {
+    return ent.guestAccessHashes[0];
+  }
+  const token = generateGuestAccessToken();
+  await appendGuestTokenCookie(token);
+  return hashGuestAccessToken(token);
 }
 
 /**
@@ -471,11 +508,26 @@ export async function consumeCvExportEntitlement(options?: {
   remainingCredits: number | null;
   userId: string | null;
   usedAdminBypass?: boolean;
+  usedFreeAction?: boolean;
   orderId?: string | null;
   productType?: OrderRecord["productType"] | null;
   guestAccessHash?: string | null;
 }> {
   const ent = await resolveViewerEntitlements();
+
+  if (ent.freeActions.cv_export) {
+    const guestAccessHash = await ensureViewerGuestAccessHash(ent);
+    return {
+      allowed: true,
+      remainingCredits: ent.cvCreditsRemaining,
+      userId: ent.user?.id ?? null,
+      orderId: null,
+      productType: null,
+      guestAccessHash,
+      usedFreeAction: true,
+    };
+  }
+
   const pricing = await getPlatformPricingConfig().catch(() => null);
 
   if (ent.hasAllAccessPass) {

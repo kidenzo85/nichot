@@ -9,6 +9,7 @@ import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { localizedHref } from "@/lib/i18n/routes";
 import { DEFAULT_PLATFORM_PRICING, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isProductRedundantForFreeActions } from "@/lib/premium-actions";
 import type { PlatformPricingConfig } from "@/types/domain";
 
 type CheckoutPlanId =
@@ -217,8 +218,12 @@ function buildPlansForLocale(
     },
   ];
 
-  const enabledPlans = all.filter((p) => p.enabled);
-  return enabledPlans.length > 0 ? enabledPlans : all;
+  const nonRedundant = all.filter(
+    (p) => isProductRedundantForFreeActions(pricing, p.id) === null
+  );
+  const enabledPlans = nonRedundant.filter((p) => p.enabled);
+  if (enabledPlans.length > 0) return enabledPlans;
+  return nonRedundant.length > 0 ? nonRedundant : all;
 }
 
 export function PricingCheckoutClient({
@@ -235,6 +240,11 @@ export function PricingCheckoutClient({
   const [selectedPlan, setSelectedPlan] = useState<CheckoutPlanId>(() =>
     plans.some((p) => p.id === "horizon_pass") ? "horizon_pass" : plans[0]?.id ?? "cv_pro"
   );
+  const effectiveSelectedPlan: CheckoutPlanId = plans.some(
+    (p) => p.id === selectedPlan
+  )
+    ? selectedPlan
+    : plans[0]?.id ?? "horizon_pass";
   const [email, setEmail] = useState(defaultEmail);
   const [paymentMethod, setPaymentMethod] = useState<UnifiedPaymentMethod>("mobile_money");
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -368,8 +378,8 @@ export function PricingCheckoutClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productType: selectedPlan,
-          productRef: selectedPlan,
+          productType: effectiveSelectedPlan,
+          productRef: effectiveSelectedPlan,
           email: confirmedEmail,
           currency,
           paymentMethod: chosenMethod,

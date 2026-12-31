@@ -8,6 +8,7 @@ import { evaluateProgramEligibility, type EligibilityInput } from "@/lib/eligibi
 import { verifyCheckoutWithRetry } from "@/lib/checkout-client";
 import { PaymentMethodModal, type UnifiedPaymentMethod } from "./payment-method-modal";
 import { DEFAULT_PLATFORM_PRICING, DEFAULT_PRODUCT_TARIFFS, normalizePricingConfig } from "@/lib/pricing-defaults";
+import { isPremiumActionFree } from "@/lib/premium-actions";
 import { useCurrency } from "./currency-provider";
 import { useLocale } from "./locale-provider";
 import { localizedHref } from "@/lib/i18n/routes";
@@ -35,6 +36,7 @@ export function ProgramCopilotClient({
   const isEn = locale === "en";
   const { currency, formatTariff } = useCurrency();
   const safePricing = useMemo(() => normalizePricingConfig(pricing), [pricing]);
+  const programGuidesFree = isPremiumActionFree(safePricing, "program_guides");
   const guidePriceLabel = formatTariff(program.guidePriceEur, program.guidePriceXaf);
   const monthlyPriceLabel = formatTariff(
     safePricing.products.monthly_pass.eur,
@@ -44,7 +46,7 @@ export function ProgramCopilotClient({
     safePricing.products.horizon_pass.eur,
     safePricing.products.horizon_pass.xaf
   );
-  const [unlocked, setUnlocked] = useState(initialUnlocked);
+  const [unlocked, setUnlocked] = useState(initialUnlocked || programGuidesFree);
   const [completedSteps, setCompletedSteps] = useState<number[]>(initialCompletedSteps);
   const [savingStep, setSavingStep] = useState(false);
   const [copiedStep, setCopiedStep] = useState<number | null>(null);

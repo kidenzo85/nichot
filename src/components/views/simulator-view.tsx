@@ -127,7 +127,11 @@ export async function SimulatorView({
         initialProgramSlug={program}
         initialDepartureZone={visitorOption.departureZone}
         unlockedSlugs={entitlements?.unlockedSimulatorSlugs ?? []}
-        hasAllAccessPass={Boolean(entitlements?.hasAllAccessPass || entitlements?.isAdmin)}
+        hasAllAccessPass={Boolean(
+          entitlements?.hasAllAccessPass ||
+            entitlements?.isAdmin ||
+            entitlements?.freeActions.simulator_breakdown
+        )}
         pricing={pricing}
         defaultEmail={entitlements?.user?.email || ""}
       />

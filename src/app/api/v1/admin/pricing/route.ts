@@ -171,6 +171,20 @@ const patchSchema = z.discriminatedUnion("action", [
     guidePriceXaf: z.number().min(0).max(50000000),
   }),
   z.object({
+    action: z.literal("update_premium_actions"),
+    actions: z
+      .object({
+        cv_export: z.boolean().optional(),
+        job_apply: z.boolean().optional(),
+        simulator_breakdown: z.boolean().optional(),
+        program_guides: z.boolean().optional(),
+        opportunity_guides: z.boolean().optional(),
+      })
+      .refine((o) => Object.keys(o).length > 0, {
+        message: "Au moins une action premium doit être précisée.",
+      }),
+  }),
+  z.object({
     action: z.literal("reset_defaults"),
   }),
 ]);
@@ -332,6 +346,18 @@ export async function PATCH(request: Request) {
       return apiSuccess(
         { opportunities: updatedOpps },
         `Tarif appliqué aux ${updatedOpps.length} opportunités de la plateforme.`
+      );
+    }
+
+    if (data.action === "update_premium_actions") {
+      const updated = await updatePlatformPricingConfig({
+        premiumActions: data.actions,
+        updatedBy: adminEmail,
+      });
+      revalidatePricingRoutes();
+      return apiSuccess(
+        { pricing: updated },
+        "Accès premium mis à jour et appliqué immédiatement."
       );
     }
 

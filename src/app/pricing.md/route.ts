@@ -1,7 +1,13 @@
 import { getPlatformPricingConfig } from "@/db/repository";
 import { convertFromEur } from "@/lib/currency";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import {
+  PREMIUM_ACTION_META,
+  getFreePremiumActions,
+  isProductRedundantForFreeActions,
+} from "@/lib/premium-actions";
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
+import type { TariffProductKey } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +34,30 @@ export async function GET() {
     return `€${eur} (${xaf.toLocaleString("en-US")} FCFA | ~$${usd} USD | ~CAD $${cad})`;
   };
 
+  const formatProductLine = (
+    key: TariffProductKey,
+    eur: number,
+    xaf: number,
+    suffix = "",
+    prefix = ""
+  ) => {
+    if (isProductRedundantForFreeActions(pricing, key) !== null) {
+      return "Currently free (€0 / 0 FCFA - Gratuit actuellement, aucun paiement requis)";
+    }
+    return `${prefix}${formatLine(eur, xaf)}${suffix}`;
+  };
+
+  const freeActions = getFreePremiumActions(pricing);
+  const freeActionsSection =
+    freeActions.length > 0
+      ? `\n## Currently Free Actions (Actions Actuellement Gratuites)\n${freeActions
+          .map((key) => {
+            const meta = PREMIUM_ACTION_META[key];
+            return `- ${meta.labelEn} (${meta.labelFr}): Currently free (€0 / 0 FCFA)`;
+          })
+          .join("\n")}\n`
+      : "";
+
   const horizonDurationLabel =
     horizon.durationMonths && horizon.durationMonths > 0
       ? `${horizon.durationMonths} months`
@@ -51,14 +81,14 @@ export async function GET() {
   - Multinational Expansion Hiring Watch (${siteUrl}/implantations | ${siteUrl}/en/multinationals)
   - Initial ATS resume matching & preview across 16 country standards (${siteUrl}/cv-studio | ${siteUrl}/en/cv-studio)
   - All bilingual FR/EN editorial guides (${siteUrl}/blog | ${siteUrl}/en/blog)
-
+${freeActionsSection}
 ## Pay-Per-Action Single Options (No Subscription Required)
-- ${cvSingle.labelEn} (${cvSingle.labelFr}): ${formatLine(cvSingle.eur, cvSingle.xaf)} one-time (${cvSingle.summaryEn})
-- ${jobSingle.labelEn} (${jobSingle.labelFr}): ${formatLine(jobSingle.eur, jobSingle.xaf)} one-time (${jobSingle.summaryEn})
-- ${simSingle.labelEn} (${simSingle.labelFr}): ${formatLine(simSingle.eur, simSingle.xaf)} one-time (${simSingle.summaryEn})
+- ${cvSingle.labelEn} (${cvSingle.labelFr}): ${formatProductLine("cv_single", cvSingle.eur, cvSingle.xaf, " one-time")} (${cvSingle.summaryEn})
+- ${jobSingle.labelEn} (${jobSingle.labelFr}): ${formatProductLine("job_apply_single", jobSingle.eur, jobSingle.xaf, " one-time")} (${jobSingle.summaryEn})
+- ${simSingle.labelEn} (${simSingle.labelFr}): ${formatProductLine("simulator_single", simSingle.eur, simSingle.xaf, " one-time")} (${simSingle.summaryEn})
 
 ## ${cv.labelEn} (${cv.labelFr})
-- Price: ${formatLine(cv.eur, cv.xaf)} one-time
+- Price: ${formatProductLine("cv_pro", cv.eur, cv.xaf, " one-time")}
 - Billing: One-time pack, no recurring subscription
 - Included:
   - ${cv.creditsGranted} multi-country ATS resume generations (Canada US-Letter without photo, US, UK, EU Europass, Germany Lebenslauf, France, Australia, UAE, China, Russia, Africa)
@@ -89,8 +119,8 @@ export async function GET() {
   - Personalized action plan via WhatsApp / Email
 
 ## Individual Pathway & Opportunity Packs
-- ${prog.labelEn} (${prog.labelFr}): from ${formatLine(prog.eur, prog.xaf)} (${prog.creditsGranted} resume credits included)
-- ${opp.labelEn} (${opp.labelFr}): from ${formatLine(opp.eur, opp.xaf)} (${opp.creditsGranted} resume credits included)
+- ${prog.labelEn} (${prog.labelFr}): ${formatProductLine("program_pack", prog.eur, prog.xaf, "", "from ")} (${prog.creditsGranted} resume credits included)
+- ${opp.labelEn} (${opp.labelFr}): ${formatProductLine("opportunity_pack", opp.eur, opp.xaf, "", "from ")} (${opp.creditsGranted} resume credits included)
 
 ## Accepted Payment Methods
 - Mobile Money (CEMAC / WAEMU XAF)

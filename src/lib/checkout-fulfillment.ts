@@ -24,12 +24,14 @@ import {
   computeCvIdentitySignature,
   computeCvUnlockFingerprint,
 } from "@/lib/cv-fingerprint";
+import { isProductRedundantForFreeActions } from "@/lib/premium-actions";
 import { DEFAULT_PRODUCT_TARIFFS } from "@/lib/pricing-defaults";
 import type {
   CurrencyCode,
   CvProfileRecord,
   OrderRecord,
   PlatformPricingConfig,
+  PremiumActionKey,
   UserRecord,
 } from "@/types/domain";
 
@@ -109,6 +111,28 @@ export function getGrantedCreditsForProduct(
     }
   }
   return DEFAULT_PRODUCT_TARIFFS[productType]?.creditsGranted ?? 0;
+}
+
+export async function getFreeActionBlockingProduct(params: {
+  productType: OrderRecord["productType"];
+  productRef: string;
+}): Promise<PremiumActionKey | null> {
+  const pricing = await getPlatformPricingConfig();
+  let refKind: "program" | "opportunity" | undefined;
+  if (params.productType === "program_pack") {
+    const program = await getProgramBySlug(params.productRef);
+    if (program) {
+      refKind = "program";
+    } else {
+      const opportunity = await getOpportunityBySlug(params.productRef);
+      if (opportunity) {
+        refKind = "opportunity";
+      }
+    }
+  }
+  return isProductRedundantForFreeActions(pricing, params.productType, {
+    refKind,
+  });
 }
 
 export async function resolveProductQuote(params: {
