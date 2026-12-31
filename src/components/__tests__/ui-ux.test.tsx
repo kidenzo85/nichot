@@ -36,6 +36,7 @@ import { INITIAL_COUNTRIES, INITIAL_PROGRAMS } from "@/db/seed-countries";
 import { INITIAL_OPPORTUNITIES } from "@/db/seed-opportunities";
 import { localizeCountries, localizePrograms } from "@/lib/i18n/data-en";
 import { localizeOpportunities } from "@/lib/opportunities-ui";
+import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
 
 const mockRefresh = vi.fn();
 const mockPush = vi.fn();
@@ -2658,6 +2659,178 @@ describe("Support WhatsApp persistant & Configuration Admin", () => {
       expect(getByTestId("admin-support-status-badge")).toHaveTextContent("Actif sur le site");
     });
     expect(getByText(/Support WhatsApp activé et appliqué immédiatement/i)).toBeInTheDocument();
+  });
+
+  it("débloque immédiatement le CV après ?payment_ref= même si les champs de boundCvProfile ont été optimisés et affiche la bannière de téléchargement en haut", async () => {
+    const originalFetch = globalThis.fetch;
+    const prevSearch = window.location.pathname + window.location.search;
+
+    const rawFingerprint = computeCvUnlockFingerprint({
+      standardCountry: "cameroun",
+      mode: "free",
+      templateId: "epure-suisse",
+      targetJobId: null,
+      targetProgramSlug: null,
+      cvLanguage: "fr",
+      fullName: "Nadine Kamga",
+      email: "nadine.kamga@exemple.com",
+      phone: "+237690112233",
+      location: "Douala, Cameroun",
+      headline: "comptable",
+      summary: "comptable confirmee",
+      experiences: [],
+      education: [],
+      skills: ["sage saari"],
+      certifications: [],
+      languages: [],
+      programMeta: {},
+    });
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/checkout/verify")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: "paid",
+              unlocked: true,
+              browserUnlocked: true,
+              order: { referenceCode: "NCH-2026-OPT1", productType: "cv_single" },
+              boundCvProfile: {
+                id: "cv-ord-opt-1",
+                userId: null,
+                orderId: "ord-opt-1",
+                title: "CV Format CAMEROUN",
+                standardCountry: "cameroun",
+                mode: "free",
+                templateId: "epure-suisse",
+                accentColor: "navy",
+                cvLanguage: "fr",
+                targetPages: 1,
+                targetJobId: null,
+                targetJobTitle: null,
+                targetProgramSlug: null,
+                atsScore: 96,
+                fullName: "Nadine Kamga",
+                email: "nadine.kamga@exemple.com",
+                phone: "+237690112233",
+                location: "Douala, Cameroun",
+                headline: "Comptable Confirmée | Finance & Reporting",
+                summary: "Professionnelle expérimentée en comptabilité et reporting financier.",
+                experiences: [],
+                education: [],
+                skills: ["Sage Saari", "Reporting Financier"],
+                certifications: [],
+                languages: [],
+                programMeta: {},
+                showReferencesFooter: false,
+                coverLetter: "Lettre prête",
+                isPaidExport: true,
+                fingerprint: rawFingerprint,
+                revisionsUsed: 0,
+                isLocked: false,
+                createdAt: "2026-12-31T10:00:00.000Z",
+                updatedAt: "2026-12-31T10:00:00.000Z",
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      window.history.replaceState(null, "", "/cv-studio?payment_ref=NCH-2026-OPT1");
+
+      const { container, getAllByRole, queryByRole } = render(
+        <CvStudioClient
+          jobs={INITIAL_JOBS}
+          programs={INITIAL_PROGRAMS}
+          initialMode="free"
+          initialStandard="cameroun"
+          initialJobId={null}
+        />
+      );
+
+      await waitFor(() => {
+        expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+      });
+
+      expect(queryByRole("dialog")).not.toBeInTheDocument();
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).toBeNull();
+      const paidBanner = getAllByRole("status").find((el) =>
+        /Paiement confirmé ! Ton CV PDF sans filigrane est débloqué/i.test(
+          el.textContent ?? ""
+        )
+      );
+      expect(paidBanner).toBeDefined();
+      expect(
+        within(paidBanner!).getByRole("button", { name: /Télécharger en PDF/i })
+      ).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = originalFetch;
+      window.history.replaceState(null, "", prevSearch || "/");
+    }
+  });
+
+  it("ferme la modale de paiement et vérifie la commande en sessionStorage après retour BFCache (pageshow)", async () => {
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/checkout/verify")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: "pending",
+              unlocked: false,
+              order: { referenceCode: "NCH-2026-BFC1" },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      window.sessionStorage.setItem("nichot-cv-pending-checkout-ref-v1", "NCH-2026-BFC1");
+
+      const { queryByRole, getByRole, getAllByText } = render(
+        <CvStudioClient
+          jobs={INITIAL_JOBS}
+          programs={INITIAL_PROGRAMS}
+          initialMode="free"
+          initialStandard="cameroun"
+          initialJobId={null}
+        />
+      );
+
+      await waitFor(
+        () => {
+          expect(getAllByText(/NCH-2026-BFC1/i).length).toBeGreaterThan(0);
+          expect(getByRole("button", { name: /Vérifier à nouveau/i })).toBeInTheDocument();
+        },
+        { timeout: 3500 }
+      );
+
+      expect(queryByRole("dialog")).not.toBeInTheDocument();
+      expect(getByRole("button", { name: /Vérifier à nouveau/i })).toBeInTheDocument();
+    } finally {
+      window.sessionStorage.removeItem("nichot-cv-pending-checkout-ref-v1");
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

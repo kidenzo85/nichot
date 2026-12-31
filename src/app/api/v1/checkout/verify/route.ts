@@ -9,6 +9,7 @@ import {
   grantOrderEntitlements,
   materializeOrderCvDraftIfNeeded,
 } from "@/lib/checkout-fulfillment";
+import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
 import {
   appendGuestEntitlementCookie,
   appendGuestTokenCookie,
@@ -33,6 +34,7 @@ import {
   getSaspayApiKey,
   getSaspayCheckoutSessionStatus,
   mapSaspayStatusToOrderStatus,
+  verifySaspayPayment,
 } from "@/lib/saspay";
 import { recordServerAnalyticsEvent } from "@/lib/analytics-server";
 import type { CvProfileRecord, OrderRecord } from "@/types/domain";
@@ -103,6 +105,32 @@ async function finalizePaidVerifyResult(params: {
     transitioned,
     boundCvProfile?.fingerprint ?? null
   );
+
+  if (browserEligible && boundCvProfile) {
+    const profileFingerprint = computeCvUnlockFingerprint({
+      standardCountry: boundCvProfile.standardCountry,
+      mode: boundCvProfile.mode,
+      templateId: boundCvProfile.templateId,
+      targetJobId: boundCvProfile.targetJobId,
+      targetProgramSlug: boundCvProfile.targetProgramSlug,
+      cvLanguage: boundCvProfile.cvLanguage,
+      fullName: boundCvProfile.fullName,
+      email: boundCvProfile.email,
+      phone: boundCvProfile.phone,
+      location: boundCvProfile.location,
+      headline: boundCvProfile.headline,
+      summary: boundCvProfile.summary,
+      experiences: boundCvProfile.experiences,
+      education: boundCvProfile.education,
+      skills: boundCvProfile.skills,
+      certifications: boundCvProfile.certifications,
+      languages: boundCvProfile.languages,
+      programMeta: boundCvProfile.programMeta,
+    });
+    if (profileFingerprint !== boundCvProfile.fingerprint) {
+      await appendUnlockedCvFingerprintCookie(profileFingerprint);
+    }
+  }
 
   let receiptToken: string | null = null;
   if (browserEligible && boundCvProfile) {
@@ -385,18 +413,29 @@ export async function GET(request: Request) {
       const saspayStatus = await getSaspayCheckoutSessionStatus(
         order.externalSessionId
       );
-      const mapped = mapSaspayStatusToOrderStatus(
+      let mapped = mapSaspayStatusToOrderStatus(
         saspayStatus.status,
         saspayStatus.transactionStatus
       );
+      let resolvedTxId = saspayStatus.transactionId;
+      let resolvedTxRef = saspayStatus.transactionReference;
+
+      if (mapped === "pending" && resolvedTxId) {
+        const directTx = await verifySaspayPayment(resolvedTxId).catch(() => null);
+        if (directTx) {
+          mapped = mapSaspayStatusToOrderStatus(saspayStatus.status, directTx.status);
+          resolvedTxId = directTx.id || resolvedTxId;
+          resolvedTxRef = directTx.reference || resolvedTxRef;
+        }
+      }
 
       if (mapped === "paid") {
         const { order: updated, transitioned } = await transitionOrderStatus({
           orderId: order.id,
           nextStatus: "paid",
           onlyFrom: ["pending"],
-          externalTransactionId: saspayStatus.transactionId,
-          externalReference: saspayStatus.transactionReference,
+          externalTransactionId: resolvedTxId,
+          externalReference: resolvedTxRef,
         });
         let claimedToUser = Boolean((updated || order).userId);
         if (transitioned && updated) {
@@ -429,8 +468,8 @@ export async function GET(request: Request) {
           orderId: order.id,
           nextStatus: mapped,
           onlyFrom: ["pending"],
-          externalTransactionId: saspayStatus.transactionId,
-          externalReference: saspayStatus.transactionReference,
+          externalTransactionId: resolvedTxId,
+          externalReference: resolvedTxRef,
         });
         if (transitioned && updated) {
           await recordServerAnalyticsEvent({
@@ -455,6 +494,16 @@ export async function GET(request: Request) {
             ? "Paiement annulé ou expiré."
             : "Le paiement n'a pas abouti."
         );
+      }
+
+      const refreshedOrder = await getOrderByReferenceCode(ref).catch(() => null);
+      if (refreshedOrder && refreshedOrder.status === "paid") {
+        return finalizePaidVerifyResult({
+          request,
+          order: refreshedOrder,
+          claimedToUser: Boolean(refreshedOrder.userId),
+          transitioned: false,
+        });
       }
     }
 

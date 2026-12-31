@@ -7,6 +7,7 @@ import {
 import { DEFAULT_PLATFORM_PRICING } from "@/lib/pricing-defaults";
 import { detectVisitorCountryFromServer } from "@/lib/geo";
 import { resolveCountryStandard } from "@/lib/cv-standards";
+import { computeCvUnlockFingerprint } from "@/lib/cv-fingerprint";
 import {
   getUnlockedCvFingerprintsFromCookie,
   resolveViewerEntitlements,
@@ -82,9 +83,35 @@ export async function CvStudioView({
   const mergedFingerprints = Array.from(
     new Set([
       ...unlockedFingerprints,
-      ...savedState.cvs
-        .map((c) => c.fingerprint)
-        .filter((fp): fp is string => typeof fp === "string" && fp.length > 0),
+      ...savedState.cvs.flatMap((c) => {
+        const storedFp =
+          typeof c.fingerprint === "string" && c.fingerprint.length > 0 ? [c.fingerprint] : [];
+        const profileFp = c.isPaidExport
+          ? [
+              computeCvUnlockFingerprint({
+                standardCountry: c.standardCountry,
+                mode: c.mode,
+                templateId: c.templateId,
+                targetJobId: c.targetJobId,
+                targetProgramSlug: c.targetProgramSlug,
+                cvLanguage: c.cvLanguage,
+                fullName: c.fullName,
+                email: c.email,
+                phone: c.phone,
+                location: c.location,
+                headline: c.headline,
+                summary: c.summary,
+                experiences: c.experiences,
+                education: c.education,
+                skills: c.skills,
+                certifications: c.certifications,
+                languages: c.languages,
+                programMeta: c.programMeta,
+              }),
+            ]
+          : [];
+        return [...storedFp, ...profileFp];
+      }),
     ])
   );
 

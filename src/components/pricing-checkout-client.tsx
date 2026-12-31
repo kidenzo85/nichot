@@ -293,14 +293,51 @@ export function PricingCheckoutClient({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const PENDING_PRICING_REF_KEY = "nichot-pricing-pending-ref-v1";
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
-    if (!paymentRef) return;
+    if (paymentRef) {
+      try {
+        window.sessionStorage.removeItem(PENDING_PRICING_REF_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      const timer = window.setTimeout(() => {
+        void runVerification(paymentRef);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
 
-    const timer = window.setTimeout(() => {
-      void runVerification(paymentRef);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setLoading(false);
+      setShowPaymentModal(false);
+      try {
+        const savedRef = window.sessionStorage.getItem(PENDING_PRICING_REF_KEY);
+        if (savedRef) {
+          void runVerification(savedRef);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    try {
+      const savedRef = window.sessionStorage.getItem(PENDING_PRICING_REF_KEY);
+      if (savedRef) {
+        const timer = window.setTimeout(() => {
+          void runVerification(savedRef);
+        }, 0);
+        return () => {
+          window.clearTimeout(timer);
+          window.removeEventListener("pageshow", handlePageShow);
+        };
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return () => window.removeEventListener("pageshow", handlePageShow);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -342,6 +379,15 @@ export function PricingCheckoutClient({
       });
       const json = await res.json();
       if (json.success && json.data?.checkoutUrl) {
+        const refCode = json.data?.order?.referenceCode as string | undefined;
+        if (typeof window !== "undefined" && refCode) {
+          try {
+            window.sessionStorage.setItem("nichot-pricing-pending-ref-v1", refCode);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        setShowPaymentModal(false);
         window.location.assign(json.data.checkoutUrl);
         return;
       }

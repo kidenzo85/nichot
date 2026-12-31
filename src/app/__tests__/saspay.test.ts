@@ -323,4 +323,94 @@ describe("Intégration Paiement SasPay (Checkout, Verify, Webhooks HMAC)", () =>
     expect(verifyJson.data.status).toBe("paid");
     expect(verifyJson.data.unlocked).toBe(true);
   });
+
+  it("conserve l'origine exacte (nichot.com sans www) dans return_url et confirme via verifySaspayPayment si le statut session reste PENDING", async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://www.nichot.com";
+    let sentReturnUrl = "";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/checkout-sessions/")) {
+          const payload = JSON.parse(String(init?.body || "{}")) as { return_url?: string };
+          sentReturnUrl = payload.return_url || "";
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-uuid-apex-1",
+                slug: "apex1",
+                checkout_url: "https://sandbox-checkout.saspay.me/checkout/apex1",
+                status: "PENDING",
+              },
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.includes("/checkout-sessions/sess-uuid-apex-1/status/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-uuid-apex-1",
+                slug: "apex1",
+                status: "PENDING",
+                transaction_id: "tx-apex-1",
+                transaction_status: "PENDING",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/payments/tx-apex-1/verify/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "tx-apex-1",
+                reference: "TXN-APEX-1",
+                status: "SUCCESS",
+                currency: "XAF",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    const checkoutRes = await checkoutPost(
+      new Request("https://nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          host: "nichot.com",
+        },
+        body: JSON.stringify({
+          productType: "cv_single",
+          productRef: "cv_single",
+          email: "candidat@nichot.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+          returnPath: "/cv-studio?standard=canada",
+        }),
+      })
+    );
+    expect(checkoutRes.status).toBe(201);
+    const checkoutJson = await checkoutRes.json();
+    const refCode = checkoutJson.data.order.referenceCode as string;
+
+    expect(sentReturnUrl).toMatch(/^https:\/\/nichot\.com\/cv-studio\?/);
+    expect(sentReturnUrl).toContain(`payment_ref=${encodeURIComponent(refCode)}`);
+
+    const verifyRes = await verifyGet(
+      new Request(`https://nichot.com/api/v1/checkout/verify?ref=${encodeURIComponent(refCode)}`)
+    );
+    expect(verifyRes.status).toBe(200);
+    const verifyJson = await verifyRes.json();
+    expect(verifyJson.data.status).toBe("paid");
+    expect(verifyJson.data.unlocked).toBe(true);
+  });
 });

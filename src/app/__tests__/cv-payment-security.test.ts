@@ -861,4 +861,80 @@ describe("Persistance visiteur sans compte, PDF serveur binaire et verrouillage 
     const claimedList = await listCvProfilesByOrderIds([updatedOrder!.id]);
     expect(claimedList.some((cv) => cv.id === updatedProfile!.id && cv.userId === accountUser.id)).toBe(true);
   });
+
+  it("autorise le re-export d'un CV materialise avec ses champs optimises sans consommer de retouche", async () => {
+    clearJar();
+    const { NextRequest } = await import("next/server");
+    const { POST: checkoutPost } = await import("@/app/api/v1/checkout/route");
+    const { GET: verifyGet } = await import("@/app/api/v1/checkout/verify/route");
+    const { POST: generatePost } = await import("@/app/api/v1/cv/generate/route");
+
+    const draft = makeGuestDraft({
+      headline: "comptable",
+      summary: "comptable experimente",
+      skills: ["sage saari", "bilan"],
+    });
+
+    const checkoutRes = await checkoutPost(
+      new Request("http://localhost/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: draft.email,
+          productType: "cv_single",
+          paymentMethod: "mobile_money",
+          currency: "XAF",
+          returnPath: "/cv-studio",
+          locale: "fr",
+          cvDraft: draft,
+        }),
+      })
+    );
+    syncResCookies(checkoutRes);
+    const checkoutJson = await checkoutRes.json();
+    const referenceCode = checkoutJson.data.order?.referenceCode as string;
+
+    const verifyRes = await verifyGet(
+      new NextRequest(
+        `http://localhost/api/v1/checkout/verify?ref=${encodeURIComponent(referenceCode)}`,
+        { method: "GET" }
+      )
+    );
+    syncResCookies(verifyRes);
+    const verifyJson = await verifyRes.json();
+    const profile = verifyJson.data.boundCvProfile;
+    expect(profile).toBeTruthy();
+
+    // Re-export avec les champs optimises restaures dans le formulaire
+    const exportOptimizedRes = await generatePost(
+      new NextRequest("http://localhost/api/v1/cv/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          standardCountry: profile.standardCountry,
+          mode: profile.mode,
+          templateId: profile.templateId,
+          cvLanguage: profile.cvLanguage,
+          autoOptimize: true,
+          fullName: profile.fullName,
+          email: profile.email,
+          phone: profile.phone,
+          location: profile.location,
+          headline: profile.headline,
+          summary: profile.summary,
+          experiences: profile.experiences,
+          education: profile.education,
+          skills: profile.skills,
+          certifications: profile.certifications,
+          languages: profile.languages,
+          programMeta: profile.programMeta,
+          cvProfileId: profile.id,
+          saveAndUnlockExport: true,
+        }),
+      })
+    );
+    expect(exportOptimizedRes.status).toBe(200);
+    const exportJson = await exportOptimizedRes.json();
+    expect(exportJson.data.revisionsUsed).toBe(0);
+  });
 });

@@ -29,8 +29,17 @@ export async function verifyCheckoutWithRetry(
         referenceCode
       )}${isCancelledRedirect ? "&cancelled=1" : ""}`;
       const res = await fetch(verifyUrl, { cache: "no-store" });
+      if (!res.ok && res.status >= 500 && attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
       const json = await res.json();
       if (!json?.success || !json?.data) {
+        if (res.status >= 500 && attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
         return null;
       }
 

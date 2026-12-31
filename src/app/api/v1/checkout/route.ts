@@ -162,6 +162,32 @@ function sanitizeReturnPath(raw?: string): string {
   return raw;
 }
 
+async function resolveCheckoutReturnOrigin(request: Request): Promise<string> {
+  const fwdHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const hostHeader = fwdHost || request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader) {
+    const cleanHost = hostHeader.toLowerCase();
+    const fwdProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const proto =
+      fwdProto ||
+      (cleanHost.startsWith("localhost") || cleanHost.startsWith("127.0.0.1")
+        ? "http"
+        : "https");
+    return `${proto}://${cleanHost}`;
+  }
+
+  try {
+    const reqOrigin = new URL(request.url).origin;
+    if (reqOrigin && reqOrigin !== "null") {
+      return reqOrigin;
+    }
+  } catch {
+    // Ignore malformed request URL
+  }
+
+  return resolveRequestSiteUrl();
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -223,11 +249,7 @@ export async function POST(request: Request) {
           chargeAmount: quote.chargeAmount,
         });
 
-        const requestOrigin = new URL(request.url).origin;
-        const baseUrl =
-          requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
-            ? requestOrigin
-            : await resolveRequestSiteUrl();
+        const baseUrl = await resolveCheckoutReturnOrigin(request);
 
         const returnUrlObj = new URL(returnPath, baseUrl);
         returnUrlObj.searchParams.set("payment_ref", referenceCode);
@@ -322,11 +344,7 @@ export async function POST(request: Request) {
           );
         }
 
-        const requestOrigin = new URL(request.url).origin;
-        const baseUrl =
-          requestOrigin.includes("localhost") || requestOrigin.includes("127.0.0.1")
-            ? requestOrigin
-            : await resolveRequestSiteUrl();
+        const baseUrl = await resolveCheckoutReturnOrigin(request);
 
         const returnUrlObj = new URL(returnPath, baseUrl);
         returnUrlObj.searchParams.set("payment_ref", referenceCode);

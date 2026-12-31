@@ -324,7 +324,16 @@ export async function materializeOrderCvDraftIfNeeded(
   if (!isPass && maxCredits > 0) {
     const consumedOrder = await incrementOrderConsumedCredits(freshOrder.id, maxCredits);
     if (!consumedOrder) {
-      return await getCvProfileByOrderId(freshOrder.id).catch(() => null);
+      for (const delayMs of [0, 150, 300]) {
+        if (delayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+        const concurrentProfile = await getCvProfileByOrderId(freshOrder.id).catch(
+          () => null
+        );
+        if (concurrentProfile) return concurrentProfile;
+      }
+      return null;
     }
     if (freshOrder.userId) {
       await decrementUserCvCredits(freshOrder.userId).catch(() => null);

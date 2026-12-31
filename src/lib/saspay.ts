@@ -230,19 +230,29 @@ export async function getSaspayCheckoutSessionStatus(
     transaction_id?: string | null;
     transaction_status?: string | null;
     transaction_reference?: string | null;
+    transaction?:
+      | string
+      | { id?: string | null; status?: string | null; reference?: string | null }
+      | null;
   }>(`/checkout-sessions/${encodeURIComponent(sessionId)}/status/`, {
     method: "GET",
   });
+
+  const nestedTx =
+    data.transaction && typeof data.transaction === "object" ? data.transaction : null;
+  const resolvedTxId =
+    data.transaction_id ??
+    (typeof data.transaction === "string" ? data.transaction : nestedTx?.id ?? null);
+  const resolvedTxStatus = data.transaction_status ?? nestedTx?.status ?? null;
+  const resolvedTxRef = data.transaction_reference ?? nestedTx?.reference ?? null;
 
   return {
     id: data.id,
     slug: data.slug || "",
     status: (data.status || "PENDING").toUpperCase(),
-    transactionId: data.transaction_id ?? null,
-    transactionStatus: data.transaction_status
-      ? data.transaction_status.toUpperCase()
-      : null,
-    transactionReference: data.transaction_reference ?? null,
+    transactionId: resolvedTxId,
+    transactionStatus: resolvedTxStatus ? resolvedTxStatus.toUpperCase() : null,
+    transactionReference: resolvedTxRef,
   };
 }
 
@@ -349,7 +359,16 @@ export function mapSaspayStatusToOrderStatus(
   const tx = (transactionStatus || "").toUpperCase();
   const sess = (sessionStatus || "").toUpperCase();
 
-  if (tx === "SUCCESS" || sess === "PAID") return "paid";
+  if (
+    tx === "SUCCESS" ||
+    tx === "COMPLETED" ||
+    tx === "PAID" ||
+    sess === "PAID" ||
+    sess === "COMPLETED" ||
+    sess === "SUCCESS"
+  ) {
+    return "paid";
+  }
   if (tx === "FAILED") return "failed";
   if (tx === "CANCELLED" || sess === "CANCELLED" || sess === "EXPIRED") {
     return "cancelled";

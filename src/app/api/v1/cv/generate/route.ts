@@ -362,11 +362,37 @@ export async function POST(request: Request) {
           }).catch(() => ({ allowed: false, order: null, usedAdminBypass: false }))
         : { allowed: false, order: null, usedAdminBypass: false };
 
+      const matchesSavedProfileFp = (cv: CvProfileRecord): boolean => {
+        if (cv.fingerprint === unlockedFingerprint) return true;
+        return (
+          computeCvUnlockFingerprint({
+            standardCountry: cv.standardCountry,
+            mode: cv.mode,
+            templateId: cv.templateId,
+            targetJobId: cv.targetJobId,
+            targetProgramSlug: cv.targetProgramSlug,
+            cvLanguage: cv.cvLanguage,
+            fullName: cv.fullName,
+            email: cv.email,
+            phone: cv.phone,
+            location: cv.location,
+            headline: cv.headline,
+            summary: cv.summary,
+            experiences: cv.experiences,
+            education: cv.education,
+            skills: cv.skills,
+            certifications: cv.certifications,
+            languages: cv.languages,
+            programMeta: cv.programMeta,
+          }) === unlockedFingerprint
+        );
+      };
+
       const matchedExistingByFp =
-        (requestedAccess.allowed && requestedProfile?.fingerprint === unlockedFingerprint
+        (requestedAccess.allowed && requestedProfile && matchesSavedProfileFp(requestedProfile)
           ? requestedProfile
           : null) ??
-        savedState.cvs.find((c) => c.fingerprint === unlockedFingerprint) ??
+        savedState.cvs.find(matchesSavedProfileFp) ??
         null;
 
       if (matchedExistingByFp && !requestedAccess.usedAdminBypass) {

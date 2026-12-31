@@ -657,12 +657,14 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     isVisible,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isWatermarked || typeof window === "undefined") return;
     const sheet = sheetRef.current;
     if (!sheet) return;
+    let active = true;
 
     const checkIntegrity = () => {
+      if (!active) return;
       const wm = watermarkRef.current;
       if (!wm || !sheet.contains(wm)) {
         onTamperRef.current?.();
@@ -724,6 +726,8 @@ export function CvSheetRenderer(props: CvSheetRendererProps) {
     });
 
     return () => {
+      active = false;
+      observer?.takeRecords();
       observer?.disconnect();
     };
   }, [isWatermarked, templateId]);

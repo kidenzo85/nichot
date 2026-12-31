@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import {
@@ -104,6 +104,30 @@ interface CvStudioClientProps {
 
 const CV_DRAFT_STORAGE_KEY = "nichot-cv-draft-v1";
 const CV_ACTIVE_ID_STORAGE_KEY = "nichot-cv-active-id-v1";
+const CV_PENDING_CHECKOUT_REF_KEY = "nichot-cv-pending-checkout-ref-v1";
+
+function computeProfileFieldsFingerprint(cv: CvProfileRecord): string {
+  return computeCvUnlockFingerprint({
+    standardCountry: cv.standardCountry,
+    mode: cv.mode,
+    templateId: cv.templateId,
+    targetJobId: cv.targetJobId,
+    targetProgramSlug: cv.targetProgramSlug,
+    cvLanguage: cv.cvLanguage,
+    fullName: cv.fullName,
+    email: cv.email,
+    phone: cv.phone,
+    location: cv.location,
+    headline: cv.headline,
+    summary: cv.summary,
+    experiences: cv.experiences,
+    education: cv.education,
+    skills: cv.skills,
+    certifications: cv.certifications,
+    languages: cv.languages,
+    programMeta: cv.programMeta,
+  });
+}
 
 const ACCENT_KEYS: CvAccentColorId[] = ["navy", "emerald", "royal", "burgundy", "slate"];
 
@@ -379,7 +403,10 @@ export function CvStudioClient({
   const [unlockedFingerprints, setUnlockedFingerprints] = useState<string[]>(() => {
     const initialSet = new Set(initialAccess.unlockedFingerprints ?? []);
     for (const cv of initialSavedCvs) {
-      if (cv.isPaidExport && cv.fingerprint) initialSet.add(cv.fingerprint);
+      if (cv.isPaidExport) {
+        if (cv.fingerprint) initialSet.add(cv.fingerprint);
+        initialSet.add(computeProfileFieldsFingerprint(cv));
+      }
     }
     return Array.from(initialSet);
   });
@@ -399,8 +426,15 @@ export function CvStudioClient({
   const [payLoading, setPayLoading] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [verifyingPaymentRef, setVerifyingPaymentRef] = useState<string | null>(null);
+  const [pendingCheckoutRef, setPendingCheckoutRef] = useState<string | null>(null);
+  const [paymentReturnBanner, setPaymentReturnBanner] = useState<{
+    tone: "verifying" | "paid" | "pending" | "error";
+    refCode?: string;
+    message: string;
+  } | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const verificationInFlightRef = useRef<string | null>(null);
 
   const spec = specsMap[standardCountry];
 
@@ -524,12 +558,21 @@ export function CvStudioClient({
   const hasRealUnlock =
     hasAllAccessPass || unlockedFingerprints.includes(currentFingerprint);
 
-  const isCurrentCvUnlocked =
-    !tamperLocked &&
+  const hasValidEntitlementForCurrentCv =
     !visitorTestMode &&
     ((Boolean(initialAccess.isAdmin) && adminUnlockOverride) || hasRealUnlock);
 
+  const isCurrentCvUnlocked = !tamperLocked && hasValidEntitlementForCurrentCv;
+
+  const isLegitimatelyUnlockedRef = useRef(hasValidEntitlementForCurrentCv);
+  useLayoutEffect(() => {
+    isLegitimatelyUnlockedRef.current = hasValidEntitlementForCurrentCv;
+  }, [hasValidEntitlementForCurrentCv]);
+
   const handleWatermarkTamper = useCallback(() => {
+    if (isLegitimatelyUnlockedRef.current) {
+      return;
+    }
     flushSync(() => {
       setTamperLocked(true);
     });
@@ -968,29 +1011,13 @@ export function CvStudioClient({
       setPayEmail(cv.email);
     }
     if (cv.isPaidExport) {
-      const fp =
-        cv.fingerprint ||
-        computeCvUnlockFingerprint({
-          standardCountry: cv.standardCountry,
-          mode: cv.mode,
-          templateId: cv.templateId,
-          targetJobId: cv.targetJobId,
-          targetProgramSlug: cv.targetProgramSlug,
-          cvLanguage: cv.cvLanguage,
-          fullName: cv.fullName,
-          email: cv.email,
-          phone: cv.phone,
-          location: cv.location,
-          headline: cv.headline,
-          summary: cv.summary,
-          experiences: cv.experiences,
-          education: cv.education,
-          skills: cv.skills,
-          certifications: cv.certifications,
-          languages: cv.languages,
-          programMeta: cv.programMeta,
-        });
-      setUnlockedFingerprints((prev) => (prev.includes(fp) ? prev : [...prev, fp]));
+      const profileFieldsFp = computeProfileFieldsFingerprint(cv);
+      const nextFps = cv.fingerprint ? [cv.fingerprint, profileFieldsFp] : [profileFieldsFp];
+      setUnlockedFingerprints((prev) => Array.from(new Set([...prev, ...nextFps])));
+      setShowPaywallModal(false);
+      setShowPaymentMethodModal(false);
+      setTamperLocked(false);
+      setVisitorTestMode(false);
     }
     setSavedCvs((prev) => {
       const idx = prev.findIndex((item) => item.id === cv.id);
@@ -1271,6 +1298,264 @@ export function CvStudioClient({
     }
   };
 
+  const restoreDraftSnapshotFromStorage = ():
+    | ReturnType<typeof buildGeneratePayload>
+    | undefined => {
+    if (typeof window === "undefined") return undefined;
+    try {
+      const rawDraft = window.localStorage.getItem(CV_DRAFT_STORAGE_KEY);
+      if (!rawDraft) return undefined;
+      const d = JSON.parse(rawDraft) as Record<string, unknown>;
+      if (typeof d.mode === "string") setMode(d.mode as CvMode);
+      if (typeof d.standardCountry === "string") {
+        setStandardCountry(d.standardCountry as CvCountryStandard);
+      }
+      if (typeof d.selectedJobId === "string") setSelectedJobId(d.selectedJobId);
+      if (typeof d.selectedProgramSlug === "string") {
+        setSelectedProgramSlug(d.selectedProgramSlug);
+      }
+      if (typeof d.templateId === "string") setTemplateId(d.templateId as CvTemplateId);
+      if (typeof d.accentColor === "string") {
+        setAccentColor(d.accentColor as CvAccentColorId);
+      }
+      if (d.targetPages === 1 || d.targetPages === 2) {
+        setTargetPages(d.targetPages);
+      }
+      if (typeof d.density === "string") {
+        setDensity(d.density as CvDensityMode);
+        if (d.targetPages !== 1 && d.targetPages !== 2) {
+          setTargetPages(d.density === "comfortable" ? 2 : 1);
+        }
+      }
+      if (typeof d.cvLanguage === "string") {
+        setCvLanguage(d.cvLanguage as CvLanguageCode);
+      }
+      if (typeof d.autoOptimize === "boolean") setAutoOptimize(d.autoOptimize);
+      if (typeof d.fullName === "string") setFullName(d.fullName);
+      if (typeof d.email === "string") setEmail(d.email);
+      if (typeof d.phone === "string") setPhone(d.phone);
+      if (typeof d.location === "string") setLocation(d.location);
+      if (typeof d.headline === "string") setHeadline(d.headline);
+      if (typeof d.summary === "string") setSummary(d.summary);
+      if (typeof d.skillsText === "string") setSkillsText(d.skillsText);
+      if (typeof d.certificationsText === "string") {
+        setCertificationsText(d.certificationsText);
+      }
+      if (Array.isArray(d.experiences)) {
+        setExperiences(d.experiences as CvExperienceItem[]);
+      }
+      if (Array.isArray(d.education)) {
+        setEducation(d.education as CvEducationItem[]);
+      }
+      if (Array.isArray(d.languages)) {
+        setLanguages(d.languages as CvLanguageItem[]);
+      }
+      if (d.programMeta && typeof d.programMeta === "object") {
+        setProgramMeta(d.programMeta as CvProgramMeta);
+      }
+      if (typeof d.showReferencesFooter === "boolean") {
+        setShowReferencesFooter(d.showReferencesFooter);
+      }
+
+      const draftSkills =
+        typeof d.skillsText === "string"
+          ? d.skillsText
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : skills;
+      const draftCerts =
+        typeof d.certificationsText === "string"
+          ? d.certificationsText
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : certifications;
+
+      return buildGeneratePayload(true, {
+        mode: (d.mode as CvMode) || mode,
+        standardCountry:
+          (d.standardCountry as CvCountryStandard) || standardCountry,
+        selectedJobId: typeof d.selectedJobId === "string" ? d.selectedJobId : selectedJobId,
+        selectedProgramSlug:
+          typeof d.selectedProgramSlug === "string"
+            ? d.selectedProgramSlug
+            : selectedProgramSlug,
+        templateId: (d.templateId as CvTemplateId) || activeTemplateId,
+        accentColor: (d.accentColor as CvAccentColorId) || accentColor,
+        targetPages:
+          d.targetPages === 1 || d.targetPages === 2 ? d.targetPages : targetPages,
+        cvLanguage: (d.cvLanguage as CvLanguageCode) || cvLanguage,
+        autoOptimize:
+          typeof d.autoOptimize === "boolean" ? d.autoOptimize : autoOptimize,
+        fullName: typeof d.fullName === "string" ? d.fullName : fullName,
+        email: typeof d.email === "string" ? d.email : email,
+        phone: typeof d.phone === "string" ? d.phone : phone,
+        location: typeof d.location === "string" ? d.location : location,
+        headline: typeof d.headline === "string" ? d.headline : headline,
+        summary: typeof d.summary === "string" ? d.summary : summary,
+        experiences: Array.isArray(d.experiences)
+          ? (d.experiences as CvExperienceItem[])
+          : experiences,
+        education: Array.isArray(d.education)
+          ? (d.education as CvEducationItem[])
+          : education,
+        skills: draftSkills,
+        certifications: draftCerts,
+        languages: Array.isArray(d.languages)
+          ? (d.languages as CvLanguageItem[])
+          : languages,
+        programMeta:
+          d.programMeta && typeof d.programMeta === "object"
+            ? (d.programMeta as CvProgramMeta)
+            : programMeta,
+      });
+    } catch {
+      return undefined;
+    }
+  };
+
+  const runReturnPaymentVerification = async (
+    paymentRef: string,
+    opts?: {
+      restoredOverride?: ReturnType<typeof buildGeneratePayload>;
+      maxAttempts?: number;
+      delayMs?: number;
+      isStillActive?: () => boolean;
+    }
+  ) => {
+    const cleanRef = paymentRef.trim();
+    if (!cleanRef || verificationInFlightRef.current === cleanRef) return;
+    verificationInFlightRef.current = cleanRef;
+    setPayLoading(false);
+    setShowPaymentMethodModal(false);
+    setShowPaywallModal(false);
+    setPendingCheckoutRef(null);
+    setVerifyingPaymentRef(cleanRef);
+    setPaymentReturnBanner({
+      tone: "verifying",
+      refCode: cleanRef,
+      message: isEn
+        ? `Checking your payment (${cleanRef})...`
+        : `Vérification de ton paiement (${cleanRef}) en cours...`,
+    });
+
+    try {
+      const result = await verifyCheckoutWithRetry(
+        cleanRef,
+        opts?.maxAttempts ?? 4,
+        opts?.delayMs ?? 2000
+      );
+      if (opts?.isStillActive && !opts.isStillActive()) return;
+
+      if (!result) {
+        setPendingCheckoutRef(cleanRef);
+        const msg = isEn
+          ? "Unable to verify payment right now. Tap Check again in a moment."
+          : "Impossible de vérifier ton paiement pour le moment. Appuie sur Vérifier à nouveau dans quelques secondes.";
+        setSavedNotice(msg);
+        setPaymentReturnBanner({ tone: "pending", refCode: cleanRef, message: msg });
+        return;
+      }
+
+      if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.removeItem(CV_PENDING_CHECKOUT_REF_KEY);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        if (result.receiptToken) {
+          setReceiptToken(result.receiptToken);
+        }
+        if (result.boundCvProfile) {
+          applyProfileToForm(result.boundCvProfile);
+          const msg = isEn
+            ? "Payment confirmed! Your clean PDF resume is unlocked and ready to download."
+            : "Paiement confirmé ! Ton CV PDF sans filigrane est débloqué et prêt à télécharger.";
+          setSavedNotice(msg);
+          setPaymentReturnBanner({
+            tone: "paid",
+            refCode: result.referenceCode,
+            message: msg,
+          });
+          return;
+        }
+        const ok = await executePaidExport(opts?.restoredOverride, false);
+        if (ok) {
+          const msg = isEn
+            ? "Payment confirmed! Your resume is unlocked and ready to download."
+            : "Paiement confirmé ! Ton CV est débloqué et prêt à télécharger.";
+          setPaymentReturnBanner({
+            tone: "paid",
+            refCode: result.referenceCode,
+            message: msg,
+          });
+        } else {
+          setPaymentReturnBanner(null);
+        }
+        return;
+      }
+
+      if (result.status === "paid") {
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.removeItem(CV_PENDING_CHECKOUT_REF_KEY);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        const msg = isEn
+          ? `Payment (${result.referenceCode}) is bound to another browser session or account. Sign in with the purchasing email.`
+          : `Ce paiement (${result.referenceCode}) est lié à une autre session ou un autre compte. Connecte-toi avec l'e-mail utilisé lors du paiement.`;
+        setSavedNotice(msg);
+        setPaymentReturnBanner({
+          tone: "error",
+          refCode: result.referenceCode,
+          message: msg,
+        });
+        return;
+      }
+
+      if (result.status === "pending") {
+        setPendingCheckoutRef(result.referenceCode);
+        const msg = isEn
+          ? `Payment (${result.referenceCode}) is still awaiting operator confirmation. If you already validated it, tap Check again.`
+          : `Le paiement (${result.referenceCode}) est encore en attente de confirmation opérateur. Si tu viens de valider le paiement, appuie sur Vérifier à nouveau.`;
+        setSavedNotice(msg);
+        setPaymentReturnBanner({
+          tone: "pending",
+          refCode: result.referenceCode,
+          message: msg,
+        });
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(CV_PENDING_CHECKOUT_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+      }
+      const msg = isEn
+        ? `Payment (${result.referenceCode}) was not completed. You can try again anytime.`
+        : `Le paiement (${result.referenceCode}) n'a pas été validé. Tu peux réessayer sans souci.`;
+      setSavedNotice(msg);
+      setPaymentReturnBanner({
+        tone: "error",
+        refCode: result.referenceCode,
+        message: msg,
+      });
+    } finally {
+      if (verificationInFlightRef.current === cleanRef) {
+        verificationInFlightRef.current = null;
+      }
+      setVerifyingPaymentRef(null);
+    }
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -1298,16 +1583,39 @@ export function CvStudioClient({
           setReceiptToken(receiptParam);
           if (json?.success && json?.data?.boundCvProfile) {
             applyProfileToForm(json.data.boundCvProfile as CvProfileRecord);
-            setSavedNotice(
-              isEn
-                ? "Paid resume restored from your receipt link and saved on this browser."
-                : "Ton CV payé a été restauré depuis ton lien de reçu et enregistré sur ce navigateur."
-            );
+            const msg = isEn
+              ? "Paid resume restored from your receipt link and saved on this browser."
+              : "Ton CV payé a été restauré depuis ton lien de reçu et enregistré sur ce navigateur.";
+            setSavedNotice(msg);
+            setPaymentReturnBanner({ tone: "paid", message: msg });
           }
         })
         .catch(() => undefined);
       return;
     }
+
+    let active = true;
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setPayLoading(false);
+      setShowPaymentMethodModal(false);
+      setShowPaywallModal(false);
+      try {
+        const storedRef = window.sessionStorage.getItem(CV_PENDING_CHECKOUT_REF_KEY);
+        if (storedRef) {
+          const restoredOverride = restoreDraftSnapshotFromStorage();
+          void runReturnPaymentVerification(storedRef, {
+            restoredOverride,
+            maxAttempts: 2,
+            delayMs: 1200,
+            isStillActive: () => active,
+          });
+        }
+      } catch {
+        // Ignore storage error
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
 
     if (!paymentRef) {
       if (initialRestoredCv?.id) {
@@ -1317,184 +1625,60 @@ export function CvStudioClient({
           // Ignore storage error
         }
       }
-      return;
-    }
-
-    let active = true;
-    const timer = window.setTimeout(() => {
-      if (!active) return;
-      setVerifyingPaymentRef(paymentRef);
-
-      let restoredOverride: ReturnType<typeof buildGeneratePayload> | undefined;
       try {
-        const rawDraft = window.localStorage.getItem(CV_DRAFT_STORAGE_KEY);
-        if (rawDraft) {
-          const d = JSON.parse(rawDraft) as Record<string, unknown>;
-          if (typeof d.mode === "string") setMode(d.mode as CvMode);
-          if (typeof d.standardCountry === "string") {
-            setStandardCountry(d.standardCountry as CvCountryStandard);
-          }
-          if (typeof d.selectedJobId === "string") setSelectedJobId(d.selectedJobId);
-          if (typeof d.selectedProgramSlug === "string") {
-            setSelectedProgramSlug(d.selectedProgramSlug);
-          }
-          if (typeof d.templateId === "string") setTemplateId(d.templateId as CvTemplateId);
-          if (typeof d.accentColor === "string") {
-            setAccentColor(d.accentColor as CvAccentColorId);
-          }
-          if (d.targetPages === 1 || d.targetPages === 2) {
-            setTargetPages(d.targetPages);
-          }
-          if (typeof d.density === "string") {
-            setDensity(d.density as CvDensityMode);
-            if (d.targetPages !== 1 && d.targetPages !== 2) {
-              setTargetPages(d.density === "comfortable" ? 2 : 1);
-            }
-          }
-          if (typeof d.cvLanguage === "string") {
-            setCvLanguage(d.cvLanguage as CvLanguageCode);
-          }
-          if (typeof d.autoOptimize === "boolean") setAutoOptimize(d.autoOptimize);
-          if (typeof d.fullName === "string") setFullName(d.fullName);
-          if (typeof d.email === "string") setEmail(d.email);
-          if (typeof d.phone === "string") setPhone(d.phone);
-          if (typeof d.location === "string") setLocation(d.location);
-          if (typeof d.headline === "string") setHeadline(d.headline);
-          if (typeof d.summary === "string") setSummary(d.summary);
-          if (typeof d.skillsText === "string") setSkillsText(d.skillsText);
-          if (typeof d.certificationsText === "string") {
-            setCertificationsText(d.certificationsText);
-          }
-          if (Array.isArray(d.experiences)) {
-            setExperiences(d.experiences as CvExperienceItem[]);
-          }
-          if (Array.isArray(d.education)) {
-            setEducation(d.education as CvEducationItem[]);
-          }
-          if (Array.isArray(d.languages)) {
-            setLanguages(d.languages as CvLanguageItem[]);
-          }
-          if (d.programMeta && typeof d.programMeta === "object") {
-            setProgramMeta(d.programMeta as CvProgramMeta);
-          }
-          if (typeof d.showReferencesFooter === "boolean") {
-            setShowReferencesFooter(d.showReferencesFooter);
-          }
-
-          const draftSkills =
-            typeof d.skillsText === "string"
-              ? d.skillsText
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              : skills;
-          const draftCerts =
-            typeof d.certificationsText === "string"
-              ? d.certificationsText
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              : certifications;
-
-          restoredOverride = buildGeneratePayload(true, {
-            mode: (d.mode as CvMode) || mode,
-            standardCountry:
-              (d.standardCountry as CvCountryStandard) || standardCountry,
-            selectedJobId: typeof d.selectedJobId === "string" ? d.selectedJobId : selectedJobId,
-            selectedProgramSlug:
-              typeof d.selectedProgramSlug === "string"
-                ? d.selectedProgramSlug
-                : selectedProgramSlug,
-            templateId: (d.templateId as CvTemplateId) || activeTemplateId,
-            accentColor: (d.accentColor as CvAccentColorId) || accentColor,
-            targetPages:
-              d.targetPages === 1 || d.targetPages === 2 ? d.targetPages : targetPages,
-            cvLanguage: (d.cvLanguage as CvLanguageCode) || cvLanguage,
-            autoOptimize:
-              typeof d.autoOptimize === "boolean" ? d.autoOptimize : autoOptimize,
-            fullName: typeof d.fullName === "string" ? d.fullName : fullName,
-            email: typeof d.email === "string" ? d.email : email,
-            phone: typeof d.phone === "string" ? d.phone : phone,
-            location: typeof d.location === "string" ? d.location : location,
-            headline: typeof d.headline === "string" ? d.headline : headline,
-            summary: typeof d.summary === "string" ? d.summary : summary,
-            experiences: Array.isArray(d.experiences)
-              ? (d.experiences as CvExperienceItem[])
-              : experiences,
-            education: Array.isArray(d.education)
-              ? (d.education as CvEducationItem[])
-              : education,
-            skills: draftSkills,
-            certifications: draftCerts,
-            languages: Array.isArray(d.languages)
-              ? (d.languages as CvLanguageItem[])
-              : languages,
-            programMeta:
-              d.programMeta && typeof d.programMeta === "object"
-                ? (d.programMeta as CvProgramMeta)
-                : programMeta,
-          });
+        const storedRef = window.sessionStorage.getItem(CV_PENDING_CHECKOUT_REF_KEY);
+        if (storedRef) {
+          const timer = window.setTimeout(() => {
+            if (!active) return;
+            const restoredOverride = restoreDraftSnapshotFromStorage();
+            void runReturnPaymentVerification(storedRef, {
+              restoredOverride,
+              maxAttempts: 2,
+              delayMs: 1200,
+              isStillActive: () => active,
+            });
+          }, 0);
+          return () => {
+            active = false;
+            window.clearTimeout(timer);
+            window.removeEventListener("pageshow", handlePageShow);
+          };
         }
       } catch {
-        // Ignore invalid draft
+        // Ignore storage error
       }
+      return () => {
+        active = false;
+        window.removeEventListener("pageshow", handlePageShow);
+      };
+    }
 
-      void verifyCheckoutWithRetry(paymentRef).then(async (result) => {
-        if (!active) return;
-        setVerifyingPaymentRef(null);
-        if (!result) {
-          setSavedNotice(
-            isEn
-              ? "Unable to verify payment right now. Please click the generate button again in a moment."
-              : "Impossible de vérifier ton paiement pour le moment. Réessaie dans quelques secondes."
-          );
-          return;
-        }
-        if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
-          if (result.receiptToken) {
-            setReceiptToken(result.receiptToken);
-          }
-          if (result.boundCvProfile) {
-            applyProfileToForm(result.boundCvProfile);
-            setSavedNotice(
-              isEn
-                ? "Payment confirmed and resume saved cleanly on this device. Click Download PDF anytime."
-                : "Paiement confirmé ! Ton CV débloqué est enregistré sur ce navigateur (conservera tes données après rafraîchissement)."
-            );
-            return;
-          }
-          await executePaidExport(restoredOverride, false);
-        } else if (result.status === "paid") {
-          setSavedNotice(
-            isEn
-              ? `Payment (${result.referenceCode}) is bound to another browser session or account. Sign in with the purchasing email.`
-              : `Ce paiement (${result.referenceCode}) est lié à une autre session ou un autre compte. Connecte-toi avec l'e-mail utilisé lors du paiement.`
-          );
-        } else if (result.status === "pending") {
-          setSavedNotice(
-            isEn
-              ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
-              : `Le paiement (${result.referenceCode}) est encore en attente de confirmation opérateur.`
-          );
-        } else {
-          setSavedNotice(
-            isEn
-              ? `Payment (${result.referenceCode}) was not completed. Please try again.`
-              : `Le paiement (${result.referenceCode}) n'a pas été validé. Tu peux réessayer.`
-          );
-        }
+    try {
+      window.sessionStorage.removeItem(CV_PENDING_CHECKOUT_REF_KEY);
+    } catch {
+      // Ignore storage error
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      const restoredOverride = restoreDraftSnapshotFromStorage();
+      void runReturnPaymentVerification(paymentRef, {
+        restoredOverride,
+        isStillActive: () => active,
       });
     }, 0);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
+      window.removeEventListener("pageshow", handlePageShow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof document === "undefined") return;
+    let active = true;
     let isAdjustingAttr = false;
     document.body.setAttribute(
       "data-cv-export-locked",
@@ -1503,12 +1687,13 @@ export function CvStudioClient({
 
     if (isCurrentCvUnlocked || typeof MutationObserver === "undefined") {
       return () => {
+        active = false;
         document.body.removeAttribute("data-cv-export-locked");
       };
     }
 
     const observer = new MutationObserver(() => {
-      if (isAdjustingAttr) return;
+      if (!active || isAdjustingAttr) return;
       if (document.body.getAttribute("data-cv-export-locked") !== "true") {
         isAdjustingAttr = true;
         document.body.setAttribute("data-cv-export-locked", "true");
@@ -1522,6 +1707,8 @@ export function CvStudioClient({
     });
 
     return () => {
+      active = false;
+      observer.takeRecords();
       observer.disconnect();
       document.body.removeAttribute("data-cv-export-locked");
     };
@@ -1631,7 +1818,12 @@ export function CvStudioClient({
         });
         return;
       }
-      if (activePaidCvId && activeSavedProfile?.fingerprint === currentFingerprint) {
+      if (
+        activePaidCvId &&
+        activeSavedProfile &&
+        (activeSavedProfile.fingerprint === currentFingerprint ||
+          computeProfileFieldsFingerprint(activeSavedProfile) === currentFingerprint)
+      ) {
         await downloadOfficialPdf({ cvId: activePaidCvId });
         return;
       }
@@ -1724,6 +1916,16 @@ export function CvStudioClient({
       });
       const json = await res.json();
       if (json.success && json.data?.checkoutUrl) {
+        const refCode = json.data?.order?.referenceCode as string | undefined;
+        if (typeof window !== "undefined" && refCode) {
+          try {
+            window.sessionStorage.setItem(CV_PENDING_CHECKOUT_REF_KEY, refCode);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        setShowPaymentMethodModal(false);
+        setShowPaywallModal(false);
         window.location.assign(json.data.checkoutUrl);
         return;
       }
@@ -1914,6 +2116,93 @@ export function CvStudioClient({
           )}
         </div>
       </div>
+
+      {paymentReturnBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs shadow-xs ${
+            paymentReturnBanner.tone === "paid"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+              : paymentReturnBanner.tone === "pending"
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : paymentReturnBanner.tone === "error"
+                  ? "border-red-300 bg-red-50 text-red-900"
+                  : "border-teal-300 bg-teal-50 text-[#0F2A4A]"
+          }`}
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="font-extrabold">{paymentReturnBanner.message}</p>
+            {paymentReturnBanner.refCode && (
+              <p className="text-[11px] opacity-85">
+                {isEn ? "Reference:" : "Référence :"} {paymentReturnBanner.refCode}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {paymentReturnBanner.tone === "paid" && isCurrentCvUnlocked && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleFinalGenerateAndExport()}
+                  disabled={savingToServer}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0D9488] px-3.5 py-2 font-extrabold text-white hover:bg-[#0F766E] disabled:opacity-60"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>{isEn ? "Download clean PDF" : "Télécharger en PDF"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobilePanel("preview")}
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-emerald-300 bg-white px-3 py-2 font-bold text-[#0F2A4A] hover:bg-emerald-100 lg:hidden"
+                >
+                  {isEn ? "View preview" : "Voir l'aperçu"}
+                </button>
+              </>
+            )}
+            {paymentReturnBanner.tone === "pending" && pendingCheckoutRef && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void runReturnPaymentVerification(pendingCheckoutRef)}
+                  disabled={Boolean(verifyingPaymentRef)}
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0F2A4A] px-3.5 py-2 font-extrabold text-white hover:bg-[#1E3A5F] disabled:opacity-60"
+                >
+                  {isEn ? "Check again" : "Vérifier à nouveau"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      try {
+                        window.sessionStorage.removeItem(CV_PENDING_CHECKOUT_REF_KEY);
+                      } catch {
+                        // Ignore storage error
+                      }
+                    }
+                    setPendingCheckoutRef(null);
+                    setPaymentReturnBanner(null);
+                    setShowPaywallModal(true);
+                  }}
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-300 bg-white px-3 py-2 font-bold text-amber-950 hover:bg-amber-100"
+                >
+                  {isEn ? "Retry payment" : "Changer de moyen"}
+                </button>
+              </>
+            )}
+            {paymentReturnBanner.tone !== "verifying" && (
+              <button
+                type="button"
+                onClick={() => setPaymentReturnBanner(null)}
+                aria-label={isEn ? "Dismiss" : "Fermer"}
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-black/10 bg-white/70 text-slate-700 hover:bg-white"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {savedCvs.length > 0 && (
         <div className="no-print space-y-2 rounded-2xl border border-teal-200 bg-teal-50/50 px-4 py-3 text-xs">
