@@ -266,19 +266,27 @@ export async function listSaspayCheckoutSessions(
     results?: Array<{
       id: string;
       status?: string;
-      transaction?: string | null;
+      transaction?: string | { id?: string | null } | null;
       metadata?: Record<string, unknown>;
     }>;
   }>(`/checkout-sessions/?page=1&page_size=${Math.min(100, Math.max(1, pageSize))}`, {
     method: "GET",
   });
 
-  return (data?.results || []).map((item) => ({
-    id: item.id,
-    status: (item.status || "PENDING").toUpperCase(),
-    transaction: item.transaction ?? null,
-    metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : {},
-  }));
+  return (data?.results || []).map((item) => {
+    const txId =
+      typeof item.transaction === "string"
+        ? item.transaction
+        : item.transaction && typeof item.transaction === "object"
+          ? item.transaction.id ?? null
+          : null;
+    return {
+      id: item.id,
+      status: (item.status || "PENDING").toUpperCase(),
+      transaction: txId,
+      metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : {},
+    };
+  });
 }
 
 /**

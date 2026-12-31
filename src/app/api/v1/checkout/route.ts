@@ -18,6 +18,7 @@ import {
   signReceiptAccessToken,
 } from "@/lib/entitlements";
 import { resolveRequestSiteUrl } from "@/lib/i18n/server";
+import { detectVisitorCountryFromServer, getVisitorCountryOption } from "@/lib/geo";
 import {
   createPaypalOrder,
   isPaypalConfigured,
@@ -368,12 +369,46 @@ export async function POST(request: Request) {
           normalizedEmail.split("@")[0] ||
           "Client Nichot";
 
+        const MOBILE_MONEY_AFRICA_ISOS = new Set([
+          "CM",
+          "GA",
+          "CG",
+          "TD",
+          "CF",
+          "GQ",
+          "CI",
+          "SN",
+          "BJ",
+          "TG",
+          "BF",
+          "ML",
+          "NE",
+          "CD",
+          "GN",
+          "NG",
+          "GH",
+          "KE",
+          "UG",
+          "TZ",
+          "RW",
+          "ZM",
+          "ZW",
+        ]);
+        const detectedGeo = await detectVisitorCountryFromServer().catch(() => null);
+        const detectedIso =
+          detectedGeo && detectedGeo.source !== "default"
+            ? getVisitorCountryOption(detectedGeo.slug).isoCode.toUpperCase()
+            : null;
+        const countryIso2 =
+          detectedIso && MOBILE_MONEY_AFRICA_ISOS.has(detectedIso) ? detectedIso : "CM";
+
         const saspaySession = await createSaspayCheckoutSession({
           amount: quote.chargeAmount,
           currency: parsed.data.currency,
           description: `${quote.label} (${referenceCode})`,
           customerEmail: normalizedEmail,
           customerName,
+          countryIso2,
           returnUrl: returnUrlObj.toString(),
           metadata: {
             orderId,

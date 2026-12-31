@@ -15,6 +15,7 @@ import {
   getSaspayCheckoutSessionStatus,
   getSaspayWebhookSecret,
   listSaspayCheckoutSessions,
+  mapSaspayStatusToOrderStatus,
   verifySaspayPayment,
   verifySaspayWebhookSignature,
 } from "@/lib/saspay";
@@ -157,7 +158,7 @@ export async function POST(request: Request) {
       // Double vérification temps réel auprès de SasPay si la clé API est disponible
       if (txId && getSaspayApiKey()) {
         const verified = await verifySaspayPayment(txId).catch(() => null);
-        if (verified && verified.status !== "SUCCESS") {
+        if (verified && mapSaspayStatusToOrderStatus(null, verified.status) !== "paid") {
           return apiSuccess({
             received: true,
             matched: true,

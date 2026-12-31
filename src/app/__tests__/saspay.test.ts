@@ -7,17 +7,32 @@ vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
 }));
 
+const testCookieJar = new Map<string, string>();
+
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({
-    get: vi.fn(() => undefined),
-    set: vi.fn(),
-    delete: vi.fn(),
+    get: vi.fn((name: string) => {
+      const value = testCookieJar.get(name);
+      return value !== undefined ? { name, value } : undefined;
+    }),
+    set: vi.fn((name: string, value: string) => {
+      testCookieJar.set(name, value);
+    }),
+    delete: vi.fn((name: string) => {
+      testCookieJar.delete(name);
+    }),
   })),
   headers: vi.fn(async () => new Headers()),
 }));
 
 import { resetMemorySnapshotForTests } from "@/db/local-store";
 import { getOrderByReferenceCode, getUserByEmail } from "@/db/repository";
+import {
+  hasJobApplyAccess,
+  hasProgramOrOpportunityAccess,
+  hasSimulatorAccess,
+  resolveViewerEntitlements,
+} from "@/lib/entitlements";
 import {
   getSaspayBaseUrl,
   verifySaspayWebhookSignature,
@@ -38,6 +53,7 @@ describe("Intégration Paiement SasPay (Checkout, Verify, Webhooks HMAC)", () =>
 
   beforeEach(() => {
     resetMemorySnapshotForTests();
+    testCookieJar.clear();
     vi.restoreAllMocks();
     process.env.PAYMENT_MODE = "saspay";
     process.env.SASPAY_API_KEY = "sk_test_nichot_sandbox_123";
@@ -412,5 +428,297 @@ describe("Intégration Paiement SasPay (Checkout, Verify, Webhooks HMAC)", () =>
     const verifyJson = await verifyRes.json();
     expect(verifyJson.data.status).toBe("paid");
     expect(verifyJson.data.unlocked).toBe(true);
+  });
+
+  it("valide l'abonnement monthly_pass (webhook COMPLETED + pays CM par défaut) puis horizon_pass invité sur tous les outils", async () => {
+    const capturedCheckoutBodies: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/checkout-sessions/")) {
+          const payload = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+          capturedCheckoutBodies.push(payload);
+          const idx = capturedCheckoutBodies.length;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: `sess-sub-${idx}`,
+                slug: `sub-${idx}`,
+                checkout_url: `https://sandbox-checkout.saspay.me/sub-${idx}`,
+                status: "PENDING",
+              },
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.includes("/checkout-sessions/sess-sub-1/status/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-sub-1",
+                status: "PAID",
+                transaction_id: "tx-sub-1",
+                transaction_status: "COMPLETED",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/payments/tx-sub-1/verify/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "tx-sub-1",
+                reference: "TXN-SUB-1",
+                status: "COMPLETED",
+                currency: "XAF",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/checkout-sessions/sess-sub-2/status/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-sub-2",
+                status: "PAID",
+                transaction: { id: "tx-sub-2", status: "COMPLETED", reference: "TXN-SUB-2" },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    // A) Abonnement Mensuel Tout-Accès sur compte existant + double vérif webhook COMPLETED
+    const monthlyCheckoutRes = await checkoutPost(
+      new Request("https://www.nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "monthly_pass",
+          productRef: "monthly_pass",
+          email: "candidat@nichot.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+          returnPath: "/tarifs",
+        }),
+      })
+    );
+    expect(monthlyCheckoutRes.status).toBe(201);
+    const monthlyCheckoutJson = await monthlyCheckoutRes.json();
+    const monthlyRef = monthlyCheckoutJson.data.order.referenceCode as string;
+    expect(capturedCheckoutBodies[0]?.country).toBe("CM");
+
+    const ts = Math.floor(Date.now() / 1000);
+    const whBody = JSON.stringify({
+      event: "transaction.success",
+      data: {
+        id: "tx-sub-1",
+        reference: "TXN-SUB-1",
+        status: "COMPLETED",
+        checkout_session: "sess-sub-1",
+        metadata: { referenceCode: monthlyRef },
+      },
+    });
+    const sig = signSaspayPayload(whBody, process.env.SASPAY_WEBHOOK_SECRET!, ts);
+    const whRes = await webhookPost(
+      new Request("https://www.nichot.com/api/v1/webhooks/saspay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Timestamp": String(ts),
+          "X-Webhook-Signature": sig,
+        },
+        body: whBody,
+      })
+    );
+    expect(whRes.status).toBe(200);
+    const whJson = await whRes.json();
+    expect(whJson.data.status).toBe("paid");
+    expect(whJson.data.unlocked).toBe(true);
+
+    const subscriber = await getUserByEmail("candidat@nichot.com");
+    expect(subscriber?.hasAllAccessPass).toBe(true);
+
+    const verifyMonthlyRes = await verifyGet(
+      new Request(`https://www.nichot.com/api/v1/checkout/verify?ref=${encodeURIComponent(monthlyRef)}`)
+    );
+    const verifyMonthlyJson = await verifyMonthlyRes.json();
+    expect(verifyMonthlyJson.data.status).toBe("paid");
+    expect(verifyMonthlyJson.data.hasAllAccessPass).toBe(true);
+
+    // B) Pass Horizon (3 mois) en invité sans compte -> débloque CV, Simulateur, Programmes et Candidatures
+    testCookieJar.clear();
+    const horizonCheckoutRes = await checkoutPost(
+      new Request("https://www.nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "horizon_pass",
+          productRef: "horizon_pass",
+          email: "invite-horizon@example.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+          returnPath: "/tarifs",
+        }),
+      })
+    );
+    expect(horizonCheckoutRes.status).toBe(201);
+    const horizonRef = (await horizonCheckoutRes.json()).data.order.referenceCode as string;
+
+    const verifyHorizonRes = await verifyGet(
+      new Request(`https://www.nichot.com/api/v1/checkout/verify?ref=${encodeURIComponent(horizonRef)}`)
+    );
+    expect(verifyHorizonRes.status).toBe(200);
+    const verifyHorizonJson = await verifyHorizonRes.json();
+    expect(verifyHorizonJson.data.status).toBe("paid");
+    expect(verifyHorizonJson.data.browserUnlocked).toBe(true);
+    expect(verifyHorizonJson.data.hasAllAccessPass).toBe(true);
+    expect(verifyHorizonJson.data.cvCreditsRemaining).toBeGreaterThan(0);
+
+    const guestEnt = await resolveViewerEntitlements();
+    expect(guestEnt.hasAllAccessPass).toBe(true);
+    expect(guestEnt.canExportCv).toBe(true);
+    expect(hasProgramOrOpportunityAccess(guestEnt, "canada-entree-express")).toBe(true);
+    expect(hasSimulatorAccess(guestEnt, "allemagne-chancenkarte")).toBe(true);
+    expect(hasJobApplyAccess(guestEnt, "job-any-id", "job-any-slug")).toBe(true);
+  });
+
+  it("gère simulator_single, job_apply_single et rejette un paiement échoué (transaction.failed)", async () => {
+    let sessionCounter = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/checkout-sessions/")) {
+          sessionCounter += 1;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: `sess-unit-${sessionCounter}`,
+                slug: `unit-${sessionCounter}`,
+                checkout_url: `https://sandbox-checkout.saspay.me/unit-${sessionCounter}`,
+                status: "PENDING",
+              },
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.includes("/checkout-sessions/sess-unit-1/status/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-unit-1",
+                status: "PAID",
+                transaction_id: "tx-unit-1",
+                transaction_status: "SUCCESS",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/checkout-sessions/sess-unit-2/status/")) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: "sess-unit-2",
+                status: "PENDING",
+                transaction_id: "tx-unit-2",
+                transaction_status: "FAILED",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    const simRes = await checkoutPost(
+      new Request("https://www.nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "simulator_single",
+          productRef: "canada-entree-express",
+          email: "sim-guest@example.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+          returnPath: "/simulateur?program=canada-entree-express",
+        }),
+      })
+    );
+    expect(simRes.status).toBe(201);
+    const simRef = (await simRes.json()).data.order.referenceCode as string;
+
+    const simVerifyRes = await verifyGet(
+      new Request(`https://www.nichot.com/api/v1/checkout/verify?ref=${encodeURIComponent(simRef)}`)
+    );
+    const simVerifyJson = await simVerifyRes.json();
+    expect(simVerifyJson.data.status).toBe("paid");
+    expect(simVerifyJson.data.unlocked).toBe(true);
+    expect(simVerifyJson.data.hasAllAccessPass).toBe(false);
+
+    const simEnt = await resolveViewerEntitlements();
+    expect(hasSimulatorAccess(simEnt, "canada-entree-express")).toBe(true);
+    expect(hasSimulatorAccess(simEnt, "allemagne-chancenkarte")).toBe(false);
+
+    const failJobRes = await checkoutPost(
+      new Request("https://www.nichot.com/api/v1/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productType: "job_apply_single",
+          productRef: "developpeur-full-stack-montreal",
+          email: "sim-guest@example.com",
+          currency: "XAF",
+          paymentMethod: "mobile_money",
+        }),
+      })
+    );
+    const failRef = (await failJobRes.json()).data.order.referenceCode as string;
+
+    const ts = Math.floor(Date.now() / 1000);
+    const failWhBody = JSON.stringify({
+      event: "transaction.failed",
+      data: {
+        id: "tx-unit-2",
+        status: "FAILED",
+        checkout_session: "sess-unit-2",
+        metadata: { referenceCode: failRef },
+      },
+    });
+    const failWhRes = await webhookPost(
+      new Request("https://www.nichot.com/api/v1/webhooks/saspay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Timestamp": String(ts),
+          "X-Webhook-Signature": signSaspayPayload(failWhBody, process.env.SASPAY_WEBHOOK_SECRET!, ts),
+        },
+        body: failWhBody,
+      })
+    );
+    expect(failWhRes.status).toBe(200);
+    expect((await failWhRes.json()).data.status).toBe("failed");
+
+    const failOrder = await getOrderByReferenceCode(failRef);
+    expect(failOrder?.status).toBe("failed");
+
+    const entAfterFail = await resolveViewerEntitlements();
+    expect(hasJobApplyAccess(entAfterFail, "developpeur-full-stack-montreal")).toBe(false);
   });
 });

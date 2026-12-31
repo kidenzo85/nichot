@@ -69,50 +69,133 @@ export function OpportunityChecklistClient({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
+  const OPP_PENDING_REF_KEY = `nichot-opp-pending-ref-v1-${opportunitySlug}`;
+
+  const verifyOpportunityPayment = (refCode: string, isStillActive: () => boolean) => {
+    setShowPaymentModal(false);
+    setCheckoutMessage(
+      isEn
+        ? `Verifying your payment (${refCode})...`
+        : `Vérification de ton paiement (${refCode})...`
+    );
+    void verifyCheckoutWithRetry(refCode).then((result) => {
+      if (!isStillActive()) return;
+      if (!result) {
+        setCheckoutMessage(
+          isEn
+            ? `Unable to verify payment (${refCode}) right now.`
+            : `Impossible de vérifier le paiement (${refCode}) pour le moment.`
+        );
+        return;
+      }
+      if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
+        try {
+          window.sessionStorage.removeItem(OPP_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setUnlocked(true);
+        setCheckoutMessage(
+          isEn
+            ? `Payment confirmed (${result.referenceCode})! Auto-tracking, steps, and templates are now unlocked.`
+            : `Paiement confirmé (${result.referenceCode}) ! L'auto-suivi complet et les modèles sont débloqués.`
+        );
+      } else if (result.status === "pending") {
+        setCheckoutMessage(
+          isEn
+            ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
+            : `Le paiement (${result.referenceCode}) attend encore la confirmation de l'opérateur.`
+        );
+      } else {
+        try {
+          window.sessionStorage.removeItem(OPP_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setCheckoutMessage(
+          isEn
+            ? `Payment (${result.referenceCode}) was not completed. Please try again.`
+            : `Le paiement (${result.referenceCode}) n'a pas abouti. Tu peux réessayer.`
+        );
+      }
+    });
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
-    if (!paymentRef) return;
+    const paymentCancelled = params.get("payment_cancelled");
+    if (paymentRef || paymentCancelled) {
+      params.delete("payment_ref");
+      params.delete("payment_cancelled");
+      const cleanedQuery = params.toString();
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`
+        );
+      } catch {
+        // Ignore history errors
+      }
+    }
 
     let active = true;
-    const timer = window.setTimeout(() => {
-      if (!active) return;
-      setCheckoutMessage(
-        isEn
-          ? `Verifying your payment (${paymentRef})...`
-          : `Vérification de ton paiement (${paymentRef})...`
-      );
-      void verifyCheckoutWithRetry(paymentRef).then((result) => {
-        if (!active || !result) return;
-        if (result.status === "paid" || result.unlocked) {
-          setUnlocked(true);
-          setCheckoutMessage(
-            isEn
-              ? `Payment confirmed (${result.referenceCode})! Auto-tracking, steps, and templates are now unlocked.`
-              : `Paiement confirmé (${result.referenceCode}) ! L'auto-suivi complet et les modèles sont débloqués.`
-          );
-        } else if (result.status === "pending") {
-          setCheckoutMessage(
-            isEn
-              ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
-              : `Le paiement (${result.referenceCode}) attend encore la confirmation de l'opérateur.`
-          );
-        } else {
-          setCheckoutMessage(
-            isEn
-              ? `Payment (${result.referenceCode}) was not completed. Please try again.`
-              : `Le paiement (${result.referenceCode}) n'a pas abouti. Tu peux réessayer.`
-          );
+    if (paymentRef) {
+      try {
+        window.sessionStorage.removeItem(OPP_PENDING_REF_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      const timer = window.setTimeout(() => {
+        if (!active) return;
+        verifyOpportunityPayment(paymentRef, () => active);
+      }, 0);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
+    }
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setCheckoutLoading(false);
+      setShowPaymentModal(false);
+      try {
+        const storedRef = window.sessionStorage.getItem(OPP_PENDING_REF_KEY);
+        if (storedRef) {
+          verifyOpportunityPayment(storedRef, () => active);
         }
-      });
-    }, 0);
+      } catch {
+        // Ignore storage error
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+
+    try {
+      const storedRef = window.sessionStorage.getItem(OPP_PENDING_REF_KEY);
+      if (storedRef) {
+        const timer = window.setTimeout(() => {
+          if (!active) return;
+          verifyOpportunityPayment(storedRef, () => active);
+        }, 0);
+        return () => {
+          active = false;
+          window.clearTimeout(timer);
+          window.removeEventListener("pageshow", handlePageShow);
+        };
+      }
+    } catch {
+      // Ignore storage error
+    }
 
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", handlePageShow);
     };
-  }, [isEn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleStep = async (stepNumber: number) => {
     if (!unlocked) return;
@@ -184,6 +267,15 @@ export function OpportunityChecklistClient({
       });
       const data = await res.json();
       if (data.success && data.data?.checkoutUrl) {
+        const refCode = data.data?.order?.referenceCode as string | undefined;
+        if (typeof window !== "undefined" && refCode) {
+          try {
+            window.sessionStorage.setItem(OPP_PENDING_REF_KEY, refCode);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        setShowPaymentModal(false);
         window.location.assign(data.data.checkoutUrl);
         return;
       }

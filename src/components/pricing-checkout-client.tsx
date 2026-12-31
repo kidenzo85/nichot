@@ -257,6 +257,17 @@ export function PricingCheckoutClient({
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const PENDING_PRICING_REF_KEY = "nichot-pricing-pending-ref-v1";
+
+  const clearPendingPricingRef = () => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.removeItem(PENDING_PRICING_REF_KEY);
+    } catch {
+      // Ignore storage error
+    }
+  };
+
   const runVerification = async (refCode: string) => {
     setVerifyingRef(refCode);
     setPendingRef(null);
@@ -273,7 +284,8 @@ export function PricingCheckoutClient({
         return;
       }
 
-      if (result.status === "paid" || result.unlocked) {
+      if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
+        clearPendingPricingRef();
         setConfirmation({
           referenceCode: result.referenceCode,
           message:
@@ -282,6 +294,13 @@ export function PricingCheckoutClient({
               ? "Payment confirmed! Your access is active."
               : "Paiement confirmé ! Ton accès est activé."),
         });
+      } else if (result.status === "paid") {
+        clearPendingPricingRef();
+        setErrorMsg(
+          isEn
+            ? `Payment (${result.referenceCode}) belongs to another session. Sign in with the purchasing email.`
+            : `Ce paiement (${result.referenceCode}) est lié à une autre session. Connecte-toi avec l'e-mail utilisé lors du paiement.`
+        );
       } else if (result.status === "pending") {
         setPendingRef(result.referenceCode);
         setErrorMsg(
@@ -290,6 +309,7 @@ export function PricingCheckoutClient({
             : `Le paiement (${result.referenceCode}) est en cours de confirmation par l'opérateur. Clique ci-dessous pour vérifier à nouveau.`
         );
       } else {
+        clearPendingPricingRef();
         setErrorMsg(
           isEn
             ? `Payment (${result.referenceCode}) was not completed. You can try again safely.`
@@ -303,15 +323,25 @@ export function PricingCheckoutClient({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const PENDING_PRICING_REF_KEY = "nichot-pricing-pending-ref-v1";
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
-    if (paymentRef) {
+    const paymentCancelled = params.get("payment_cancelled");
+    if (paymentRef || paymentCancelled) {
+      params.delete("payment_ref");
+      params.delete("payment_cancelled");
+      const cleanedQuery = params.toString();
       try {
-        window.sessionStorage.removeItem(PENDING_PRICING_REF_KEY);
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`
+        );
       } catch {
-        // Ignore storage error
+        // Ignore history errors
       }
+    }
+    if (paymentRef) {
+      clearPendingPricingRef();
       const timer = window.setTimeout(() => {
         void runVerification(paymentRef);
       }, 0);

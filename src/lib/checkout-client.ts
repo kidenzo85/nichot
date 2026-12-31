@@ -6,6 +6,11 @@ export interface CheckoutVerifyResult {
   browserUnlocked?: boolean;
   referenceCode: string;
   message: string;
+  productType?: string;
+  productRef?: string;
+  hasAllAccessPass?: boolean;
+  cvCreditsRemaining?: number | null;
+  unlockedProgramSlugs?: string[];
   boundCvProfile?: CvProfileRecord | null;
   receiptToken?: string | null;
 }
@@ -54,6 +59,19 @@ export async function verifyCheckoutWithRetry(
             : unlocked,
         referenceCode: json.data.order?.referenceCode || referenceCode,
         message: json.message || "",
+        productType: json.data.order?.productType,
+        productRef: json.data.order?.productRef,
+        hasAllAccessPass:
+          typeof json.data.hasAllAccessPass === "boolean"
+            ? json.data.hasAllAccessPass
+            : undefined,
+        cvCreditsRemaining:
+          typeof json.data.cvCreditsRemaining === "number"
+            ? json.data.cvCreditsRemaining
+            : null,
+        unlockedProgramSlugs: Array.isArray(json.data.unlockedProgramSlugs)
+          ? (json.data.unlockedProgramSlugs as string[])
+          : undefined,
         boundCvProfile: json.data.boundCvProfile ?? null,
         receiptToken: json.data.receiptToken ?? null,
       };

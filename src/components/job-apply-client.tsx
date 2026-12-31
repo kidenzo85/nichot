@@ -91,44 +91,133 @@ export function JobApplyClient({
     }
   }, []);
 
+  const JOB_PENDING_REF_KEY = `nichot-job-pending-ref-v1-${job.slug}`;
+
+  const verifyJobPayment = (refCode: string, isStillActive: () => boolean) => {
+    setShowPaymentModal(false);
+    setUnlockNotice(
+      isEn
+        ? `Checking payment (${refCode})...`
+        : `Vérification de ton paiement (${refCode})...`
+    );
+    void verifyCheckoutWithRetry(refCode).then((result) => {
+      if (!isStillActive()) return;
+      if (!result) {
+        setUnlockNotice(
+          isEn
+            ? `Unable to verify payment (${refCode}) right now.`
+            : `Impossible de vérifier le paiement (${refCode}) pour le moment.`
+        );
+        return;
+      }
+      if (result.status === "paid" && result.unlocked && result.browserUnlocked !== false) {
+        try {
+          window.sessionStorage.removeItem(JOB_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setDirectUnlocked(true);
+        setUnlockNotice(
+          isEn
+            ? `Payment confirmed (${result.referenceCode})! Direct application is now unlocked.`
+            : `Paiement confirmé (${result.referenceCode}) ! L'envoi direct de candidature est débloqué.`
+        );
+      } else if (result.status === "pending") {
+        setUnlockNotice(
+          isEn
+            ? `Payment (${result.referenceCode}) is still pending operator confirmation.`
+            : `Le paiement (${result.referenceCode}) est encore en attente de confirmation opérateur.`
+        );
+      } else {
+        try {
+          window.sessionStorage.removeItem(JOB_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setUnlockNotice(
+          isEn
+            ? `Payment (${result.referenceCode}) was not completed.`
+            : `Le paiement (${result.referenceCode}) n'a pas été validé.`
+        );
+      }
+    });
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
-    if (!paymentRef) return;
+    const paymentCancelled = params.get("payment_cancelled");
+    if (paymentRef || paymentCancelled) {
+      params.delete("payment_ref");
+      params.delete("payment_cancelled");
+      const cleanedQuery = params.toString();
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`
+        );
+      } catch {
+        // Ignore history errors
+      }
+    }
 
     let active = true;
-    const timer = window.setTimeout(() => {
-      if (!active) return;
-      setUnlockNotice(
-        isEn
-          ? `Checking payment (${paymentRef})...`
-          : `Vérification de ton paiement (${paymentRef})...`
-      );
-      void verifyCheckoutWithRetry(paymentRef).then((result) => {
-        if (!active || !result) return;
-        if (result.status === "paid" || result.unlocked) {
-          setDirectUnlocked(true);
-          setUnlockNotice(
-            isEn
-              ? `Payment confirmed (${result.referenceCode})! Direct application is now unlocked.`
-              : `Paiement confirmé (${result.referenceCode}) ! L'envoi direct de candidature est débloqué.`
-          );
-        } else {
-          setUnlockNotice(
-            isEn
-              ? `Payment (${result.referenceCode}) is still pending or incomplete.`
-              : `Le paiement (${result.referenceCode}) est encore en attente ou incomplet.`
-          );
+    if (paymentRef) {
+      try {
+        window.sessionStorage.removeItem(JOB_PENDING_REF_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      const timer = window.setTimeout(() => {
+        if (!active) return;
+        verifyJobPayment(paymentRef, () => active);
+      }, 0);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
+    }
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setUnlockLoading(false);
+      setShowPaymentModal(false);
+      try {
+        const storedRef = window.sessionStorage.getItem(JOB_PENDING_REF_KEY);
+        if (storedRef) {
+          verifyJobPayment(storedRef, () => active);
         }
-      });
-    }, 0);
+      } catch {
+        // Ignore storage error
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+
+    try {
+      const storedRef = window.sessionStorage.getItem(JOB_PENDING_REF_KEY);
+      if (storedRef) {
+        const timer = window.setTimeout(() => {
+          if (!active) return;
+          verifyJobPayment(storedRef, () => active);
+        }, 0);
+        return () => {
+          active = false;
+          window.clearTimeout(timer);
+          window.removeEventListener("pageshow", handlePageShow);
+        };
+      }
+    } catch {
+      // Ignore storage error
+    }
 
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", handlePageShow);
     };
-  }, [isEn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUnlockDirectApply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,6 +251,15 @@ export function JobApplyClient({
       });
       const json = await res.json();
       if (json.success && json.data?.checkoutUrl) {
+        const refCode = json.data?.order?.referenceCode as string | undefined;
+        if (typeof window !== "undefined" && refCode) {
+          try {
+            window.sessionStorage.setItem(JOB_PENDING_REF_KEY, refCode);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        setShowPaymentModal(false);
         window.location.assign(json.data.checkoutUrl);
         return;
       }
@@ -502,6 +600,14 @@ export function JobApplyClient({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+          {unlockNotice && !showPaymentModal && (
+            <p
+              role="status"
+              className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-950"
+            >
+              {unlockNotice}
+            </p>
+          )}
           {/* Honeypot anti-bot */}
           <div className="hidden" aria-hidden="true">
             <label htmlFor="apply-website">Website</label>

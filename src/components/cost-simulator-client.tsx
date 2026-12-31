@@ -206,49 +206,147 @@ export function CostSimulatorClient({
   const pathwayPackLabel = formatTariff(pathwayPackTariff.eur, pathwayPackTariff.xaf);
   const monthlyLabel = formatTariff(monthlyTariff.eur, monthlyTariff.xaf);
 
+  const SIM_PENDING_REF_KEY = "nichot-sim-pending-ref-v1";
+
+  const verifySimulatorPayment = (refCode: string, isStillActive: () => boolean) => {
+    setShowPaymentModal(false);
+    setSimNotice(
+      isEn
+        ? `Verifying payment (${refCode})...`
+        : `Vérification du paiement (${refCode})...`
+    );
+    void verifyCheckoutWithRetry(refCode).then((res) => {
+      if (!isStillActive()) return;
+      if (!res) {
+        setSimNotice(
+          isEn
+            ? `Unable to verify payment (${refCode}) right now. Reload in a few seconds.`
+            : `Impossible de vérifier le paiement (${refCode}) pour le moment. Recharge dans quelques secondes.`
+        );
+        return;
+      }
+      if (res.status === "paid" && res.unlocked && res.browserUnlocked !== false) {
+        try {
+          window.sessionStorage.removeItem(SIM_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        const slugToUnlock =
+          res.productRef &&
+          res.productRef !== "general" &&
+          res.productRef !== "monthly_pass" &&
+          res.productRef !== "horizon_pass"
+            ? res.productRef
+            : selectedProgram.slug;
+        setLocalUnlockedSlugs((prev) => Array.from(new Set([...prev, slugToUnlock])));
+        if (
+          res.hasAllAccessPass ||
+          res.productType === "monthly_pass" ||
+          res.productType === "horizon_pass"
+        ) {
+          setLocalAllAccess(true);
+        }
+        setSimNotice(
+          isEn
+            ? `Payment confirmed (${res.referenceCode})! Your full cost breakdown is unlocked.`
+            : `Paiement confirmé (${res.referenceCode}) ! Ton budget détaillé est débloqué.`
+        );
+      } else if (res.status === "pending") {
+        setSimNotice(
+          isEn
+            ? `Payment (${res.referenceCode}) is still pending operator confirmation.`
+            : `Le paiement (${res.referenceCode}) est encore en attente de confirmation opérateur.`
+        );
+      } else {
+        try {
+          window.sessionStorage.removeItem(SIM_PENDING_REF_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setSimNotice(
+          isEn
+            ? `Payment (${res.referenceCode}) was not completed.`
+            : `Le paiement (${res.referenceCode}) n'a pas abouti.`
+        );
+      }
+    });
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const paymentRef = params.get("payment_ref");
-    if (!paymentRef) return;
+    const paymentCancelled = params.get("payment_cancelled");
+    if (paymentRef || paymentCancelled) {
+      params.delete("payment_ref");
+      params.delete("payment_cancelled");
+      const cleanedQuery = params.toString();
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ""}${window.location.hash}`
+        );
+      } catch {
+        // Ignore history errors
+      }
+    }
 
     let active = true;
-    const timer = window.setTimeout(() => {
-      if (!active) return;
-      setSimNotice(
-        isEn
-          ? `Verifying payment (${paymentRef})...`
-          : `Vérification du paiement (${paymentRef})...`
-      );
-      void verifyCheckoutWithRetry(paymentRef).then((res) => {
-        if (!active || !res) return;
-        if (res.status === "paid" || res.unlocked) {
-          setLocalUnlockedSlugs((prev) =>
-            Array.from(new Set([...prev, selectedProgram.slug]))
-          );
-          if (simPlan === "monthly_pass") {
-            setLocalAllAccess(true);
-          }
-          setSimNotice(
-            isEn
-              ? `Payment confirmed (${res.referenceCode})! Your full cost breakdown is unlocked.`
-              : `Paiement confirmé (${res.referenceCode}) ! Ton budget détaillé est débloqué.`
-          );
-        } else {
-          setSimNotice(
-            isEn
-              ? `Payment (${res.referenceCode}) is still pending or incomplete.`
-              : `Le paiement (${res.referenceCode}) est encore en attente ou incomplet.`
-          );
+    if (paymentRef) {
+      try {
+        window.sessionStorage.removeItem(SIM_PENDING_REF_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      const timer = window.setTimeout(() => {
+        if (!active) return;
+        verifySimulatorPayment(paymentRef, () => active);
+      }, 0);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
+    }
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setSimLoading(false);
+      setShowPaymentModal(false);
+      try {
+        const storedRef = window.sessionStorage.getItem(SIM_PENDING_REF_KEY);
+        if (storedRef) {
+          verifySimulatorPayment(storedRef, () => active);
         }
-      });
-    }, 0);
+      } catch {
+        // Ignore storage error
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+
+    try {
+      const storedRef = window.sessionStorage.getItem(SIM_PENDING_REF_KEY);
+      if (storedRef) {
+        const timer = window.setTimeout(() => {
+          if (!active) return;
+          verifySimulatorPayment(storedRef, () => active);
+        }, 0);
+        return () => {
+          active = false;
+          window.clearTimeout(timer);
+          window.removeEventListener("pageshow", handlePageShow);
+        };
+      }
+    } catch {
+      // Ignore storage error
+    }
 
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", handlePageShow);
     };
-  }, [isEn, selectedProgram.slug, simPlan]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSimulatorUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,6 +386,15 @@ export function CostSimulatorClient({
       });
       const json = await res.json();
       if (json.success && json.data?.checkoutUrl) {
+        const refCode = json.data?.order?.referenceCode as string | undefined;
+        if (typeof window !== "undefined" && refCode) {
+          try {
+            window.sessionStorage.setItem(SIM_PENDING_REF_KEY, refCode);
+          } catch {
+            // Ignore storage error
+          }
+        }
+        setShowPaymentModal(false);
         window.location.assign(json.data.checkoutUrl);
         return;
       }
@@ -618,6 +725,14 @@ export function CostSimulatorClient({
               </span>
             )}
           </div>
+          {simNotice && !showPaymentModal && isTargetUnlocked && (
+            <p
+              role="status"
+              className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-950"
+            >
+              {simNotice}
+            </p>
+          )}
           <div className="mt-4 divide-y divide-slate-100">
             {visibleLineItems.map((item) => (
               <div

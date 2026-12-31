@@ -2832,5 +2832,185 @@ describe("Support WhatsApp persistant & Configuration Admin", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("active hasAllAccessPass sur le simulateur après retour SasPay ?payment_ref= pour monthly_pass même sans simPlan pré-sélectionné", async () => {
+    const originalFetch = globalThis.fetch;
+    const prevSearch = window.location.pathname + window.location.search;
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/checkout/verify")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: "paid",
+              unlocked: true,
+              browserUnlocked: true,
+              hasAllAccessPass: true,
+              cvCreditsRemaining: 20,
+              order: {
+                referenceCode: "NCH-2026-SUB1",
+                productType: "monthly_pass",
+                productRef: "monthly_pass",
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      window.history.replaceState(null, "", "/simulateur?payment_ref=NCH-2026-SUB1");
+
+      const { getByText, queryByText } = render(
+        <CostSimulatorClient
+          countries={INITIAL_COUNTRIES}
+          programs={INITIAL_PROGRAMS}
+          opportunities={INITIAL_OPPORTUNITIES}
+          initialDepartureZone="afrique_centrale"
+          unlockedSlugs={[]}
+          hasAllAccessPass={false}
+        />
+      );
+
+      await waitFor(() => {
+        expect(getByText(/Paiement confirmé \(NCH-2026-SUB1\)/i)).toBeInTheDocument();
+      });
+
+      expect(window.location.search).not.toContain("payment_ref");
+      expect(queryByText(/Débloquer le détail/i)).not.toBeInTheDocument();
+    } finally {
+      globalThis.fetch = originalFetch;
+      window.history.replaceState(null, "", prevSearch || "/");
+    }
+  });
+
+  it("met à jour hasAllAccessPass et creditsRemaining après achat monthly_pass sur Studio CV pour débloquer sans rechargement un 2e CV modifié", async () => {
+    const originalFetch = globalThis.fetch;
+    const prevSearch = window.location.pathname + window.location.search;
+
+    const firstFp = computeCvUnlockFingerprint({
+      standardCountry: "cameroun",
+      mode: "free",
+      templateId: "epure-suisse",
+      targetJobId: null,
+      targetProgramSlug: null,
+      cvLanguage: "fr",
+      fullName: "Paul Biya Test",
+      email: "paul.test@exemple.com",
+      phone: "+237690000000",
+      location: "Douala",
+      headline: "Ingénieur Réseau",
+      summary: "Profil réseau senior.",
+      experiences: [],
+      education: [],
+      skills: ["Cisco"],
+      certifications: [],
+      languages: [],
+      programMeta: {},
+    });
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/checkout/verify")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: "paid",
+              unlocked: true,
+              browserUnlocked: true,
+              hasAllAccessPass: true,
+              cvCreditsRemaining: 20,
+              order: {
+                referenceCode: "NCH-2026-PASSCV",
+                productType: "monthly_pass",
+                productRef: "monthly_pass",
+              },
+              boundCvProfile: {
+                id: "cv-ord-pass-1",
+                userId: null,
+                orderId: "ord-pass-1",
+                title: "CV Format CAMEROUN",
+                standardCountry: "cameroun",
+                mode: "free",
+                templateId: "epure-suisse",
+                accentColor: "navy",
+                cvLanguage: "fr",
+                targetPages: 1,
+                targetJobId: null,
+                targetJobTitle: null,
+                targetProgramSlug: null,
+                atsScore: 95,
+                fullName: "Paul Biya Test",
+                email: "paul.test@exemple.com",
+                phone: "+237690000000",
+                location: "Douala",
+                headline: "Ingénieur Réseau Senior",
+                summary: "Profil réseau senior.",
+                experiences: [],
+                education: [],
+                skills: ["Cisco"],
+                certifications: [],
+                languages: [],
+                programMeta: {},
+                showReferencesFooter: false,
+                coverLetter: "Lettre prête",
+                isPaidExport: true,
+                fingerprint: firstFp,
+                revisionsUsed: 0,
+                isLocked: false,
+                createdAt: "2026-12-31T10:00:00.000Z",
+                updatedAt: "2026-12-31T10:00:00.000Z",
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      window.history.replaceState(null, "", "/cv-studio?payment_ref=NCH-2026-PASSCV");
+
+      const { container, getByPlaceholderText, queryByRole } = render(
+        <CvStudioClient
+          jobs={INITIAL_JOBS}
+          programs={INITIAL_PROGRAMS}
+          initialMode="free"
+          initialStandard="cameroun"
+          initialJobId={null}
+        />
+      );
+
+      await waitFor(() => {
+        expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+      });
+
+      const nameInput = getByPlaceholderText("Ex : Brice Martial Foming");
+      fireEvent.change(nameInput, { target: { value: "Autre Candidat Pass" } });
+
+      await waitFor(() => {
+        expect(document.body.getAttribute("data-cv-export-locked")).toBe("false");
+      });
+      expect(
+        container.querySelector('.cv-print-sheet [data-cv-watermark="true"]')
+      ).toBeNull();
+      expect(queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      globalThis.fetch = originalFetch;
+      window.history.replaceState(null, "", prevSearch || "/");
+    }
+  });
 });
 

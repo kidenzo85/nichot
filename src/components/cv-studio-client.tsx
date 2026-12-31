@@ -1478,6 +1478,16 @@ export function CvStudioClient({
         if (result.receiptToken) {
           setReceiptToken(result.receiptToken);
         }
+        if (
+          result.hasAllAccessPass ||
+          result.productType === "monthly_pass" ||
+          result.productType === "horizon_pass"
+        ) {
+          setHasAllAccessPass(true);
+        }
+        if (typeof result.cvCreditsRemaining === "number") {
+          setCreditsRemaining(result.cvCreditsRemaining);
+        }
         if (result.boundCvProfile) {
           applyProfileToForm(result.boundCvProfile);
           const msg = isEn
@@ -1590,6 +1600,12 @@ export function CvStudioClient({
         .then((res) => res.json())
         .then((json) => {
           setReceiptToken(receiptParam);
+          if (json?.success && json?.data?.hasAllAccessPass) {
+            setHasAllAccessPass(true);
+          }
+          if (typeof json?.data?.cvCreditsRemaining === "number") {
+            setCreditsRemaining(json.data.cvCreditsRemaining);
+          }
           if (json?.success && json?.data?.boundCvProfile) {
             applyProfileToForm(json.data.boundCvProfile as CvProfileRecord);
             const msg = isEn

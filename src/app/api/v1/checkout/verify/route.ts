@@ -1,11 +1,14 @@
 import {
   getCvProfileByOrderId,
+  getOrderById,
   getOrderByReferenceCode,
+  getPlatformPricingConfig,
   transitionOrderStatus,
 } from "@/db/repository";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/auth";
 import {
+  getGrantedCreditsForProduct,
   grantOrderEntitlements,
   materializeOrderCvDraftIfNeeded,
 } from "@/lib/checkout-fulfillment";
@@ -19,6 +22,7 @@ import {
   getGuestTokensFromCookie,
   getPendingCheckoutRefsFromCookie,
   hashGuestAccessToken,
+  resolveViewerEntitlements,
   signReceiptAccessToken,
   verifyReceiptAccessToken,
 } from "@/lib/entitlements";
@@ -171,12 +175,61 @@ async function finalizePaidVerifyResult(params: {
     });
   }
 
+  let hasAllAccessPass = false;
+  let cvCreditsRemaining = 0;
+  let unlockedProgramSlugs: string[] = [];
+
+  if (browserEligible) {
+    const [freshOrder, ent, pricing] = await Promise.all([
+      getOrderById(order.id).catch(() => null),
+      resolveViewerEntitlements().catch(() => null),
+      getPlatformPricingConfig().catch(() => null),
+    ]);
+    const effectiveOrder = freshOrder ?? order;
+    const isPassOrder =
+      effectiveOrder.productType === "monthly_pass" ||
+      effectiveOrder.productType === "horizon_pass";
+    hasAllAccessPass = Boolean(ent?.hasAllAccessPass || isPassOrder);
+
+    const alreadyCountedInGuest = Boolean(
+      ent?.guestPaidOrders.some((o) => o.id === effectiveOrder.id)
+    );
+    const remainingOnOrder = Math.max(
+      0,
+      getGrantedCreditsForProduct(effectiveOrder.productType, pricing) -
+        (effectiveOrder.consumedCredits ?? 0)
+    );
+    cvCreditsRemaining = ent?.cvCreditsRemaining ?? 0;
+    if (!effectiveOrder.userId && !alreadyCountedInGuest) {
+      cvCreditsRemaining += remainingOnOrder;
+    } else if (
+      effectiveOrder.userId &&
+      !ent?.user &&
+      !alreadyCountedInGuest
+    ) {
+      cvCreditsRemaining += remainingOnOrder;
+    }
+
+    unlockedProgramSlugs = Array.from(
+      new Set([
+        ...(ent?.unlockedProgramSlugs ?? []),
+        ...(effectiveOrder.productType === "program_pack" ||
+        effectiveOrder.productType === "opportunity_pack"
+          ? [effectiveOrder.productRef]
+          : []),
+      ])
+    );
+  }
+
   return apiSuccess(
     {
       order,
       status: "paid" as const,
       unlocked: true,
       browserUnlocked: browserEligible,
+      hasAllAccessPass,
+      cvCreditsRemaining,
+      unlockedProgramSlugs,
       ...(browserEligible && boundCvProfile ? { boundCvProfile } : {}),
       ...(browserEligible && receiptToken ? { receiptToken } : {}),
     },
@@ -217,12 +270,17 @@ export async function GET(request: Request) {
       if (boundCvProfile?.fingerprint) {
         await appendUnlockedCvFingerprintCookie(boundCvProfile.fingerprint);
       }
+      const ent = await resolveViewerEntitlements().catch(() => null);
+      const isPassOrder =
+        order.productType === "monthly_pass" || order.productType === "horizon_pass";
       return apiSuccess(
         {
           order,
           status: "paid" as const,
           unlocked: true,
           browserUnlocked: true,
+          hasAllAccessPass: Boolean(ent?.hasAllAccessPass || isPassOrder),
+          cvCreditsRemaining: ent?.cvCreditsRemaining ?? 0,
           ...(boundCvProfile ? { boundCvProfile } : {}),
         },
         "Reçu synchronisé sur ce navigateur."
